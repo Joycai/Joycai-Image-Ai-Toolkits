@@ -3,7 +3,7 @@
 Cross-platform Flutter desktop/mobile app for AI image and video generation, built
 around a multi-vendor LLM layer, for artists and designers working with AI media.
 
-**Version:** 4.31.9 · **Dart SDK:** ^3.14.0 · **Tested on Flutter:** 3.50.1 (CI pins `stable` 3.50.1)
+**Version:** 4.31.10 · **Dart SDK:** ^3.14.0 · **Tested on Flutter:** 3.50.1 (CI pins `stable` 3.50.1)
 
 ## Codex workflow
 
