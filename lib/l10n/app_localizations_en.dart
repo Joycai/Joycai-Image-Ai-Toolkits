@@ -4202,7 +4202,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mcpLocalDescription =>
-      'Local agents can generate images with your configured models while this app is running. Provider charges may apply.';
+      'Local agents can generate images and videos with your configured models while this app is running. Provider charges may apply.';
 
   @override
   String get mcpDesktopOnly => 'MCP hosting is available on desktop.';

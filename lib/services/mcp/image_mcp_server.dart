@@ -114,27 +114,39 @@ class ImageMcpServer {
     const model = {'type': 'integer', 'minimum': 1};
     tool(
       'list_models',
-      'List configured image models. Use modelId, not the provider model name.',
-      {},
+      'List configured generation models by modelId. Omit mediaType for image models.',
+      {
+        'mediaType': {
+          'type': 'string',
+          'enum': ['image', 'video', 'all'],
+          'default': 'image',
+        },
+      },
       [],
-      (_) => generation.listModels(),
+      (args) => generation.listModels(
+        mediaType: args['mediaType'] == 'all' ? null : args['mediaType'] as String? ?? 'image',
+      ),
     );
     tool(
       'get_model_schema',
-      'Discover valid typed parameters, defaults, pixel constraints and reference/edit limits before generation.',
+      'Discover generation operations, typed parameters, defaults and reference constraints.',
       {'modelId': model},
       ['modelId'],
       (args) => generation.modelSchema(args['modelId'] as int),
     );
     tool(
       'generate_image',
-      'Queue text-to-image or reference/edit generation. This can incur provider charges. '
+      'Queue image generation, editing or an advertised imageTask mode. This can incur provider charges. '
           'Inspect get_model_schema first. Reuse requestId for retries; poll get_generation for results. '
-          'Parameters are request-local. Video, layers and transparent editing are not exposed.',
+          'Parameters are request-local.',
       {
         'requestId': task,
         'modelId': model,
-        'prompt': {'type': 'string', 'minLength': 1, 'maxLength': 32000},
+        'prompt': {
+          'type': 'string',
+          'maxLength': 32000,
+          'description': 'Required except for layer decomposition.',
+        },
         'defaults': {
           'type': 'string',
           'enum': ['model', 'saved'],
@@ -171,8 +183,63 @@ class ImageMcpServer {
           },
         },
       },
-      ['requestId', 'modelId', 'prompt'],
+      ['requestId', 'modelId'],
       generation.submit,
+      readOnly: false,
+    );
+    tool(
+      'generate_video',
+      'Queue video through a configured model. Inspect get_model_schema for input roles and '
+          'parameters. Provider charges may apply. Reuse requestId for retries and poll get_generation.',
+      {
+        'requestId': task,
+        'modelId': model,
+        'prompt': {'type': 'string', 'maxLength': 32000},
+        'defaults': {
+          'type': 'string',
+          'enum': ['model', 'saved'],
+          'default': 'model',
+        },
+        'parameters': {
+          'type': 'object',
+          'description': 'Typed values from the model schema. Use videoTask for edit or extend.',
+        },
+        'references': {
+          'type': 'array',
+          'maxItems': 16,
+          'items': {
+            'type': 'object',
+            'properties': {
+              'role': {
+                'type': 'string',
+                'enum': [
+                  'firstFrame',
+                  'lastFrame',
+                  'reference',
+                  'sourceVideo',
+                  'referenceVideo',
+                  'referenceAudio',
+                ],
+              },
+              'path': {'type': 'string'},
+              'taskId': task,
+              'outputId': {'type': 'integer', 'minimum': 0},
+            },
+            'required': ['role'],
+            'oneOf': [
+              {
+                'required': ['path'],
+              },
+              {
+                'required': ['taskId', 'outputId'],
+              },
+            ],
+            'additionalProperties': false,
+          },
+        },
+      },
+      ['requestId', 'modelId', 'prompt'],
+      (args) => generation.submit(args, video: true),
       readOnly: false,
     );
     tool(
@@ -192,7 +259,8 @@ class ImageMcpServer {
     );
     tool(
       'read_generation_image',
-      'Read a registered output. Defaults to a 1024px preview; preview=false returns original bytes up to 20 MiB.',
+      'Read a registered output. Defaults to a 1024px preview with alpha preserved for layer '
+          'operations. Set preview=false for original bytes up to 20 MiB.',
       {
         'taskId': task,
         'outputId': {'type': 'integer', 'minimum': 0},
@@ -205,6 +273,23 @@ class ImageMcpServer {
         preview: args['preview'] as bool? ?? true,
       ),
       image: true,
+    );
+    tool(
+      'read_generation_video',
+      'Read a registered video in base64 chunks. Pass nextOffset as offset until it is absent.',
+      {
+        'taskId': task,
+        'outputId': {'type': 'integer', 'minimum': 0},
+        'offset': {'type': 'integer', 'minimum': 0, 'default': 0},
+        'length': {'type': 'integer', 'minimum': 1, 'maximum': 1048576, 'default': 1048576},
+      },
+      ['taskId', 'outputId'],
+      (args) => generation.readVideo(
+        args['taskId'] as String,
+        args['outputId'] as int,
+        offset: args['offset'] as int? ?? 0,
+        length: args['length'] as int? ?? 1048576,
+      ),
     );
     server.registerResourceTemplate(
       'generated-image',

@@ -7279,7 +7279,7 @@ abstract class AppLocalizations {
   /// No description provided for @mcpLocalDescription.
   ///
   /// In en, this message translates to:
-  /// **'Local agents can generate images with your configured models while this app is running. Provider charges may apply.'**
+  /// **'Local agents can generate images and videos with your configured models while this app is running. Provider charges may apply.'**
   String get mcpLocalDescription;
 
   /// No description provided for @mcpDesktopOnly.
