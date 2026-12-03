@@ -50,6 +50,12 @@ class ImageLayerRepository {
     layeredPaths.value = {...layeredPaths.value, layer.path: layer.zIndex};
   }
 
+  Future<ImageLayer?> findByPath(String path) async {
+    final db = await _db;
+    final rows = await db.query('image_layers', where: 'path = ?', whereArgs: [path], limit: 1);
+    return rows.isEmpty ? null : _fromRow(rows.single);
+  }
+
   /// The decomposition [path] belongs to, with every file that is still on
   /// disk; null when [path] is in none, or when nothing is left to stack
   /// (no layer above the base survives).

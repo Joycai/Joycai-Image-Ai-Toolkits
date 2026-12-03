@@ -172,18 +172,19 @@ extension TaskExecutors on TaskQueueService {
       // regardless.
       final fileName = '${prefix}_${timestamp}_$i${imageExtensionFromBytes(bytes)}';
       final preferredPath = p.join(outputDir, fileName);
-      final file = await _media.saveResult(
+      final saved = await _media.saveResult(
         bytes,
         preferredPath,
         allowFallback: Platform.isMacOS || Platform.isIOS,
       );
-      final filePath = file.path;
-      if (filePath != preferredPath) {
+      if (saved.path != preferredPath) {
         task.warnings.add('Output became unavailable; the result was saved in app storage.');
       }
-      task.resultPaths.add(
-        task.parameters['origin'] == 'mcp' ? await file.resolveSymbolicLinks() : filePath,
-      );
+      final file = task.parameters['origin'] == 'mcp'
+          ? File(await saved.resolveSymbolicLinks())
+          : saved;
+      final filePath = file.path;
+      task.resultPaths.add(filePath);
       await saveGenerationResultText(task, filePath);
       if (layer != null) await _recordLayer(task, filePath, layerSetId, layer);
       // Persist every delivered image before exposing it outside the executor.

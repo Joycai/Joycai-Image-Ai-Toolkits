@@ -4007,7 +4007,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mcpComingSoon => '即将推出（当前版本未实现）';
 
   @override
-  String get mcpLocalDescription => '允许本机 Agent 在应用运行时使用已配置的模型生成图像。可能产生供应商费用。';
+  String get mcpLocalDescription => '允许本机 Agent 在应用运行时使用已配置的模型生成图像和视频。可能产生供应商费用。';
 
   @override
   String get mcpDesktopOnly => 'MCP 服务仅支持桌面平台。';
@@ -4034,7 +4034,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mcpSettingsError => '无法更新 MCP 设置，请重试。';
 
   @override
-  String get mcpReferenceFolders => '允许读取的参考图文件夹';
+  String get mcpReferenceFolders => '允许读取的参考素材文件夹';
 
   @override
   String get mcpFoldersHint => '每行一个绝对路径。/folder/* 仅允许直接文件；/folder/** 或 /folder 包含子文件夹。留空则禁止本地文件。';
@@ -4296,7 +4296,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mcpFolderDirectOnly => '仅当前目录';
 
   @override
-  String get mcpFoldersEmpty => '暂无允许的文件夹。留空时，外部 Agent 无法读取本地参考图。';
+  String get mcpFoldersEmpty => '暂无允许的文件夹。留空时，外部 Agent 无法读取本地参考素材。';
 
   @override
   String get mcpRemoveFolder => '移除目录';
@@ -11000,7 +11000,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get mcpComingSoon => '即將推出（目前版本未實作）';
 
   @override
-  String get mcpLocalDescription => '允許本機 Agent 在應用程式執行時使用已設定的模型產生圖像。可能產生供應商費用。';
+  String get mcpLocalDescription => '允許本機 Agent 在應用程式執行時使用已設定的模型產生圖像和影片。可能產生供應商費用。';
 
   @override
   String get mcpDesktopOnly => 'MCP 服務僅支援桌面平台。';
@@ -11027,7 +11027,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get mcpSettingsError => '無法更新 MCP 設定，請重試。';
 
   @override
-  String get mcpReferenceFolders => '允許讀取的參考圖資料夾';
+  String get mcpReferenceFolders => '允許讀取的參考素材資料夾';
 
   @override
   String get mcpFoldersHint => '每行一個絕對路徑。/folder/* 僅允許直接檔案；/folder/** 或 /folder 包含子資料夾。留空則禁止本機檔案。';
@@ -11290,7 +11290,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get mcpFolderDirectOnly => '僅目前資料夾';
 
   @override
-  String get mcpFoldersEmpty => '尚無允許的資料夾。留空時，外部 Agent 無法讀取本機參考圖。';
+  String get mcpFoldersEmpty => '尚無允許的資料夾。留空時，外部 Agent 無法讀取本機參考素材。';
 
   @override
   String get mcpRemoveFolder => '移除資料夾';

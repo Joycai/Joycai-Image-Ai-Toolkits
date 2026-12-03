@@ -2734,7 +2734,7 @@
   "notificationsDesc": "Notify when a task finishes or fails",
   "mcpServerDesc": "Lets external tools call this app over MCP",
   "mcpComingSoon": "Coming soon (not in this version)",
-  "mcpLocalDescription": "Local agents can generate images with your configured models while this app is running. Provider charges may apply.",
+  "mcpLocalDescription": "Local agents can generate images and videos with your configured models while this app is running. Provider charges may apply.",
   "mcpDesktopOnly": "MCP hosting is available on desktop.",
   "mcpRunning": "Running",
   "mcpStopped": "Stopped",

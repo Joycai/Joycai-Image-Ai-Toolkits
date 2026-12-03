@@ -1,14 +1,14 @@
-# Local MCP image server
+# Local MCP media generation
 
-Stage one lets agents use configured image models for text-to-image and
-reference-image/edit generation. The desktop app must be running. Video, standalone
-text generation, layer decomposition, transparent editing, remote hosting and
-browser-origin clients are not exposed.
+The desktop app exposes configured image and video models through the same
+MCP connection. Image tools cover ordinary generation and reference/edit
+requests, plus layer decomposition and transparent-layer editing on compatible
+Seedream models. The desktop app must be running.
 
 ## Connect
 
 In Settings → Connectivity, choose a port (default 39287), optionally enter allowed
-reference-image folders (one absolute path per line), and enable MCP.
+reference folders (one absolute path per line), and enable MCP.
 Use `/a/b/*` for files directly in `/a/b`, or `/a/b/**` for files at any
 depth below it. Plain `/a/b` retains recursive access for compatibility.
 Only these trailing wildcard forms are supported, not general glob patterns.
@@ -17,7 +17,7 @@ the selected scope. The base folder must exist when saving the setting. Copy the
 connection configuration into a client that supports Streamable HTTP and custom
 Authorization headers. The copied configuration includes a secret bearer token.
 Rotating the token disconnects existing clients. Disabling the listener does not
-cancel already accepted image tasks.
+cancel already accepted generation tasks.
 
 The endpoint is `http://127.0.0.1:39287/mcp` with `Authorization: Bearer <token>`.
 The `mcp_dart` adapter uses its stable protocol profile: 2026-07-28 discovery
@@ -42,8 +42,10 @@ and outgoing generation requests.
 
 ## Agent workflow
 
-1. `list_models` returns model-row IDs, names and readiness diagnostics. IDs select
-   one configured model/channel pair, including when provider model names repeat.
+1. `list_models` returns model-row IDs, names and readiness diagnostics. Set
+   `mediaType` to `video` or `all` to discover video models. Omitting it returns
+   the existing image list. IDs select one configured model/channel pair,
+   including when provider model names repeat.
 2. `get_model_schema` returns supported parameter keys, typed choices/defaults,
    reference limits and numeric pixel constraints. Do not assume every model has
    separate resolution, aspect-ratio and quality controls.
@@ -68,16 +70,64 @@ and outgoing generation requests.
    Overrides do not edit workbench drafts. Ordinary references resolve to editImage
    or subjectImage according to the existing wire contract; routing stays in the
    dispatcher, including image-edit API selection.
-4. Poll `get_generation` with the returned `taskId`. Responses contain durable
+
+   If the selected model schema advertises `imageTask`, set it to the typed
+   choice `layers` or `transparent`. Both modes take exactly one reference.
+   For layer decomposition, omit the prompt for automatic splitting. Set
+   `"imageSize": {"kind": "unset"}` to use the provider's automatic size.
+
+   ```json
+   {
+     "requestId": "split-bird-001",
+     "modelId": 7,
+     "parameters": {"imageTask": {"kind": "choice", "value": "layers"}},
+     "references": [{"path": "/Users/me/References/bird.png"}]
+   }
+   ```
+
+   A split's outputs carry `layer` metadata when available. The shared
+   `setId` identifies the decomposition, `zIndex: 0` is the base, and
+   `boundingBox` is `[left, top, right, bottom]` in base-image pixels.
+   Provider-supplied layer names and descriptions are included when present.
+   For transparent editing, use `"imageTask": {"kind": "choice", "value":
+   "transparent"}`, describe the edit in `prompt`, and supply an image with
+   an alpha channel. To edit a split layer, pass the split task ID and that
+   layer's `outputId` in `references`. Transparent edits output PNG.
+4. Use `generate_video` with the same top-level arguments and the selected model's
+   video parameters. Each reference has a role and either an allowed absolute
+   path or an earlier MCP task's `taskId` and `outputId`. The model schema
+   describes supported roles and limits. For example:
+
+   ```json
+   {
+     "requestId": "my-workflow-video-001",
+     "modelId": 12,
+     "prompt": "The bird spreads its wings and flies away",
+     "references": [{"role": "firstFrame", "taskId": "previous-task-id", "outputId": 0}]
+   }
+   ```
+
+   Reference roles include `firstFrame`, `lastFrame`, `reference` (image),
+   `referenceVideo`, `referenceAudio` and `sourceVideo`, depending on the
+   model. Use `videoTask` with the typed choice `edit` or `extend` when
+   advertised, and supply a source video. With `defaults: "saved"`, the
+   request's mode and media determine which saved parameter values apply.
+5. Poll `get_generation` with the returned `taskId`. Responses contain durable
    status, effective parameters, output paths/resource URIs, dimensions, MIME types,
-   warnings and structured errors. A failed generation is data in a successful
+   warnings and structured errors as applicable to the media. A failed generation is data in a successful
    status lookup. Invalid tool operations return `isError: true`.
-5. `read_generation_image` returns a 1024px JPEG preview by default, or the original
+6. `read_generation_image` returns a preview with a 1024px maximum edge, using
+   PNG for decomposition and transparent edits to preserve alpha, and JPEG
+   for ordinary images. Read the original
    with `preview: false`. Returned dimensions describe the returned image, including
    a resized preview. Original bytes are also readable through
    `joycai://generations/{taskId}/images/{outputId}` resources. No arbitrary file-read
    tool is provided. Missing/moved output files are explicitly unavailable.
-6. `cancel_generation` retains completed outputs. Cancellation does not guarantee
+7. `read_generation_video` returns base64 chunks from a saved video given its
+   `taskId` and `outputId`. Decode each chunk individually and append the bytes
+   in order. Start at `offset: 0` and pass `nextOffset` as the next offset when
+   present. `length` defaults to 1 MiB and can be lowered.
+8. `cancel_generation` retains completed outputs. Cancellation does not guarantee
    upstream cancellation or a refund. A disconnected client can reconnect and poll.
 
 ## Persistence and boundaries
@@ -99,18 +149,20 @@ No promise of exactly-once execution at an upstream provider is made.
 
 The processing state is persisted before any provider call, so a failed write
 cannot leave billed work marked pending for replay. Each delivered output is
-persisted before its result event. Failure/cancellation
-retains those paths. Restart marks interrupted image work failed with an
-`interrupted` error instead of resubmitting a potentially billed request; pending
+persisted by the queue. Failure/cancellation retains saved paths. On restart,
+video and DashScope async image jobs with a saved upstream operation ID resume
+polling. Interrupted work without a resumable ID is marked failed, and pending
 work resumes through the normal queue. `get_generation` reads stored tasks rather
 than the limited in-memory history. Existing provider billing/retry rules remain
 in LLMService.
 
-References are checked against canonical allowed directories, decoded and copied
+References are checked against canonical allowed directories, validated and copied
 into `mcp-inputs/<task-id>/` under the app data directory before acceptance. A saved
 MCP output can be reused without adding its folder to the input allowlist. Inputs
-are limited to 16 files, 20 MiB each and 64 megapixels across all animation
-frames, further narrowed by the selected model. Frame rectangles must fit the
+are limited to 16 files per request. Image inputs allow 20 MiB each and 64
+megapixels across all animation frames. Video inputs support MP4 and MOV up to
+100 MiB each, and audio inputs support WAV and MP3 up to 20 MiB each. The selected
+model can impose stricter limits. Frame rectangles must fit the
 canvas before decoding; previews decode only the first frame. Replaced root
 symlinks grant no new access, and missing roots do not block other approved roots
 or registered outputs. The original read limit is also 20 MiB. Up to 16 acceptance calls
@@ -126,6 +178,11 @@ a string redactor cannot reliably remove. Raw details remain in local task logs.
 
 ## Verification
 
+Image model discovery and generation share the Workbench's dispatcher and typed
+schema. The coverage tests exercise configured rows across the app's image
+protocols. Available operations and reference limits depend on the selected
+model and route.
+
 The minimum `mcp_dart` version is 2.4.4. Version 2.4.3 used a base64-validation
 regular expression that overflowed the Dart stack when serializing multi-megabyte
 images or resource blobs, returning a JSON-RPC error after generation had succeeded.
@@ -138,6 +195,10 @@ hide a transport failure.
 the listener and a local fake provider. It covers both protocol generations,
 text/image-edit requests, resource reads, reconnect/replay, invalid inputs,
 cancellation, provider errors, partial streamed results and saved defaults.
+Seedream coverage includes splitting without a prompt, reading layer placement
+and alpha, and editing an overlay by its MCP output handle.
+The video path covers job submission, polling, download, request replay and
+chunked reads with a fake upstream.
 Regression coverage also includes root symlink replacement, missing roots, image
 frame budgets, preview dimensions, token revocation, host rejection and failed
 processing-state writes before provider submission.

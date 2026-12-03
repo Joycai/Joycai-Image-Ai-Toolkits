@@ -30,8 +30,13 @@ void main() {
   late ImageMcpServer server;
   late GenerationSubmissionService generation;
   late McpClient client;
+  late int channel;
   late int modelId;
   final png = img.encodePng(img.Image(width: 3, height: 2));
+  final layerPng = img.encodePng(
+    img.Image(width: 2, height: 2, numChannels: 4)..setPixelRgba(0, 0, 230, 40, 40, 120),
+  );
+  const videoBytes = [0, 0, 0, 12, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d];
   var calls = <String>[];
   var bodies = <String>[];
   var upstreamStatus = 200;
@@ -81,6 +86,23 @@ void main() {
     partialFailure = false;
     provider = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     provider.listen((request) async {
+      if (request.uri.path.startsWith('/v1/videos')) {
+        calls.add(request.uri.path);
+        if (request.uri.path.endsWith('/content')) {
+          request.response.headers.contentType = ContentType('video', 'mp4');
+          request.response.add(videoBytes);
+        } else {
+          if (request.method == 'POST') {
+            bodies.add(await const Utf8Decoder(allowMalformed: true).bind(request).join());
+          }
+          request.response.headers.contentType = ContentType.json;
+          request.response.write(
+            jsonEncode({'id': 'video_fixture', if (request.method == 'GET') 'status': 'completed'}),
+          );
+        }
+        await request.response.close();
+        return;
+      }
       if (request.method == 'GET') {
         request.response.headers.contentType = ContentType('image', 'png');
         request.response.add(png);
@@ -90,6 +112,30 @@ void main() {
 
       calls.add(request.uri.path);
       bodies.add(await const Utf8Decoder(allowMalformed: true).bind(request).join());
+
+      if (request.uri.path == '/api/v3/images/generations' && !partialFailure) {
+        final payload = jsonDecode(bodies.last) as Map;
+        final data = payload['layer_decomposition'] == true
+            ? [
+                {
+                  'b64_json': base64Encode(layerPng),
+                  'z_index': 2,
+                  'name': 'Bird',
+                  'description': 'Foreground bird',
+                  'bounding_box': {
+                    'absolute': [1, 0, 3, 2],
+                  },
+                },
+                {'b64_json': base64Encode(png), 'z_index': 0},
+              ]
+            : [
+                {'b64_json': base64Encode(layerPng)},
+              ];
+        request.response.headers.contentType = ContentType.json;
+        request.response.write(jsonEncode({'data': data}));
+        await request.response.close();
+        return;
+      }
 
       if (partialFailure) {
         request.response.headers.contentType = ContentType('text', 'event-stream');
@@ -128,7 +174,7 @@ void main() {
     });
     await db.saveSetting('output_directory', files.path);
     await db.saveSetting('workbench_use_stream', 'false');
-    final channel = await db.addChannel(
+    channel = await db.addChannel(
       LLMChannel(
         displayName: 'Fake provider',
         endpoint: 'http://127.0.0.1:${provider.port}/v1',
@@ -150,6 +196,217 @@ void main() {
     server = ImageMcpServer(generation: generation);
     await server.start(port: 0, token: 'test-token');
     client = await connect();
+  });
+
+  test('video discovery, first frame, durable replay and chunked output through MCP', () async {
+    final videoId = await db.addModel(
+      LLMModel(modelId: 'sora-2', modelName: 'Video model', tag: 'video', channelId: channel),
+    );
+    final videoModels = await call('list_models', {'mediaType': 'video'});
+    expect(
+      (videoModels.structuredContent!['models'] as List).single,
+      containsPair('modelId', videoId),
+    );
+    final images = await call('list_models');
+    expect((images.structuredContent!['models'] as List).single, containsPair('modelId', modelId));
+    final schema = await call('get_model_schema', {'modelId': videoId});
+    expect(schema.structuredContent!['operations'], containsAll(['text-to-video', 'first-frame']));
+    final frame = await File(p.join(files.path, 'first.png')).writeAsBytes(png);
+    final args = {
+      'requestId': 'video-first-frame',
+      'modelId': videoId,
+      'prompt': 'Animate the scene',
+      'references': [
+        {'role': 'firstFrame', 'path': frame.path},
+      ],
+    };
+    final invalid = await call('generate_video', {
+      ...args,
+      'references': [
+        {'role': 'lastFrame', 'path': frame.path},
+      ],
+    });
+    expect(invalid.isError, true);
+    expect(invalid.structuredContent!['error'], containsPair('code', 'unsupportedLastFrame'));
+    expect(calls, isEmpty);
+
+    final submitted = await call('generate_video', args);
+    expect(submitted.isError, false, reason: '${submitted.content}');
+    final id = submitted.structuredContent!['taskId'] as String;
+    final result = await finish(id);
+    expect(result['status'], 'completed', reason: '$result');
+    expect(result['operation'], 'firstFrame');
+    expect(calls, ['/v1/videos', '/v1/videos/video_fixture', '/v1/videos/video_fixture/content']);
+    expect(bodies.single, contains('name="input_reference"'));
+    expect((result['outputs'] as List).single, containsPair('mimeType', 'video/mp4'));
+    expect((await call('generate_video', args)).structuredContent!['taskId'], id);
+    expect(
+      (await call(
+        'generate_image',
+        Map.of(args)..remove('references'),
+      )).structuredContent!['error'],
+      containsPair('code', 'requestConflict'),
+    );
+    expect(calls.where((path) => path == '/v1/videos'), hasLength(1));
+
+    final output = {'taskId': id, 'outputId': 0};
+    final first = (await call('read_generation_video', {
+      ...output,
+      'length': 5,
+    })).structuredContent!;
+    expect(first['nextOffset'], 5);
+    final rest = (await call('read_generation_video', {...output, 'offset': 5})).structuredContent!;
+    expect(rest, isNot(contains('nextOffset')));
+    expect([
+      ...base64Decode(first['data'] as String),
+      ...base64Decode(rest['data'] as String),
+    ], videoBytes);
+    expect(
+      (await call('read_generation_image', output)).structuredContent!['error'],
+      containsPair('code', 'wrongMediaType'),
+    );
+  });
+
+  test('image discovery retains configured models across the image protocol families', () async {
+    const representatives = [
+      (Vendors.openAIRest, 'gpt-image-2', null),
+      (Vendors.openAIRest, 'relay-image-alias', WireProtocol.openaiImages),
+      (Vendors.newApiOpenAI, 'gemini-2.5-flash-image', WireProtocol.chatImage),
+      (Vendors.newApiOpenAIResponses, 'gpt-image-2', WireProtocol.chatImage),
+      (Vendors.googleRest, 'gemini-2.5-flash-image', WireProtocol.geminiImage),
+      (Vendors.googleRest, 'imagen-4.0-generate-001', null),
+      (Vendors.xaiApi, 'grok-imagine-image', null),
+      (Vendors.dashscopeNative, 'qwen-image-3.0', null),
+      (Vendors.dashscopeNative, 'wan2.7-image-pro', WireProtocol.dashscopeImagesAsync),
+      (Vendors.dashscopeNative, 'z-image-turbo', null),
+      (Vendors.volcengineArk, 'doubao-seedream-5.0-pro', null),
+      (Vendors.minimax, 'image-01', null),
+      (Vendors.midjourneyProxy, 'midjourney', null),
+      (Vendors.midjourneyProxy, 'custom-image-alias', null),
+    ];
+    final expected = <int, String>{};
+    for (final (vendor, name, protocol) in representatives) {
+      final channel = await db.addChannel(
+        LLMChannel(
+          displayName: vendor,
+          endpoint: 'http://127.0.0.1:${provider.port}/v1',
+          apiKey: 'secret-provider-key',
+          type: vendor,
+        ),
+      );
+      final id = await db.addModel(
+        LLMModel(
+          modelId: name,
+          modelName: name,
+          tag: 'image',
+          channelId: channel,
+          wireProtocol: protocol?.id,
+        ),
+      );
+      expected[id] = name;
+    }
+    final list = (await call('list_models')).structuredContent!['models'] as List;
+    for (final entry in expected.entries) {
+      final row = list.whereType<Map>().singleWhere((row) => row['modelId'] == entry.key);
+      expect(row['ready'], true, reason: '${entry.value}: $row');
+      final schema = await call('get_model_schema', {'modelId': entry.key});
+      expect(
+        schema.structuredContent!['operations'],
+        contains('text-to-image'),
+        reason: entry.value,
+      );
+    }
+    expect(calls, isEmpty);
+  });
+
+  test('Seedream decomposes a source and edits a returned transparent layer over MCP', () async {
+    final ark = await db.addChannel(
+      LLMChannel(
+        displayName: 'Ark',
+        endpoint: 'http://127.0.0.1:${provider.port}/api/v3',
+        apiKey: 'test-key',
+        type: Vendors.volcengineArk,
+      ),
+    );
+    final pro = await db.addModel(
+      LLMModel(modelId: 'doubao-seedream-5.0-pro', modelName: 'Pro', tag: 'image', channelId: ark),
+    );
+    final schema = (await call('get_model_schema', {'modelId': pro})).structuredContent!;
+    expect(schema['operations'], containsAll(['layers', 'transparent']));
+    final modes = (schema['parameters'] as List).whereType<Map>().singleWhere(
+      (p) => p['key'] == 'imageTask',
+    );
+    expect(modes['choices'], contains(equals({'kind': 'choice', 'value': 'transparent'})));
+    final source = await File(p.join(files.path, 'source.png')).writeAsBytes(png);
+    const layers = {
+      'imageTask': {'kind': 'choice', 'value': 'layers'},
+    };
+    const edit = {
+      'imageTask': {'kind': 'choice', 'value': 'transparent'},
+    };
+    final split = {
+      'requestId': 'split',
+      'modelId': pro,
+      'parameters': layers,
+      'references': [
+        {'path': source.path},
+      ],
+    };
+    for (final (args, error) in [
+      (Map.of(split)..remove('references'), 'singleSourceRequired'),
+      ({...split, 'modelId': modelId}, 'invalidParameter'),
+      ({...split, 'prompt': 'Recolor', 'parameters': edit}, 'alphaSourceRequired'),
+      ({...split, 'parameters': edit}, 'promptRequired'),
+    ]) {
+      final invalid = await call('generate_image', args);
+      expect(invalid.structuredContent!['error'], containsPair('code', error));
+    }
+    expect(calls, isEmpty);
+
+    final started = await call('generate_image', split);
+    expect(started.isError, false, reason: '${started.content}');
+    final taskId = started.structuredContent!['taskId'] as String;
+    final decomposed = await finish(taskId);
+    expect(decomposed['status'], 'completed', reason: '$decomposed');
+    expect(decomposed['operation'], 'layers');
+    expect(jsonDecode(bodies.first), containsPair('layer_decomposition', true));
+    expect(jsonDecode(bodies.first), isNot(contains('prompt')));
+
+    final [base as Map, bird as Map] = decomposed['outputs'] as List;
+    expect(base['layer'], containsPair('isBase', true));
+    expect(bird['layer'], containsPair('zIndex', 2));
+    expect(bird['layer'], containsPair('boundingBox', equals([1, 0, 3, 2])));
+    expect(bird['layer'], containsPair('name', 'Bird'));
+    expect(bird['layer']['setId'], base['layer']['setId']);
+    final reference = {'taskId': taskId, 'outputId': bird['outputId']};
+    final preview = await call('read_generation_image', reference);
+    final image = preview.content.whereType<ImageContent>().single;
+    expect(image.mimeType, 'image/png');
+    expect(img.decodePng(base64Decode(image.data))!.getPixel(0, 0).a, 120);
+
+    final edited = await call('generate_image', {
+      'requestId': 'edit-layer',
+      'modelId': pro,
+      'prompt': 'Make the bird blue',
+      'parameters': edit,
+      'references': [reference],
+    });
+    expect(edited.isError, false, reason: '${edited.content}');
+    final output = await finish(edited.structuredContent!['taskId'] as String);
+    expect(output['status'], 'completed', reason: '$output');
+    expect(output['operation'], 'transparent');
+    final sent = jsonDecode(bodies.last) as Map;
+    expect(sent['background'], 'transparent');
+    expect(sent['output_format'], 'png');
+    expect(sent['image'], 'data:image/png;base64,${base64Encode(layerPng)}');
+    final original = await call('read_generation_image', {
+      'taskId': output['taskId'],
+      'outputId': 0,
+      'preview': false,
+    });
+    expect(base64Decode(original.content.whereType<ImageContent>().single.data), layerPng);
+    expect((await call('generate_image', split)).structuredContent!['taskId'], taskId);
+    expect(calls, ['/api/v3/images/generations', '/api/v3/images/generations']);
   });
 
   tearDown(() async {

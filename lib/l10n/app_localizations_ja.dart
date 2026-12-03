@@ -4037,7 +4037,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get mcpComingSoon => '近日公開（このバージョンでは未実装）';
 
   @override
-  String get mcpLocalDescription => 'アプリの起動中、ローカルのエージェントが設定済みモデルで画像を生成できます。プロバイダーの料金が発生する場合があります。';
+  String get mcpLocalDescription =>
+      'アプリの起動中、ローカルのエージェントが設定済みモデルで画像や動画を生成できます。プロバイダーの料金が発生する場合があります。';
 
   @override
   String get mcpDesktopOnly => 'MCP サーバーはデスクトップで利用できます。';
@@ -4064,7 +4065,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get mcpSettingsError => 'MCP 設定を更新できませんでした。再試行してください。';
 
   @override
-  String get mcpReferenceFolders => '参照画像の読み取りを許可するフォルダー';
+  String get mcpReferenceFolders => '参照素材の読み取りを許可するフォルダー';
 
   @override
   String get mcpFoldersHint => '絶対パスを1行ずつ入力。/folder/* は直下のみ、/folder/** または /folder は配下すべて。空欄は許可なし。';
@@ -4331,7 +4332,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get mcpFolderDirectOnly => '直下のみ';
 
   @override
-  String get mcpFoldersEmpty => '許可されたフォルダーはまだありません。空欄の場合、外部エージェントはローカル参照画像を読み取れません。';
+  String get mcpFoldersEmpty => '許可されたフォルダーはまだありません。空欄の場合、外部エージェントはローカルの参照素材を読み取れません。';
 
   @override
   String get mcpRemoveFolder => 'フォルダーを削除';
