@@ -170,7 +170,8 @@ extension TaskExecutors on TaskQueueService {
       // have returned JPEG under `mimeType: image/png`, and `b64_json`
       // carries no type at all — every result used to be written as `.png`
       // regardless.
-      final fileName = '${prefix}_${timestamp}_$i${imageExtensionFromBytes(bytes)}';
+      final suffix = task.parameters['origin'] == 'mcp' ? '_${_uuid.v4()}' : '';
+      final fileName = '${prefix}_${timestamp}_$i$suffix${imageExtensionFromBytes(bytes)}';
       final preferredPath = p.join(outputDir, fileName);
       final saved = await _media.saveResult(
         bytes,
@@ -697,20 +698,20 @@ extension TaskExecutors on TaskQueueService {
     var budget = _videoJobDeadline - DateTime.now().difference(jobStart);
     if (budget < _videoDownloadFloor) budget = _videoDownloadFloor;
     final headers = requiresAuth ? await _videoDownloadHeaders(task) : const <String, String>{};
-    final downloadPath = await _downloadVideo(
-      videoUri,
-      task,
-      outputDir,
-      headers: headers,
-      budget: budget,
+    final downloaded = File(
+      await _downloadVideo(videoUri, task, outputDir, headers: headers, budget: budget),
     );
+    final file = task.parameters['origin'] == 'mcp'
+        ? File(await downloaded.resolveSymbolicLinks())
+        : downloaded;
+    final downloadPath = file.path;
 
     task.resultPaths.add(downloadPath);
     await saveGenerationResultText(task, downloadPath);
     _emit(task.id, TaskEventType.imageResult, downloadPath); // Reusing imageResult for video path
     task.addLog('Saved video to: $downloadPath');
 
-    onTaskCompleted?.call(File(downloadPath));
+    onTaskCompleted?.call(file);
   }
 
   /// Drops [task]'s upstream job id once the job is known to be over with
@@ -921,7 +922,8 @@ extension TaskExecutors on TaskQueueService {
         '${task.parameters['imagePrefix'] ?? 'video'}',
         fallback: 'video',
       );
-      final stem = '${prefix}_${DateTime.now().millisecondsSinceEpoch}';
+      final suffix = task.parameters['origin'] == 'mcp' ? '_${_uuid.v4()}' : '';
+      final stem = '${prefix}_${DateTime.now().millisecondsSinceEpoch}$suffix';
       part = File(p.join(outputDir, '$stem.part'));
       final sink = part.openWrite();
       var received = 0;

@@ -42,6 +42,8 @@ void main() {
   var upstreamStatus = 200;
   var partialFailure = false;
   Completer<void>? hold;
+  Completer<void>? videoDownloadsReady;
+  var videoDownloads = 0;
 
   Future<McpClient> connect({McpProtocol protocol = McpProtocol.stable}) async {
     final client = McpClient(
@@ -83,6 +85,8 @@ void main() {
     bodies = [];
     upstreamStatus = 200;
     hold = null;
+    videoDownloadsReady = null;
+    videoDownloads = 0;
     partialFailure = false;
     provider = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     provider.listen((request) async {
@@ -91,13 +95,23 @@ void main() {
         if (request.uri.path.endsWith('/content')) {
           request.response.headers.contentType = ContentType('video', 'mp4');
           request.response.add(videoBytes);
+          if (videoDownloadsReady case final ready?) {
+            final upstreamId = request.uri.pathSegments[2];
+            request.response.add([upstreamId.endsWith('_first') ? 1 : 2]);
+            if (++videoDownloads == 2) ready.complete();
+            await ready.future;
+          }
         } else {
+          var upstreamId = 'video_fixture';
           if (request.method == 'POST') {
             bodies.add(await const Utf8Decoder(allowMalformed: true).bind(request).join());
+            if (videoDownloadsReady != null) {
+              upstreamId = bodies.last.contains('First clip') ? 'video_first' : 'video_second';
+            }
           }
           request.response.headers.contentType = ContentType.json;
           request.response.write(
-            jsonEncode({'id': 'video_fixture', if (request.method == 'GET') 'status': 'completed'}),
+            jsonEncode({'id': upstreamId, if (request.method == 'GET') 'status': 'completed'}),
           );
         }
         await request.response.close();
@@ -199,6 +213,10 @@ void main() {
   });
 
   test('video discovery, first frame, durable replay and chunked output through MCP', () async {
+    final outputDirectory = await Directory(p.join(files.path, 'video-results')).create();
+    final outputAlias = await Link(p.join(files.path, 'output-alias')).create(outputDirectory.path);
+    addTearDown(outputAlias.delete);
+    await db.saveSetting('output_directory', outputAlias.path);
     final videoId = await db.addModel(
       LLMModel(modelId: 'sora-2', modelName: 'Video model', tag: 'video', channelId: channel),
     );
@@ -236,9 +254,15 @@ void main() {
     final result = await finish(id);
     expect(result['status'], 'completed', reason: '$result');
     expect(result['operation'], 'firstFrame');
+    final stagedFrame = (await TaskRepository(db: db).getTask(id))!.imagePaths.single;
+    expect(stagedFrame, isNot(frame.path));
+    expect(await File(stagedFrame).readAsBytes(), png);
     expect(calls, ['/v1/videos', '/v1/videos/video_fixture', '/v1/videos/video_fixture/content']);
     expect(bodies.single, contains('name="input_reference"'));
-    expect((result['outputs'] as List).single, containsPair('mimeType', 'video/mp4'));
+    final videoOutput = (result['outputs'] as List).single as Map;
+    expect(videoOutput['mimeType'], 'video/mp4');
+    expect(videoOutput['available'], true);
+    expect(p.dirname(videoOutput['path'] as String), outputDirectory.path);
     expect((await call('generate_video', args)).structuredContent!['taskId'], id);
     expect(
       (await call(
@@ -317,6 +341,34 @@ void main() {
       );
     }
     expect(calls, isEmpty);
+  });
+
+  test('concurrent video jobs keep their own output bytes and paths', () async {
+    final ready = videoDownloadsReady = Completer<void>();
+    addTearDown(() {
+      if (!ready.isCompleted) ready.complete();
+    });
+    queue.updateConcurrency(2);
+    final videoId = await db.addModel(
+      LLMModel(modelId: 'sora-2', modelName: 'Video model', tag: 'video', channelId: channel),
+    );
+    final submitted = await Future.wait([
+      for (final prompt in ['First clip', 'Second clip'])
+        call('generate_video', {'requestId': prompt, 'modelId': videoId, 'prompt': prompt}),
+    ]);
+    final paths = <String>{};
+    for (final (index, response) in submitted.indexed) {
+      expect(response.isError, false, reason: '${response.content}');
+      final id = response.structuredContent!['taskId'] as String;
+      final result = await finish(id);
+      expect(result['status'], 'completed', reason: '$result');
+      final output = (result['outputs'] as List).single as Map;
+      final path = output['path'] as String;
+      expect(paths.add(path), true, reason: 'Each task needs its own output file');
+      expect(await File(path).readAsBytes(), [...videoBytes, index + 1]);
+      final read = await call('read_generation_video', {'taskId': id, 'outputId': 0});
+      expect(base64Decode(read.structuredContent!['data'] as String), [...videoBytes, index + 1]);
+    }
   });
 
   test('Seedream decomposes a source and edits a returned transparent layer over MCP', () async {

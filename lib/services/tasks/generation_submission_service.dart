@@ -452,8 +452,13 @@ class GenerationSubmissionService {
         id: taskId,
         type: video ? TaskType.videoGenerate : TaskType.imageProcess,
         imagePaths: [
-          for (final item in staged)
-            if (item.role == GenerationMediaRole.reference) item.path,
+          for (final role in const [
+            GenerationMediaRole.firstFrame,
+            GenerationMediaRole.lastFrame,
+            GenerationMediaRole.reference,
+          ])
+            for (final item in staged)
+              if (item.role == role) item.path,
         ],
         modelId: resolved.model.modelName,
         modelDbId: id,
