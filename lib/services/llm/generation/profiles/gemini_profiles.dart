@@ -137,25 +137,72 @@ const _geminiImageV2 = ModelCapabilities(
   ],
 );
 
+const _geminiV21ThinkingParam = ParamSpec(
+  key: 'thinkingLevel',
+  labelKey: 'imageThinkingLevel',
+  control: ParamControl.dropdown,
+  defaultValue: 'not_set',
+  options: [
+    ParamOption('not_set'),
+    ParamOption('minimal'),
+    ParamOption('medium'),
+    ParamOption('high'),
+  ],
+);
+
 /// Nano Banana 2.1: same 14 ratios, 1K/2K/4K (no 512px), up to
 /// 14 references. Thinking is a per-generation setting, not the chat ladder.
 const _geminiImageV21 = ModelCapabilities(
   isImageGenerator: true,
   maxReferenceImages: 14,
+  imageParams: [_geminiV2AspectParam, _geminiSizeParam, _geminiV21ThinkingParam],
+);
+
+/// Nano Banana 3 — `gemini-nano-banana-3` (December 2026).
+/// 14 aspect ratios, 1K/2K/4K/8K output (no 512px), thinking levels
+/// (minimal/medium/high), native alpha background (`imageConfig.background`:
+/// auto/opaque/transparent), and explicit PNG/JPEG output format
+/// (`responseFormat.image.mimeType`). Up to 14 reference images; 4K/8K and
+/// complex edits can take several minutes so `longRunning` lifts the guard
+/// to 5 minutes (300s).
+const _geminiImageV3 = ModelCapabilities(
+  isImageGenerator: true,
+  longRunning: true,
+  maxReferenceImages: 14,
   imageParams: [
     _geminiV2AspectParam,
-    _geminiSizeParam,
+    _geminiV21ThinkingParam,
     ParamSpec(
-      key: 'thinkingLevel',
-      labelKey: 'imageThinkingLevel',
+      key: 'imageSize',
+      labelKey: 'resolution',
+      control: ParamControl.segmented,
+      defaultValue: 'not_set',
+      options: [
+        ParamOption('not_set'),
+        ParamOption('1K'),
+        ParamOption('2K'),
+        ParamOption('4K'),
+        ParamOption('8K'),
+      ],
+    ),
+    ParamSpec(
+      key: 'background',
+      labelKey: 'imageBackground',
       control: ParamControl.dropdown,
       defaultValue: 'not_set',
       options: [
         ParamOption('not_set'),
-        ParamOption('minimal'),
-        ParamOption('medium'),
-        ParamOption('high'),
+        ParamOption('auto'),
+        ParamOption('opaque'),
+        ParamOption('transparent'),
       ],
+    ),
+    ParamSpec(
+      key: 'outputFormat',
+      labelKey: 'outputFormat',
+      control: ParamControl.segmented,
+      defaultValue: 'not_set',
+      options: [ParamOption('not_set'), ParamOption('png'), ParamOption('jpeg')],
     ),
   ],
 );

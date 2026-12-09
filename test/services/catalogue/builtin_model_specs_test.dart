@@ -65,6 +65,7 @@ void main() {
           ctx: 131072,
           out: 32768,
         ),
+        'gemini-nano-banana-3': (id: 'gemini-nano-banana-3', tag: 'image', ctx: 131072, out: 65536),
         'gemini-omni-1.2-flash': (id: 'gemini-omni-1.2-flash', tag: 'video', ctx: null, out: null),
         'veo-3.1-generate-001': (id: 'veo-3.1', tag: 'video', ctx: null, out: null),
         // Claude
@@ -111,6 +112,9 @@ void main() {
         'NanoBanana Pro': 'gemini-3-pro-image',
         'nano-banana-2': 'gemini-3.1-flash-image',
         'nano-banana-2.1': 'gemini-nano-banana-2.1',
+        'nano-banana-3': 'gemini-nano-banana-3',
+        'NanoBanana3': 'gemini-nano-banana-3',
+        'models/gemini-nano-banana-3': 'gemini-nano-banana-3',
         'omni1.2': 'gemini-omni-1.2-flash',
         'qwan-image-3.0': 'qwen-image-3.0',
         'wan-image-2.7': 'wan2.7-image',

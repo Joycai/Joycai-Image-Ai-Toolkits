@@ -257,12 +257,32 @@ void _applyGeminiCompatExtensions(Map<String, dynamic> payload, Map<String, dyna
   if (size is String && size.isNotEmpty && size != 'not_set') {
     portable['image_size'] = size;
   }
+  final background = options['background'];
+  if (background is String && background.isNotEmpty && background != 'not_set') {
+    if (!const ['auto', 'opaque', 'transparent'].contains(background)) {
+      throw LLMApiException('Unsupported image background: $background');
+    }
+    portable['background'] = background;
+  }
+  final outputFormat = options['outputFormat'];
+  String? responseMimeEnum;
+  if (outputFormat is String && outputFormat.isNotEmpty && outputFormat != 'not_set') {
+    responseMimeEnum = switch (outputFormat) {
+      'png' => 'IMAGE_PNG',
+      'jpeg' => 'IMAGE_JPEG',
+      _ => throw LLMApiException('Unsupported image output format: $outputFormat'),
+    };
+    if (background == 'transparent' && outputFormat == 'jpeg') {
+      throw LLMApiException('Transparent background cannot be combined with JPEG output.');
+    }
+  }
   final imageThinking = options['thinkingLevel'];
   final hasThinking = imageThinking is String && imageThinking != 'not_set';
   if (hasThinking && !const ['minimal', 'medium', 'high'].contains(imageThinking)) {
     throw LLMApiException('Unsupported image thinking level: $imageThinking');
   }
-  if (portable.isEmpty && !hasThinking) return;
+  final hasOutputFormat = responseMimeEnum != null;
+  if (portable.isEmpty && !hasThinking && !hasOutputFormat) return;
 
   if (portable.isNotEmpty) {
     payload['image_config'] = {
@@ -283,6 +303,10 @@ void _applyGeminiCompatExtensions(Map<String, dynamic> payload, Map<String, dyna
       ...google,
       if (portable.isNotEmpty) 'image_config': portable,
       if (hasThinking) 'thinking_config': {'thinking_level': imageThinking},
+      if (responseMimeEnum != null)
+        'response_format': {
+          'image': {'mime_type': responseMimeEnum},
+        },
     },
   };
 }

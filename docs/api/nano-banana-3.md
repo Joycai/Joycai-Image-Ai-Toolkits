@@ -1,0 +1,69 @@
+# Nano Banana 3
+
+Verified against Google documentation on 2026-12-09. Stable model ID:
+`gemini-nano-banana-3` (December 2026). Add it to an existing Google Gemini
+channel, or fetch the channel's model list and select it. No new vendor,
+wire protocol, or database migration is needed.
+
+## Application support
+
+- Automatically classified as an image model (`ModelFamily.geminiImage`,
+  profile `geminiImageV3`), including `models/` and provider namespaces.
+- Text-to-image and image editing through the existing `generateContent` /
+  `streamGenerateContent` transport; OpenAI-compatible relay chat retains Gemini
+  extensions (`extra_body.google`).
+- Resolution: default (omit), `1K`, `2K`, `4K`, `8K`. No `512` option; upstream
+  default is `1K`.
+- Aspect ratio: default (omit), `1:1`, `2:3`, `3:2`, `3:4`, `4:3`, `4:5`,
+  `5:4`, `9:16`, `16:9`, `21:9`, `1:4`, `4:1`, `1:8`, `8:1`.
+- Thinking: default (omit), `minimal`, `medium`, `high`; upstream default is
+  `medium`. Native requests use `generationConfig.thinkingConfig.thinkingLevel`
+  (uppercase); compatible chat uses `extra_body.google.thinking_config.thinking_level`,
+  without a competing `reasoning_effort`.
+- Native alpha transparency (`background`): default (omit), `auto`, `opaque`,
+  `transparent`. Native requests send `generationConfig.imageConfig.background`
+  (`AUTO`, `OPAQUE`, `TRANSPARENT`), which requires the `v1beta` API version.
+  Compatible chat sends `background` inside `image_config` and
+  `extra_body.google.image_config`. When `background` is `transparent`, opt-in
+  reference JPEG compression is bypassed so RGBA PNG inputs preserve alpha.
+- Output format (`outputFormat`): default (omit), `png`, `jpeg`. Native
+  requests send `generationConfig.responseFormat.image.mimeType` (`IMAGE_PNG`,
+  `IMAGE_JPEG`); compatible chat sends
+  `extra_body.google.response_format.image.mime_type`. Combining `transparent`
+  with `jpeg` is rejected locally (`transparentJpeg`) and defensively in the
+  payload builders, matching the upstream `400 INVALID_ARGUMENT` rule.
+- At most 14 reference images, validated by the shared generation schema.
+- `longRunning: true` lifts the request timeout guard to 5 minutes (300 s) for
+  `4K`/`8K` and complex generation/editing tasks.
+- Internal `thought: true` images are excluded from deliverables. Thought text
+  remains reasoning; usage metadata is preserved.
+
+## Built-in model & official pricing preset
+
+Registered in `BuiltinModelSpecs` (`gemini-nano-banana-3`, `131,072` input /
+`65,536` output tokens, default reasoning `medium`, `generationProfile:
+'geminiImageV3'`), available both as a model preset and as an Official API
+pricing preset in the Fee Group editor:
+
+- **Standard tier**: `$1.50` / 1M input tokens (text/image/video), `$7.50` / 1M
+  text & thinking output tokens, `$30.00` / 1M image output tokens (1K 1,120
+  tokens = `$0.0336`; 2K 1,680 tokens = `$0.0504`; 4K 3,780 tokens = `$0.113`;
+  8K 11,340 tokens = `$0.3402`).
+- **Batch tier** (50% discount, user-configurable if using Batch): `$0.75` / 1M
+  input, `$3.75` / 1M text & thinking output, `$15.00` / 1M image output.
+
+## Upstream capabilities outside this integration
+
+Google also documents `imageConfig.task` (`UPSCALE` / `SVG_LAYERING`), hard
+binary mask editing (`Part.image_metadata.reference_type`), Google Web/Image
+Search grounding, video inputs, and the Interactions API. Those require dedicated
+task flows/UX and are not exposed here. `generationConfig.maxOutputTokens` should
+remain unset on image generation requests.
+
+## Sources
+
+- [Gemini Nano Banana 3 model](https://ai.google.dev/gemini-api/docs/models/gemini-nano-banana-3)
+- [Image generation guide (generateContent)](https://ai.google.dev/gemini-api/docs/generate-content/image-generation)
+- [Image generation guide (Interactions)](https://ai.google.dev/gemini-api/docs/image-generation)
+- [Generate Content API reference](https://ai.google.dev/api/generate-content)
+- [Gemini Developer API pricing](https://ai.google.dev/gemini-api/docs/pricing)

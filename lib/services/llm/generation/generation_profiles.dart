@@ -15,6 +15,7 @@ class GenerationProfiles {
       'geminiImagePro',
       'geminiImageV2',
       'geminiImageV21',
+      'geminiImageV3',
     ],
     WireProtocol.geminiVeo: ['veoVideo'],
     WireProtocol.openaiVideos: ['openaiVideo'],

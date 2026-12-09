@@ -101,7 +101,8 @@ void main() {
         if (v.id == Vendors.minimax ||
             v.id == Vendors.minimaxAnthropic ||
             v.id == Vendors.minimaxH3Base ||
-            v.id == Vendors.volcengineArk) {
+            v.id == Vendors.volcengineArk ||
+            v.id == Vendors.googleCloudVertex) {
           continue;
         }
         expect(v.unlistedModels, isEmpty, reason: v.id);

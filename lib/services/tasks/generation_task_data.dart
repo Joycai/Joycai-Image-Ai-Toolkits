@@ -11,7 +11,8 @@ extension GenerationTaskData on TaskItem {
 
   bool get generationSourceNeedsAlpha =>
       GenerationRequest.fromTask(parameters)?.operation == GenerationOperation.transparent ||
-      generationOptions['imageTask'] == 'transparent';
+      generationOptions['imageTask'] == 'transparent' ||
+      generationOptions['background'] == 'transparent';
 
   List<String> get generationImagePaths {
     final request = GenerationRequest.fromTask(parameters);

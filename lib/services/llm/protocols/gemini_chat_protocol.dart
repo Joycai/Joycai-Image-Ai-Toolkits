@@ -23,7 +23,9 @@ class GeminiChatProtocol implements ChatProtocol {
     LLMLogger? logger,
   }) async {
     final config = target.config;
-    final url = target.decorateUrl(Uri.parse(geminiGenerateUrl(config.endpoint, config.modelId)));
+    final url = target.decorateUrl(
+      Uri.parse(geminiGenerateUrl(trimBaseUrl(config.endpoint), config.modelId)),
+    );
     logger?.call('Preparing Google GenAI request to: ${url.host}', level: 'DEBUG');
     final headers = target.headers();
     final payload = prepareGooglePayload(
@@ -37,6 +39,7 @@ class GeminiChatProtocol implements ChatProtocol {
       thinking: target.model.geminiThinking,
       reasoningEffort: config.effectiveReasoningEffort,
       outputCap: outputCapFor(target, options),
+      useImageOutputOptions: target.vendor.geminiImageOutputOptions,
     );
     logger?.call(
       'Safety settings: ${SafetySettings.describe(options?[SafetySettings.paramKey])}',
@@ -166,8 +169,9 @@ class GeminiChatProtocol implements ChatProtocol {
     LLMLogger? logger,
   }) async* {
     final config = target.config;
+    final baseUrl = trimBaseUrl(config.endpoint);
     final url = target.decorateUrl(
-      Uri.parse('${config.endpoint}/models/${config.modelId}:streamGenerateContent?alt=sse'),
+      Uri.parse('$baseUrl/models/${config.modelId}:streamGenerateContent?alt=sse'),
     );
     logger?.call('Starting Google GenAI stream: ${url.host}', level: 'DEBUG');
     final headers = target.headers();
@@ -182,6 +186,7 @@ class GeminiChatProtocol implements ChatProtocol {
       thinking: target.model.geminiThinking,
       reasoningEffort: config.effectiveReasoningEffort,
       outputCap: outputCapFor(target, options),
+      useImageOutputOptions: target.vendor.geminiImageOutputOptions,
     );
     logger?.call(
       'Safety settings: ${SafetySettings.describe(options?[SafetySettings.paramKey])}',
@@ -386,13 +391,18 @@ class GeminiDiscoveryProtocol implements DiscoveryProtocol {
     try {
       final response = await client.get(url, headers: headers);
       final data = decodeJsonBody(response, apiName: 'Gemini models');
-      final rawModels = data['models'];
+      final rawModels = data['models'] ?? data['publisherModels'];
       final List<dynamic> modelsJson = rawModels is List ? rawModels : const [];
 
       return modelsJson
           .whereType<Map>()
           .map((m) {
-            final id = m['name']?.toString().replaceFirst('models/', '').trim() ?? '';
+            final id =
+                m['name']
+                    ?.toString()
+                    .replaceFirst(RegExp(r'^(?:publishers/[^/]+/)?models/'), '')
+                    .trim() ??
+                '';
             if (id.isEmpty) return null;
             return DiscoveredModel(
               modelId: id,

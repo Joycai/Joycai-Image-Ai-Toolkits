@@ -98,6 +98,9 @@ class ChannelProbeService {
     }
     try {
       final models = await _dispatcher.discoverModels(config).timeout(_stepTimeout);
+      if (models.isNotEmpty && models.every((m) => m.rawData['source'] == 'vendor-catalog')) {
+        return await _completionProbe(config);
+      }
       return ChannelProbeResult(ChannelProbeStatus.ok, modelCount: models.length);
     } on LLMApiException catch (e) {
       if (e.statusCode == 401 || e.statusCode == 403) {

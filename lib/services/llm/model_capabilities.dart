@@ -145,6 +145,7 @@ class ModelCapabilities {
     _openaiImage26,
     _geminiImageV2,
     _geminiImageV21,
+    _geminiImageV3,
     _geminiImagePro,
     _geminiImageLegacy,
     _xaiImageLegacy,
@@ -179,6 +180,7 @@ class ModelCapabilities {
     'geminiImagePro': _geminiImagePro,
     'geminiImageV2': _geminiImageV2,
     'geminiImageV21': _geminiImageV21,
+    'geminiImageV3': _geminiImageV3,
     'imagen': _imagen,
     'openaiImage': _openaiImage,
     'veoVideo': _veoVideo,
@@ -252,6 +254,7 @@ class ModelCapabilities {
     // Nano Banana variants share the gemini-*-image transport but expose wider
     // aspect-ratio sets than the generic nanoBanana table.
     if (family == ModelFamily.geminiImage) {
+      if (ModelFamilyClassifier.isNanoBanana3(id)) return _geminiImageV3;
       if (ModelFamilyClassifier.isNanoBanana21(id)) return _geminiImageV21;
       if (id.contains('gemini-3.1-flash-image')) return _geminiImageV2;
       if (id.contains('gemini-3-pro-image') || id.contains('gemini-3.1-pro-image')) {

@@ -116,6 +116,13 @@ void main() {
       parameters: {'imageTask': 'transparent', 'compressReferenceImages': true},
     );
     expect(transparent.generationSourceNeedsAlpha, isTrue);
+    final transparentBg = TaskItem(
+      id: 'alpha-bg',
+      imagePaths: ['sticker.png'],
+      modelId: 'gemini-nano-banana-3',
+      parameters: {'background': 'transparent', 'compressReferenceImages': true},
+    );
+    expect(transparentBg.generationSourceNeedsAlpha, isTrue);
     final params = snapshotGenerationTask(
       model: model,
       channel: channel,

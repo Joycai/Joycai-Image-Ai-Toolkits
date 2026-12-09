@@ -295,3 +295,18 @@ seconds and normalizes SR; old duration-only responses retain compatibility.
 Live output semantics, English direction routing, smart-duration usage, non-adaptive
 ratio and MOV audio-codec acceptance remain unverified. Probe memory can later be
 reduced with random-access MP4 box reading. file/link remain a separate iteration.
+
+### Nano Banana 3 (2026-12-09)
+
+The `geminiImageV3` profile (`gemini-nano-banana-3`) keeps the 14-ratio set,
+14-reference ceiling, and `minimal`/`medium`/`high` thinking selector, adds `8K`
+output (`1K`/`2K`/`4K`/`8K`, no `512px`), `longRunning: true` (5-minute guard),
+native alpha `background` (`not_set`/`auto`/`opaque`/`transparent` →
+`imageConfig.background` in uppercase on native `:generateContent`, snake_case
+on OpenAI-compat `extra_body.google.image_config`), and `outputFormat`
+(`not_set`/`png`/`jpeg` → `generationConfig.responseFormat.image.mimeType`
+`IMAGE_PNG`/`IMAGE_JPEG`). Existing `transparentJpeg` schema/UI validation
+rejects `background: 'transparent'` with `outputFormat: 'jpeg'`, and
+`generationSourceNeedsAlpha` bypasses opt-in reference JPEG compression when
+`background == 'transparent'`. Default (`not_set`) payloads remain unchanged.
+See `docs/api/nano-banana-3.md` for official specs and pricing.

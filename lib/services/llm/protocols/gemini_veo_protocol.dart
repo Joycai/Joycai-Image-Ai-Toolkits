@@ -89,8 +89,15 @@ class GeminiVeoProtocol implements VideoJobProtocol {
     LLMLogger? logger,
   }) async {
     final config = target.config;
-    // Operation name usually starts with 'operations/'
-    final url = target.decorateUrl(Uri.parse('${config.endpoint}/$operationName'));
+    final baseUrl = trimBaseUrl(config.endpoint);
+    final useFetchPredict = target.vendor.usesFetchPredictOperation;
+    final url = target.decorateUrl(
+      Uri.parse(
+        useFetchPredict
+            ? '$baseUrl/models/${config.modelId}:fetchPredictOperation'
+            : '$baseUrl/$operationName',
+      ),
+    );
     logger?.call('Checking Google operation: $operationName', level: 'DEBUG');
 
     final headers = target.headers();
@@ -100,9 +107,9 @@ class GeminiVeoProtocol implements VideoJobProtocol {
         client,
         url,
         headers: headers,
-        body: '',
+        body: useFetchPredict ? jsonEncode({'operationName': operationName}) : '',
         options: options,
-        method: 'GET',
+        method: useFetchPredict ? 'POST' : 'GET',
       );
 
       // checkEnvelope: false — a *failed operation* is reported inside a 200
@@ -173,6 +180,14 @@ Map<String, dynamic> veoPollResult(
         video[videoRequiresAuthKey] = videoUriNeedsAuth(uri, endpoint);
       }
     }
+  } else if (response is Map &&
+      response['videos'] is List &&
+      (response['videos'] as List).isNotEmpty) {
+    throw LLMApiException(
+      'Veo operation $operationName finished with Google Cloud video outputs '
+      '(GCS/inline) that are not yet directly downloadable as HTTP URIs.',
+      isJobEnded: true,
+    );
   } else if (generated is Map && generated['raiMediaFilteredReasons'] != null) {
     throw LLMApiException(
       'Veo operation $operationName finished without a video — filtered by '

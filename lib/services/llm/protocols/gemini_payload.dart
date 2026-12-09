@@ -531,6 +531,11 @@ Map<String, dynamic> prepareGooglePayload(
   /// of its own. Falls back to the raw option so a caller without a target
   /// (the probe's test, the scraper) keeps its cap.
   int? outputCap,
+
+  /// Whether `outputFormat` rides inside `imageConfig.imageOutputOptions`
+  /// (Google Cloud Vertex AI) instead of `generationConfig.responseFormat`
+  /// (AI Studio).
+  bool useImageOutputOptions = false,
 }) {
   final systemMessages = history.where((m) => m.role == LLMRole.system).toList();
   final conversationMessages = history.where((m) => m.role != LLMRole.system).toList();
@@ -687,6 +692,35 @@ Map<String, dynamic> prepareGooglePayload(
     final size = options['imageSize'];
     if (size is String && size.isNotEmpty && size != 'not_set') {
       imageConfig['imageSize'] = size;
+    }
+    final background = options['background'];
+    if (emitsImages && background is String && background.isNotEmpty && background != 'not_set') {
+      if (!const ['auto', 'opaque', 'transparent'].contains(background)) {
+        throw LLMApiException('Unsupported image background: $background');
+      }
+      imageConfig['background'] = background.toUpperCase();
+    }
+
+    final outputFormat = options['outputFormat'];
+    if (emitsImages &&
+        outputFormat is String &&
+        outputFormat.isNotEmpty &&
+        outputFormat != 'not_set') {
+      final (mimeEnum, mimeIana) = switch (outputFormat) {
+        'png' => ('IMAGE_PNG', 'image/png'),
+        'jpeg' => ('IMAGE_JPEG', 'image/jpeg'),
+        _ => throw LLMApiException('Unsupported image output format: $outputFormat'),
+      };
+      if (background == 'transparent' && outputFormat == 'jpeg') {
+        throw LLMApiException('Transparent background cannot be combined with JPEG output.');
+      }
+      if (useImageOutputOptions) {
+        imageConfig['imageOutputOptions'] = {'mimeType': mimeIana};
+      } else {
+        generationConfig['responseFormat'] = {
+          'image': {'mimeType': mimeEnum},
+        };
+      }
     }
     if (imageConfig.isNotEmpty) generationConfig['imageConfig'] = imageConfig;
   }

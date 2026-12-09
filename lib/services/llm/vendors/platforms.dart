@@ -120,7 +120,10 @@ class PlatformProfile {
 
   bool matchesHost(String host) {
     for (final h in hosts) {
-      if (h.startsWith('.') ? host.endsWith(h) : host == h) return true;
+      final matches = (h.startsWith('.') || h.startsWith('-'))
+          ? host.length > h.length && host.endsWith(h)
+          : host == h;
+      if (matches) return true;
     }
     return false;
   }
@@ -132,6 +135,7 @@ class Platforms {
   static const String openai = 'openai';
   static const String anthropic = 'anthropic';
   static const String google = 'google';
+  static const String googleCloud = 'google-cloud';
   static const String xai = 'xai';
   static const String deepseek = 'deepseek';
   static const String minimax = 'minimax';
@@ -246,6 +250,12 @@ class Platforms {
       routes: [PlatformRoute(RouteKind.chat, '/v1', Vendors.minimaxH3Base)],
     ),
     PlatformProfile(
+      id: googleCloud,
+      officialHost: 'https://aiplatform.googleapis.com',
+      hosts: ['aiplatform.googleapis.com', '-aiplatform.googleapis.com'],
+      routes: [PlatformRoute(RouteKind.gemini, '/v1/publishers/google', Vendors.googleCloudVertex)],
+    ),
+    PlatformProfile(
       id: custom,
       hostFromUser: true,
       guessedPaths: true,
@@ -273,6 +283,7 @@ class Platforms {
     Vendors.newApiAnthropic: newapi,
     Vendors.xaiApi: xai,
     Vendors.officialGoogle: google,
+    Vendors.googleCloudVertex: googleCloud,
     Vendors.deepseek: deepseek,
     Vendors.minimax: minimax,
     Vendors.minimaxAnthropic: minimax,

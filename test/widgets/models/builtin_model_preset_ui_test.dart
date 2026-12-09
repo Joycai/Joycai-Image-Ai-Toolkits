@@ -55,6 +55,22 @@ void main() {
       expect(draft.inputFreeCtrl.text, '1');
       expect(draft.canSave, isTrue);
     });
+
+    test('loads token + media pricing from Nano Banana 3 preset', () {
+      final draft = FeeGroupDraft(null);
+      addTearDown(draft.dispose);
+
+      final spec = BuiltinModelSpecs.byId('gemini-nano-banana-3')!;
+      draft.applyBuiltinPricing(spec);
+
+      expect(draft.name, 'Nano Banana 3');
+      expect(draft.billingMode, 'token');
+      expect(draft.inputPriceCtrl.text, '1.5');
+      expect(draft.outputPriceCtrl.text, '7.5');
+      expect(draft.imageTokenInputCtrl.text, '1.5');
+      expect(draft.imageTokenOutputCtrl.text, '30.0');
+      expect(draft.canSave, isTrue);
+    });
   });
 
   group('ModelEditDialog built-in preset UI', () {
