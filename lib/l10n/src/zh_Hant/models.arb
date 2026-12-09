@@ -285,7 +285,7 @@
   "variantHintArk": "兩種金鑰不通用：套餐金鑰只認 /api/plan/v3，按量金鑰只認 /api/v3。切換只改寫位址。",
   "variantHintNewApi": "host 由你填，尾段跟著你選的格式走。",
   "variantHintGeneric": "切換會改寫下面的介面位址。",
-  "variantHintGoogleCloud": "Express 模式只需 Google Cloud API Key，無需專案 ID。專案端點請將位址中的 PROJECT_ID（以及按需的區域與主機名）替換為實際值，同時支援 GCP API Key 與 OAuth 存取權杖（ya29.*）。",
+  "variantHintGoogleCloud": "Express 模式只需 Google Cloud API Key，無需專案 ID。專案端點請將位址中的 PROJECT_ID（以及按需的區域與主機名）替換為實際值，同時支援 GCP API Key 與 OAuth 存取權杖（ya29.*）。Express 會路由到專案的預設區域；僅在 global 提供的模型（如 Nano Banana 3）在該處會回傳 404，請改用專案端點並保留 locations/global。",
   "variantGoogleNative": "GenAI 原生協定",
   "variantGoogleOpenAI": "OpenAI 相容面",
   "variantMiniMaxOpenAI": "OpenAI 面",

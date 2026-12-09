@@ -692,7 +692,11 @@ extension TaskExecutors on TaskQueueService {
     // Download, bounded by what is left of the job deadline — with a floor,
     // because a job that finished at minute 29 was billed in full and is
     // still worth fetching.
-    task.addLog('Downloading video from: $videoUri');
+    task.addLog(
+      videoUri.startsWith('data:')
+          ? 'Downloading video from: inline base64 payload (${videoUri.length} chars)'
+          : 'Downloading video from: $videoUri',
+    );
     _emit(task.id, TaskEventType.progress, 0.8);
 
     var budget = _videoJobDeadline - DateTime.now().difference(jobStart);
@@ -848,8 +852,18 @@ extension TaskExecutors on TaskQueueService {
     }
   }
 
+  String _videoStem(TaskItem task) {
+    final prefix = FileUtils.safeFilenamePrefix(
+      '${task.parameters['imagePrefix'] ?? 'video'}',
+      fallback: 'video',
+    );
+    final suffix = task.parameters['origin'] == 'mcp' ? '_${_uuid.v4()}' : '';
+    return '${prefix}_${DateTime.now().millisecondsSinceEpoch}$suffix';
+  }
+
   /// Downloads a finished video: one retry, bounded by [budget], and only a
-  /// real video container is kept (standard 14 §3.4).
+  /// real video container is kept (standard 14 §3.4). Inline `data:` payloads
+  /// (such as Vertex AI Veo responses) are decoded directly without HTTP.
   Future<String> _downloadVideo(
     String url,
     TaskItem task,
@@ -857,6 +871,18 @@ extension TaskExecutors on TaskQueueService {
     required Map<String, String> headers,
     required Duration budget,
   }) async {
+    if (url.startsWith('data:')) {
+      final bytes = UriData.parse(url).contentAsBytes();
+      final head = Uint8List.sublistView(bytes, 0, math.min(bytes.length, videoMagicHeadLength));
+      final extension = videoExtensionFromBytes(head);
+      if (extension == null) {
+        throw Exception('Inline video payload is not a video (${bytes.length} bytes).');
+      }
+      final path = p.join(outputDir, '${_videoStem(task)}$extension');
+      await File(path).writeAsBytes(bytes, flush: true);
+      return path;
+    }
+
     final deadline = DateTime.now().add(budget);
     Object? lastError;
     for (var attempt = 1; attempt <= 2; attempt++) {
@@ -918,12 +944,7 @@ extension TaskExecutors on TaskQueueService {
         throw Exception('Failed to download video: HTTP ${response.statusCode}');
       }
 
-      final prefix = FileUtils.safeFilenamePrefix(
-        '${task.parameters['imagePrefix'] ?? 'video'}',
-        fallback: 'video',
-      );
-      final suffix = task.parameters['origin'] == 'mcp' ? '_${_uuid.v4()}' : '';
-      final stem = '${prefix}_${DateTime.now().millisecondsSinceEpoch}$suffix';
+      final stem = _videoStem(task);
       part = File(p.join(outputDir, '$stem.part'));
       final sink = part.openWrite();
       var received = 0;

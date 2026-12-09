@@ -38,6 +38,11 @@ wire protocol, or database migration is needed.
 - Internal `thought: true` images are excluded from deliverables. Thought text
   remains reasoning; usage metadata is preserved.
 
+## Google Cloud (Vertex AI)
+
+- On Google Cloud (`aiplatform.googleapis.com`), `gemini-nano-banana-3` is served on the `global` location (`https://aiplatform.googleapis.com/v1/projects/{PROJECT_ID}/locations/global/publishers/google`). Express Mode endpoints (`/v1/publishers/google`) route to the project's default region and return `404 NOT_FOUND` if that region does not host the model; see [Google Cloud (Vertex AI)](google-cloud-vertex.md).
+- Vertex AI uses `generationConfig.imageConfig.imageOutputOptions.mimeType` (`image/png` / `image/jpeg`) instead of AI Studio's `generationConfig.responseFormat`, alongside `imageConfig.background` (`AUTO`, `OPAQUE`, `TRANSPARENT`). Both fields are verified live on Vertex `v1`.
+
 ## Built-in model & official pricing preset
 
 Registered in `BuiltinModelSpecs` (`gemini-nano-banana-3`, `131,072` input /

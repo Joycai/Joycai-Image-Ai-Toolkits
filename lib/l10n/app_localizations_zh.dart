@@ -2376,7 +2376,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get variantHintGoogleCloud =>
-      'Express 模式只需 Google Cloud API Key，无需项目 ID。项目端点请将地址中的 PROJECT_ID（以及按需的区域和主机名）替换为实际值，同时支持 GCP API Key 与 OAuth 访问令牌（ya29.*）。';
+      'Express 模式只需 Google Cloud API Key，无需项目 ID。项目端点请将地址中的 PROJECT_ID（以及按需的区域和主机名）替换为实际值，同时支持 GCP API Key 与 OAuth 访问令牌（ya29.*）。Express 会路由到项目的默认区域；仅在 global 提供的模型（如 Nano Banana 3）在该处会返回 404，请改用项目端点并保留 locations/global。';
 
   @override
   String get variantGoogleNative => 'GenAI 原生协议';
@@ -9388,7 +9388,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get variantHintGoogleCloud =>
-      'Express 模式只需 Google Cloud API Key，無需專案 ID。專案端點請將位址中的 PROJECT_ID（以及按需的區域與主機名）替換為實際值，同時支援 GCP API Key 與 OAuth 存取權杖（ya29.*）。';
+      'Express 模式只需 Google Cloud API Key，無需專案 ID。專案端點請將位址中的 PROJECT_ID（以及按需的區域與主機名）替換為實際值，同時支援 GCP API Key 與 OAuth 存取權杖（ya29.*）。Express 會路由到專案的預設區域；僅在 global 提供的模型（如 Nano Banana 3）在該處會回傳 404，請改用專案端點並保留 locations/global。';
 
   @override
   String get variantGoogleNative => 'GenAI 原生協定';

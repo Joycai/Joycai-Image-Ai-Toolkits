@@ -2463,7 +2463,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get variantHintGoogleCloud =>
-      'Express Mode works with a Google Cloud API key without a project ID. Project Endpoint lets you replace PROJECT_ID (and region/host if needed) and accepts either a GCP API key or an OAuth access token (ya29.*).';
+      'Express Mode works with a Google Cloud API key without a project ID. Project Endpoint lets you replace PROJECT_ID (and region/host if needed) and accepts either a GCP API key or an OAuth access token (ya29.*). Express routes to your project\'s default region; models served only on the global location (e.g. Nano Banana 3) return 404 there — use Project Endpoint with locations/global.';
 
   @override
   String get variantGoogleNative => 'GenAI native';

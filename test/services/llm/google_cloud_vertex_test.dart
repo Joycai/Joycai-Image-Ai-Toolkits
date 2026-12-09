@@ -432,7 +432,34 @@ void main() {
       expect(recorded[1].body, isEmpty);
     });
 
-    test('veoPollResult surfaces a clear error for Vertex videos[] GCS/inline payload', () {
+    test(
+      'veoPollResult converts Vertex inline bytesBase64Encoded videos into data-URI samples',
+      () {
+        final result = veoPollResult(
+          {
+            'name': 'op-1',
+            'done': true,
+            'response': {
+              'videos': [
+                {'bytesBase64Encoded': 'AAAA', 'mimeType': 'video/mp4'},
+              ],
+            },
+          },
+          'op-1',
+          regionalEndpoint,
+        );
+        final response = result['response'] as Map<String, dynamic>;
+        expect(response.containsKey('videos'), isFalse);
+        final generated = response['generateVideoResponse'] as Map<String, dynamic>;
+        final samples = generated['generatedSamples'] as List;
+        expect(samples, hasLength(1));
+        final video = (samples.first as Map)['video'] as Map<String, dynamic>;
+        expect(video['uri'], 'data:video/mp4;base64,AAAA');
+        expect(video[videoRequiresAuthKey], isFalse);
+      },
+    );
+
+    test('veoPollResult surfaces a clear error for Vertex videos[] gcsUri payload', () {
       expect(
         () => veoPollResult(
           {
@@ -450,7 +477,29 @@ void main() {
         throwsA(
           isA<LLMApiException>()
               .having((e) => e.isJobEnded, 'isJobEnded', isTrue)
-              .having((e) => e.message, 'message', contains('Google Cloud video outputs')),
+              .having((e) => e.message, 'message', contains('gs://bucket/output.mp4'))
+              .having((e) => e.message, 'message', contains('storageUri')),
+        ),
+      );
+    });
+
+    test('veoPollResult surfaces response-level raiMediaFilteredReasons when no videos exist', () {
+      expect(
+        () => veoPollResult(
+          {
+            'name': 'op-1',
+            'done': true,
+            'response': {
+              'raiMediaFilteredReasons': ['SAFETY'],
+            },
+          },
+          'op-1',
+          regionalEndpoint,
+        ),
+        throwsA(
+          isA<LLMApiException>()
+              .having((e) => e.isJobEnded, 'isJobEnded', isTrue)
+              .having((e) => e.message, 'message', contains('SAFETY')),
         ),
       );
     });

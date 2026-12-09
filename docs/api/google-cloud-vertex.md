@@ -34,7 +34,18 @@ All native Gemini calls append `/models/{MODEL_ID}:generateContent` or `/models/
   - Model Garden (`GET .../v1beta1/publishers/google/models`) returns `{"publisherModels": [{"name": "publishers/google/models/..."}]}` rather than `{"models": [...]}`.
 - **Veo LRO polling**:
   - Submitting uses `POST .../models/{MODEL_ID}:predictLongRunning`.
-  - Polling on Google Cloud uses `POST .../models/{MODEL_ID}:fetchPredictOperation` with JSON body `{"operationName": "<operation_name>"}` (unlike AI Studio's `GET /{operationName}`). Outputs are returned as Cloud Storage URIs (`gs://...`) or base64 video payloads (`response.videos`).
+  - Polling on Google Cloud uses `POST .../models/{MODEL_ID}:fetchPredictOperation` with JSON body `{"operationName": "<operation_name>"}` (unlike AI Studio's `GET /{operationName}`). Inline base64 videos (`response.videos[].bytesBase64Encoded`) are decoded and saved automatically; Cloud Storage outputs (`gcsUri`, returned when a request sets `storageUri`) are not downloadable, so submit without `storageUri`.
+
+## 4. Region Routing & Model Availability
+
+- Express Mode (`/v1/publishers/google`) routes the API key to the project's default region (observed as `asia-southeast1`).
+- Models served only on the `global` location (such as `gemini-nano-banana-3`) return `404 NOT_FOUND` on Express Mode when the key resolves to a regional location. Use the **Project Endpoint** preset (`https://aiplatform.googleapis.com/v1/projects/{PROJECT_ID}/locations/global/publishers/google`) with your numeric or string `PROJECT_ID` and `locations/global`.
+
+## 5. Live Verification (2026-12-09)
+
+- **Express Mode** (`/v1/publishers/google`, `gemini-nano-banana-3`): returned `404 NOT_FOUND` (routed to `locations/asia-southeast1`), confirming auth passed and regional routing excluded `gemini-nano-banana-3`.
+- **Project Endpoint (`locations/global`)**, `gemini-nano-banana-3`: returned `200 OK` (~7.8 s) for `1K` generation (`1,120` image output tokens).
+- **Native alpha & format on `v1`**: `generationConfig.imageConfig.background: "TRANSPARENT"` combined with `imageConfig.imageOutputOptions.mimeType: "image/png"` returned `200 OK` (~10.2 s) with a `1024×1024` 8-bit RGBA PNG (`1,120` image output tokens).
 
 ## Sources
 

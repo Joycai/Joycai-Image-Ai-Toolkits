@@ -133,8 +133,12 @@ class GeminiVeoProtocol implements VideoJobProtocol {
 /// finished but no video URI found. Response: null" — the provider's code and
 /// message were discarded. Now:
 /// * `done` with `error` → [LLMApiException] carrying code and message;
-/// * `done` with no samples but `raiMediaFilteredReasons` → the filter's
-///   reasons, not a missing-URI mystery;
+/// * `done` with no samples but `raiMediaFilteredReasons` (nested under
+///   `generateVideoResponse` on AI Studio or directly on `response` on
+///   Vertex AI) → the filter's reasons, not a missing-URI mystery;
+/// * `done` with Vertex `response.videos` → inline `bytesBase64Encoded`
+///   entries become `data:<mime>;base64,…` samples with [videoRequiresAuthKey]
+///   set to `false`; Cloud Storage `gcsUri` entries throw [LLMApiException];
 /// * `done` with samples → each `video` map gains [videoRequiresAuthKey]:
 ///   Google's `files/…:download` URIs live on the API host and need the key,
 ///   a relay's own storage link does not.
@@ -180,18 +184,51 @@ Map<String, dynamic> veoPollResult(
         video[videoRequiresAuthKey] = videoUriNeedsAuth(uri, endpoint);
       }
     }
-  } else if (response is Map &&
-      response['videos'] is List &&
-      (response['videos'] as List).isNotEmpty) {
-    throw LLMApiException(
-      'Veo operation $operationName finished with Google Cloud video outputs '
-      '(GCS/inline) that are not yet directly downloadable as HTTP URIs.',
-      isJobEnded: true,
-    );
-  } else if (generated is Map && generated['raiMediaFilteredReasons'] != null) {
+    return data;
+  }
+
+  final videos = response is Map ? response['videos'] : null;
+  if (videos is List && videos.isNotEmpty) {
+    final inlineSamples = <Map<String, dynamic>>[];
+    String? firstGcsUri;
+    for (final item in videos) {
+      if (item is! Map) continue;
+      final b64 = item['bytesBase64Encoded'];
+      if (b64 is String && b64.isNotEmpty) {
+        final rawMime = item['mimeType'];
+        final mime = rawMime is String && rawMime.trim().isNotEmpty ? rawMime.trim() : 'video/mp4';
+        inlineSamples.add({
+          'video': {'uri': 'data:$mime;base64,$b64', videoRequiresAuthKey: false},
+        });
+      } else if (firstGcsUri == null && item['gcsUri'] is String) {
+        final gcs = item['gcsUri'] as String;
+        if (gcs.isNotEmpty) firstGcsUri = gcs;
+      }
+    }
+    if (inlineSamples.isNotEmpty) {
+      data['response'] = <String, dynamic>{
+        ...response,
+        'generateVideoResponse': {'generatedSamples': inlineSamples},
+      }..remove('videos');
+      return data;
+    }
+    if (firstGcsUri != null) {
+      throw LLMApiException(
+        'Veo operation $operationName finished with a Cloud Storage output '
+        '($firstGcsUri) that this app cannot download; submit without '
+        'storageUri so Google Cloud returns the video inline.',
+        isJobEnded: true,
+      );
+    }
+  }
+
+  final filteredReasons =
+      (generated is Map ? generated['raiMediaFilteredReasons'] : null) ??
+      (response is Map ? response['raiMediaFilteredReasons'] : null);
+  if (filteredReasons != null) {
     throw LLMApiException(
       'Veo operation $operationName finished without a video — filtered by '
-      'safety: ${generated['raiMediaFilteredReasons']}',
+      'safety: $filteredReasons',
       isJobEnded: true,
     );
   }

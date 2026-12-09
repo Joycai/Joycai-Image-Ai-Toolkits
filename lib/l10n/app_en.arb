@@ -1695,7 +1695,7 @@
   "variantHintArk": "The two keys do not cross over: a plan key works only on /api/plan/v3, a pay-as-you-go key only on /api/v3. Switching rewrites the address only.",
   "variantHintNewApi": "You supply the host; the version path follows the format you pick.",
   "variantHintGeneric": "Switching rewrites the address below.",
-  "variantHintGoogleCloud": "Express Mode works with a Google Cloud API key without a project ID. Project Endpoint lets you replace PROJECT_ID (and region/host if needed) and accepts either a GCP API key or an OAuth access token (ya29.*).",
+  "variantHintGoogleCloud": "Express Mode works with a Google Cloud API key without a project ID. Project Endpoint lets you replace PROJECT_ID (and region/host if needed) and accepts either a GCP API key or an OAuth access token (ya29.*). Express routes to your project's default region; models served only on the global location (e.g. Nano Banana 3) return 404 there — use Project Endpoint with locations/global.",
   "variantGoogleNative": "GenAI native",
   "variantGoogleOpenAI": "OpenAI compatible",
   "variantMiniMaxOpenAI": "OpenAI interface",

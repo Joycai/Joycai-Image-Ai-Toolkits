@@ -2389,7 +2389,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get variantHintGoogleCloud =>
-      'Express モードはプロジェクト ID 不要で Google Cloud API キーだけで利用できます。プロジェクトエンドポイントは PROJECT_ID（必要に応じてリージョン・ホスト名も）を置き換えて使用し、GCP API キーと OAuth アクセストークン（ya29.*）の両方に対応します。';
+      'Express モードはプロジェクト ID 不要で Google Cloud API キーだけで利用できます。プロジェクトエンドポイントは PROJECT_ID（必要に応じてリージョン・ホスト名も）を置き換えて使用し、GCP API キーと OAuth アクセストークン（ya29.*）の両方に対応します。Express はプロジェクトの既定リージョンにルーティングされるため、global でのみ提供されるモデル（Nano Banana 3 など）は 404 になります。その場合はプロジェクトエンドポイント（locations/global）を使用してください。';
 
   @override
   String get variantGoogleNative => 'GenAI ネイティブ';

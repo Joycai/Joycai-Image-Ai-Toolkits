@@ -285,7 +285,7 @@
   "variantHintArk": "2 種類のキーは互換性がありません：プランのキーは /api/plan/v3 のみ、従量課金のキーは /api/v3 のみで使えます。切り替えはアドレスだけを書き換えます。",
   "variantHintNewApi": "ホストはご自身で入力。バージョンパスは選んだフォーマットに追従します。",
   "variantHintGeneric": "切り替えると下のアドレスが書き換わります。",
-  "variantHintGoogleCloud": "Express モードはプロジェクト ID 不要で Google Cloud API キーだけで利用できます。プロジェクトエンドポイントは PROJECT_ID（必要に応じてリージョン・ホスト名も）を置き換えて使用し、GCP API キーと OAuth アクセストークン（ya29.*）の両方に対応します。",
+  "variantHintGoogleCloud": "Express モードはプロジェクト ID 不要で Google Cloud API キーだけで利用できます。プロジェクトエンドポイントは PROJECT_ID（必要に応じてリージョン・ホスト名も）を置き換えて使用し、GCP API キーと OAuth アクセストークン（ya29.*）の両方に対応します。Express はプロジェクトの既定リージョンにルーティングされるため、global でのみ提供されるモデル（Nano Banana 3 など）は 404 になります。その場合はプロジェクトエンドポイント（locations/global）を使用してください。",
   "variantGoogleNative": "GenAI ネイティブ",
   "variantGoogleOpenAI": "OpenAI 互換面",
   "variantMiniMaxOpenAI": "OpenAI 面",
