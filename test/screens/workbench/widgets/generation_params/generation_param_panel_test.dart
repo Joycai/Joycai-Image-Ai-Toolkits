@@ -298,4 +298,65 @@ void main() {
     expect(tester.widget<AppSegmentedControl<String>>(format).value, 'jpeg');
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('Nano Banana 3 renders 8K, background, format and transparent JPEG diagnostic', (
+    tester,
+  ) async {
+    final caps = ModelCapabilities.forModel('gemini-nano-banana-3');
+    final schema = GenerationSchema(
+      protocol: WireProtocol.geminiImage,
+      capabilities: caps,
+      profileId: caps.profileId,
+    );
+    final values = <String, String>{};
+    await tester.pumpWidget(
+      host(
+        StatefulBuilder(
+          builder: (context, setState) => GenerationParamPanel(
+            specs: caps.imageParams,
+            schema: schema,
+            valueOf: (spec) => spec.normalize(values[spec.key]),
+            onChanged: (key, value) => setState(() => values[key] = value),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('8K'), findsOneWidget);
+    final background = tester.widget<AppDropdown<String>>(
+      find.descendant(
+        of: find.byKey(const ValueKey('background')),
+        matching: find.byType(AppDropdown<String>),
+      ),
+    );
+    expect(background.items.map((i) => (i.value, i.label)).toList(), [
+      ('not_set', 'Default'),
+      ('auto', 'Auto'),
+      ('opaque', 'Opaque'),
+      ('transparent', 'Transparent'),
+    ]);
+
+    AppSegmentedControl<String> formatControl() => tester.widget<AppSegmentedControl<String>>(
+      find.descendant(
+        of: find.byKey(const ValueKey('outputFormat')),
+        matching: find.byType(AppSegmentedControl<String>),
+      ),
+    );
+    expect(formatControl().segments.map((s) => (s.value, s.label)).toList(), [
+      ('not_set', 'Auto'),
+      ('png', 'PNG'),
+      ('jpeg', 'JPEG'),
+    ]);
+
+    background.onChanged!('transparent');
+    await tester.pump();
+    formatControl().onChanged('jpeg');
+    await tester.pump();
+    expect(find.text('Transparent backgrounds require PNG or WebP.'), findsOneWidget);
+
+    formatControl().onChanged('png');
+    await tester.pump();
+    expect(find.text('Transparent backgrounds require PNG or WebP.'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }

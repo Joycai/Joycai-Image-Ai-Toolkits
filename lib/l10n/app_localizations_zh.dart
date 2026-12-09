@@ -1942,6 +1942,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get providerVolcengineArk => '火山方舟';
 
   @override
+  String get providerGoogleCloud => 'Google Cloud (Vertex AI)';
+
+  @override
   String get providerDashScopeNative => '阿里云百炼（DashScope 原生）';
 
   @override
@@ -1989,6 +1992,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get providerVolcengineArkDesc => 'Seedream 生图 · 豆包对话';
+
+  @override
+  String get providerGoogleCloudDesc => 'aiplatform.googleapis.com · Express / 项目端点';
 
   @override
   String get newApiBaseUrl => 'New API 基础地址';
@@ -2348,6 +2354,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get variantTitleOpenAI => '对话接口';
 
   @override
+  String get variantTitleGoogleCloud => '接入模式';
+
+  @override
   String get variantHintGoogle => 'Google 同一批模型提供两种接入方式，切换会改写下面的接口地址。';
 
   @override
@@ -2366,6 +2375,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get variantHintGeneric => '切换会改写下面的接口地址。';
 
   @override
+  String get variantHintGoogleCloud =>
+      'Express 模式只需 Google Cloud API Key，无需项目 ID。项目端点请将地址中的 PROJECT_ID（以及按需的区域和主机名）替换为实际值，同时支持 GCP API Key 与 OAuth 访问令牌（ya29.*）。Express 会路由到项目的默认区域；仅在 global 提供的模型（如 Nano Banana 3）在该处会返回 404，请改用项目端点并保留 locations/global。';
+
+  @override
   String get variantGoogleNative => 'GenAI 原生协议';
 
   @override
@@ -2379,6 +2392,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get variantArkPlan => '订阅套餐';
+
+  @override
+  String get variantGoogleCloudExpress => 'Express 模式（API Key）';
+
+  @override
+  String get variantGoogleCloudProject => '项目端点（Project / 区域）';
 
   @override
   String get variantMiniMaxAnthropic => 'Anthropic 面';
@@ -8935,6 +8954,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get providerVolcengineArk => '火山方舟';
 
   @override
+  String get providerGoogleCloud => 'Google Cloud (Vertex AI)';
+
+  @override
   String get providerDashScopeNative => '阿里雲百煉（DashScope 原生）';
 
   @override
@@ -8982,6 +9004,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get providerVolcengineArkDesc => 'Seedream 生圖 · 豆包對話';
+
+  @override
+  String get providerGoogleCloudDesc => 'aiplatform.googleapis.com · Express / 專案端點';
 
   @override
   String get newApiBaseUrl => 'New API 基礎位址';
@@ -9341,6 +9366,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get variantTitleOpenAI => '對話介面';
 
   @override
+  String get variantTitleGoogleCloud => '接入模式';
+
+  @override
   String get variantHintGoogle => 'Google 同一批模型提供兩種接入方式，切換會改寫下面的介面位址。';
 
   @override
@@ -9359,6 +9387,10 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get variantHintGeneric => '切換會改寫下面的介面位址。';
 
   @override
+  String get variantHintGoogleCloud =>
+      'Express 模式只需 Google Cloud API Key，無需專案 ID。專案端點請將位址中的 PROJECT_ID（以及按需的區域與主機名）替換為實際值，同時支援 GCP API Key 與 OAuth 存取權杖（ya29.*）。Express 會路由到專案的預設區域；僅在 global 提供的模型（如 Nano Banana 3）在該處會回傳 404，請改用專案端點並保留 locations/global。';
+
+  @override
   String get variantGoogleNative => 'GenAI 原生協定';
 
   @override
@@ -9372,6 +9404,12 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get variantArkPlan => '訂閱套餐';
+
+  @override
+  String get variantGoogleCloudExpress => 'Express 模式（API Key）';
+
+  @override
+  String get variantGoogleCloudProject => '專案端點（Project / 區域）';
 
   @override
   String get variantMiniMaxAnthropic => 'Anthropic 面';

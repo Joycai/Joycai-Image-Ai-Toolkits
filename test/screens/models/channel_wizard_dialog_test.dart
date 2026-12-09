@@ -100,10 +100,10 @@ void main() {
           reason: '${preset.id} is defined as a preset but not rendered',
         );
       }
-      expect(kChannelProviderPresets.length, 17);
+      expect(kChannelProviderPresets.length, 18);
       // DashScope's native face is a route of the one DashScope row
       // (`D1f · 4b` ②); its preset stays so stored channels still name it.
-      expect(kListedChannelProviderPresets.length, 16);
+      expect(kListedChannelProviderPresets.length, 17);
       expect(tester.takeException(), isNull);
     });
 

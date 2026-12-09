@@ -10,7 +10,12 @@ import 'package:joycai_image_ai_toolkits/services/llm/vendors/vendors.dart';
 
 void main() {
   final dispatcher = LLMDispatcher();
-  for (final id in ['gemini-3-pro-image', 'gemini-3.1-flash-image', 'gemini-nano-banana-2.1']) {
+  for (final id in [
+    'gemini-3-pro-image',
+    'gemini-3.1-flash-image',
+    'gemini-nano-banana-2.1',
+    'gemini-nano-banana-3',
+  ]) {
     test('$id exposes native images without changing auto or capabilities', () {
       for (final vendor in [Vendors.newApiOpenAI, Vendors.openAIRest, Vendors.officialGoogle]) {
         final menu = LLMDispatcher.protocolMenu(vendor, id);
@@ -81,7 +86,12 @@ void main() {
     );
   });
 
-  for (final id in ['gemini-3-pro-image', 'gemini-3.1-flash-image', 'gemini-nano-banana-2.1']) {
+  for (final id in [
+    'gemini-3-pro-image',
+    'gemini-3.1-flash-image',
+    'gemini-nano-banana-2.1',
+    'gemini-nano-banana-3',
+  ]) {
     for (final customRoute in [false, true]) {
       test(
         '$id sync and stream use native payload, auth and route (custom=$customRoute)',

@@ -35,6 +35,8 @@ String platformLabel(AppLocalizations l10n, PlatformProfile platform) {
       return 'Anthropic';
     case Platforms.google:
       return 'Google GenAI';
+    case Platforms.googleCloud:
+      return l10n.providerGoogleCloud;
     case Platforms.xai:
       return 'xAI';
     case Platforms.deepseek:

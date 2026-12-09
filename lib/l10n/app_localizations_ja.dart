@@ -1950,6 +1950,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get providerVolcengineArk => 'Volcengine Ark（火山方舟）';
 
   @override
+  String get providerGoogleCloud => 'Google Cloud (Vertex AI)';
+
+  @override
   String get providerDashScopeNative => 'Alibaba DashScope（ネイティブ）';
 
   @override
@@ -1997,6 +2000,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get providerVolcengineArkDesc => 'Seedream 画像生成 · Doubao チャット';
+
+  @override
+  String get providerGoogleCloudDesc => 'aiplatform.googleapis.com · Express / プロジェクト';
 
   @override
   String get newApiBaseUrl => 'New API ベース URL';
@@ -2359,6 +2365,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get variantTitleOpenAI => 'チャットインターフェース';
 
   @override
+  String get variantTitleGoogleCloud => 'エンドポイント方式';
+
+  @override
   String get variantHintGoogle => 'Google は同じモデルを 2 通りで提供します。切り替えると下のアドレスが書き換わります。';
 
   @override
@@ -2379,6 +2388,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get variantHintGeneric => '切り替えると下のアドレスが書き換わります。';
 
   @override
+  String get variantHintGoogleCloud =>
+      'Express モードはプロジェクト ID 不要で Google Cloud API キーだけで利用できます。プロジェクトエンドポイントは PROJECT_ID（必要に応じてリージョン・ホスト名も）を置き換えて使用し、GCP API キーと OAuth アクセストークン（ya29.*）の両方に対応します。Express はプロジェクトの既定リージョンにルーティングされるため、global でのみ提供されるモデル（Nano Banana 3 など）は 404 になります。その場合はプロジェクトエンドポイント（locations/global）を使用してください。';
+
+  @override
   String get variantGoogleNative => 'GenAI ネイティブ';
 
   @override
@@ -2392,6 +2405,12 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get variantArkPlan => 'サブスクリプションプラン';
+
+  @override
+  String get variantGoogleCloudExpress => 'Express モード（API キー）';
+
+  @override
+  String get variantGoogleCloudProject => 'プロジェクトエンドポイント';
 
   @override
   String get variantMiniMaxAnthropic => 'Anthropic 面';

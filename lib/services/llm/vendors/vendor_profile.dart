@@ -185,6 +185,12 @@ enum AuthScheme {
   /// the endpoint host is `*.googleapis.com`.
   googleApiKeyWithBearerFallback,
 
+  /// Google Cloud Vertex AI / Gemini Enterprise Agent Platform auth: sends an
+  /// OAuth2 access token (`ya29.*`) as `Authorization: Bearer <token>`, or a
+  /// Google Cloud API key as `x-goog-api-key` — never both, and never `?key=`
+  /// in the query string.
+  googleCloud,
+
   /// Anthropic's `x-api-key` plus the mandatory `anthropic-version` header,
   /// and — for every host except Anthropic's own — an additional
   /// `Authorization: Bearer <key>`.
@@ -514,6 +520,17 @@ class VendorProfile {
   /// adds the one host that is known by address rather than by profile.
   final OutputCapField outputCapField;
 
+  /// Whether image output MIME formatting rides inside
+  /// `generationConfig.imageConfig.imageOutputOptions.mimeType` (Google Cloud
+  /// Vertex AI proto schema) instead of AI Studio's single-object
+  /// `generationConfig.responseFormat`.
+  final bool geminiImageOutputOptions;
+
+  /// Whether Veo long-running operations poll via
+  /// `POST /models/{model}:fetchPredictOperation` (Vertex AI) instead of
+  /// `GET /{operationName}` (Gemini Developer API).
+  final bool usesFetchPredictOperation;
+
   /// The cap field for a request to [endpoint]: the declared spelling, or
   /// the new one on OpenAI's own host. By address because the generic ①
   /// profile ([Vendors.openAIRest]) is also every custom relay's — the
@@ -546,6 +563,8 @@ class VendorProfile {
     this.offersFamilyMediaSurfaces = false,
     this.responsesIncludeEncryptedReasoning = false,
     this.outputCapField = OutputCapField.maxTokens,
+    this.geminiImageOutputOptions = false,
+    this.usesFetchPredictOperation = false,
   });
 
   /// The menu of protocols this vendor offers for [surface], honoring the
@@ -586,6 +605,8 @@ class VendorProfile {
     return unlistedModels.where((m) => !seen.contains(m.id.toLowerCase())).toList();
   }
 
+  static bool _isGoogleOAuthToken(String apiKey) => apiKey.trim().startsWith('ya29.');
+
   /// Request headers for this vendor. [endpoint] is needed because
   /// [AuthScheme.googleApiKeyWithBearerFallback] keys off the endpoint host.
   Map<String, String> headers(String apiKey, String endpoint) {
@@ -601,6 +622,15 @@ class VendorProfile {
         return {'Content-Type': 'application/json', if (keyed) 'Authorization': 'Bearer $apiKey'};
       case AuthScheme.googleApiKey:
         return {'Content-Type': 'application/json', if (keyed) 'x-goog-api-key': apiKey};
+      case AuthScheme.googleCloud:
+        return {
+          'Content-Type': 'application/json',
+          if (keyed)
+            if (_isGoogleOAuthToken(apiKey))
+              'Authorization': 'Bearer $apiKey'
+            else
+              'x-goog-api-key': apiKey,
+        };
       case AuthScheme.googleApiKeyWithBearerFallback:
         final headers = {'Content-Type': 'application/json', if (keyed) 'x-goog-api-key': apiKey};
         final host = Uri.tryParse(endpoint)?.host ?? '';
@@ -638,6 +668,10 @@ class VendorProfile {
       case AuthScheme.googleApiKey:
       case AuthScheme.googleApiKeyWithBearerFallback:
         return {'x-goog-api-key': apiKey};
+      case AuthScheme.googleCloud:
+        return _isGoogleOAuthToken(apiKey)
+            ? {'Authorization': 'Bearer $apiKey'}
+            : {'x-goog-api-key': apiKey};
       case AuthScheme.bearer:
       case AuthScheme.anthropicApiKeyWithBearerFallback:
         return {'Authorization': 'Bearer $apiKey'};
@@ -660,6 +694,7 @@ class VendorProfile {
       case AuthScheme.googleApiKeyWithBearerFallback:
         return url.replace(queryParameters: {...url.queryParameters, 'key': apiKey});
       case AuthScheme.bearer:
+      case AuthScheme.googleCloud:
       case AuthScheme.anthropicApiKeyWithBearerFallback:
         return url;
     }

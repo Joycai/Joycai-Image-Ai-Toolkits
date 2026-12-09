@@ -38,19 +38,19 @@ void main() {
     );
   });
 
-  test('appended last, so no existing row changed colour', () {
-    expect(kChannelProviderPresets.last.id, 'volcengine-ark');
-    // The row before it kept its index, and with it its identity colour.
-    final before = kChannelProviderPresets[kChannelProviderPresets.length - 2];
+  test('kept its index after minimax-h3-base, so no existing row changed colour', () {
+    final arkIndex = kChannelProviderPresets.indexWhere((p) => p.id == 'volcengine-ark');
+    expect(arkIndex, greaterThan(0));
+    final before = kChannelProviderPresets[arkIndex - 1];
     expect(before.id, 'minimax-h3-base');
     expect(
       channelPresetIdentityColor(before),
-      isNot(channelPresetIdentityColor(kChannelProviderPresets.last)),
+      isNot(channelPresetIdentityColor(kChannelProviderPresets[arkIndex])),
     );
   });
 
   test('searchable by the names people know it by', () {
-    final preset = kChannelProviderPresets.last;
+    final preset = presetForChannelType(Vendors.volcengineArk)!;
     expect(preset.searchAliases, containsAll(['火山', '方舟', 'volcengine', 'doubao', 'seedream']));
   });
 }

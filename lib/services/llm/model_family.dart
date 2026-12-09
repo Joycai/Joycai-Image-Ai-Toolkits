@@ -143,6 +143,10 @@ class ModelFamilyClassifier {
   static bool isNanoBanana21(String modelId) =>
       modelId.toLowerCase().split('/').last == 'gemini-nano-banana-2.1';
 
+  /// Official ID, including provider namespaces; do not guess future versions.
+  static bool isNanoBanana3(String modelId) =>
+      modelId.toLowerCase().split('/').last == 'gemini-nano-banana-3';
+
   /// Qwen 2.1 Pro / Turbo and dated builds share the ten-reference contract.
   static bool isQwenImage21(String modelId) {
     final id = modelId.toLowerCase();
@@ -277,7 +281,9 @@ class ModelFamilyClassifier {
     if (id.contains('veo')) return ModelFamily.geminiVideo;
     if (id.contains('imagen')) return ModelFamily.geminiImagen;
     // nanoBanana: a gemini model that also emits images.
-    if ((id.contains('gemini') && id.contains('image')) || isNanoBanana21(id)) {
+    if ((id.contains('gemini') && id.contains('image')) ||
+        isNanoBanana21(id) ||
+        isNanoBanana3(id)) {
       return ModelFamily.geminiImage;
     }
     if (id.contains('gemini')) return ModelFamily.geminiChat;

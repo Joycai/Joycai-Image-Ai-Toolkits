@@ -418,6 +418,39 @@ const kChannelProviderPresets = <ChannelProviderPreset>[
     searchAliases: ['火山', '方舟', 'volcengine', 'ark', '豆包', 'doubao', 'seedream', '字节', 'bytedance'],
     icon: Icons.local_fire_department_outlined,
   ),
+  // Appended after volcengine-ark so existing presets keep their palette indices.
+  ChannelProviderPreset(
+    id: 'google-cloud',
+    channelType: Vendors.googleCloudVertex,
+    group: ChannelProviderGroup.vendor,
+    defaultEndpoint: 'https://aiplatform.googleapis.com/v1/publishers/google',
+    variants: [
+      ChannelProviderVariant(
+        id: 'express',
+        channelType: Vendors.googleCloudVertex,
+        defaultEndpoint: 'https://aiplatform.googleapis.com/v1/publishers/google',
+      ),
+      ChannelProviderVariant(
+        id: 'project',
+        channelType: Vendors.googleCloudVertex,
+        defaultEndpoint: 'https://aiplatform.googleapis.com/v1/projects/PROJECT_ID/locations/global/publishers/google',
+      ),
+    ],
+    searchAliases: [
+      'gcp',
+      'google cloud',
+      'vertex',
+      'vertex ai',
+      'aiplatform',
+      'gemini',
+      'enterprise',
+      'agent platform',
+      'nano banana',
+      '谷歌云',
+      '谷歌雲',
+    ],
+    icon: Icons.cloud_outlined,
+  ),
 ];
 
 /// The presets the pickers offer, in catalogue order.
@@ -535,10 +568,15 @@ ChannelProviderVariant? variantForChannelType(
   ];
   if (matches.length <= 1) return matches.firstOrNull;
   final address = _normalizedEndpoint(endpoint);
-  return matches.firstWhere(
-    (v) => address != null && _normalizedEndpoint(v.defaultEndpoint) == address,
-    orElse: () => matches.first,
-  );
+  if (address != null) {
+    for (final v in matches) {
+      if (_normalizedEndpoint(v.defaultEndpoint) == address) return v;
+    }
+    if (preset.id == 'google-cloud' && address.contains('/projects/')) {
+      return matches.firstWhere((v) => v.id == 'project', orElse: () => matches.first);
+    }
+  }
+  return matches.first;
 }
 
 /// Heading a group sits under, in the picker's declaration order.
@@ -620,6 +658,8 @@ String channelProviderTitle(AppLocalizations l10n, String id) {
       return 'MiniMax H3 (SGLang)';
     case 'volcengine-ark':
       return l10n.providerVolcengineArk;
+    case 'google-cloud':
+      return l10n.providerGoogleCloud;
     default:
       return l10n.providerCustom;
   }
@@ -661,6 +701,8 @@ String channelProviderSubtitle(AppLocalizations l10n, ChannelProviderPreset pres
       return 'localhost:30010';
     case 'volcengine-ark':
       return l10n.providerVolcengineArkDesc;
+    case 'google-cloud':
+      return l10n.providerGoogleCloudDesc;
     default:
       return l10n.providerCustomDesc;
   }
@@ -679,6 +721,8 @@ String channelProviderVariantTitle(AppLocalizations l10n, String presetId) {
       return l10n.variantTitleNewApi;
     case 'openai-official':
       return l10n.variantTitleOpenAI;
+    case 'google-cloud':
+      return l10n.variantTitleGoogleCloud;
     default:
       return l10n.variantTitleGeneric;
   }
@@ -697,6 +741,8 @@ String channelProviderVariantHint(AppLocalizations l10n, String presetId) {
       return l10n.variantHintOpenAI;
     case 'volcengine-ark':
       return l10n.variantHintArk;
+    case 'google-cloud':
+      return l10n.variantHintGoogleCloud;
     default:
       return l10n.variantHintGeneric;
   }
@@ -728,6 +774,10 @@ String channelProviderVariantLabel(AppLocalizations l10n, String presetId, Strin
       return l10n.variantArkPayg;
     case 'volcengine-ark/plan':
       return l10n.variantArkPlan;
+    case 'google-cloud/express':
+      return l10n.variantGoogleCloudExpress;
+    case 'google-cloud/project':
+      return l10n.variantGoogleCloudProject;
     default:
       return variantId;
   }
@@ -842,6 +892,8 @@ String channelTypeLabel(AppLocalizations l10n, String type) {
       return l10n.providerDashScopeNative;
     case Vendors.volcengineArk:
       return l10n.providerVolcengineArk;
+    case Vendors.googleCloudVertex:
+      return l10n.providerGoogleCloud;
     case Vendors.ollama:
       return 'Ollama';
     case Vendors.lmStudio:

@@ -3496,6 +3496,12 @@ abstract class AppLocalizations {
   /// **'Volcengine Ark'**
   String get providerVolcengineArk;
 
+  /// No description provided for @providerGoogleCloud.
+  ///
+  /// In en, this message translates to:
+  /// **'Google Cloud (Vertex AI)'**
+  String get providerGoogleCloud;
+
   /// No description provided for @providerDashScopeNative.
   ///
   /// In en, this message translates to:
@@ -3591,6 +3597,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Seedream image generation · Doubao chat'**
   String get providerVolcengineArkDesc;
+
+  /// No description provided for @providerGoogleCloudDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'aiplatform.googleapis.com · Express / Project'**
+  String get providerGoogleCloudDesc;
 
   /// No description provided for @newApiBaseUrl.
   ///
@@ -4240,6 +4252,12 @@ abstract class AppLocalizations {
   /// **'Chat interface'**
   String get variantTitleOpenAI;
 
+  /// No description provided for @variantTitleGoogleCloud.
+  ///
+  /// In en, this message translates to:
+  /// **'Endpoint mode'**
+  String get variantTitleGoogleCloud;
+
   /// No description provided for @variantHintGoogle.
   ///
   /// In en, this message translates to:
@@ -4276,6 +4294,12 @@ abstract class AppLocalizations {
   /// **'Switching rewrites the address below.'**
   String get variantHintGeneric;
 
+  /// No description provided for @variantHintGoogleCloud.
+  ///
+  /// In en, this message translates to:
+  /// **'Express Mode works with a Google Cloud API key without a project ID. Project Endpoint lets you replace PROJECT_ID (and region/host if needed) and accepts either a GCP API key or an OAuth access token (ya29.*). Express routes to your project\'s default region; models served only on the global location (e.g. Nano Banana 3) return 404 there — use Project Endpoint with locations/global.'**
+  String get variantHintGoogleCloud;
+
   /// No description provided for @variantGoogleNative.
   ///
   /// In en, this message translates to:
@@ -4305,6 +4329,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Subscription plan'**
   String get variantArkPlan;
+
+  /// No description provided for @variantGoogleCloudExpress.
+  ///
+  /// In en, this message translates to:
+  /// **'Express Mode (API Key)'**
+  String get variantGoogleCloudExpress;
+
+  /// No description provided for @variantGoogleCloudProject.
+  ///
+  /// In en, this message translates to:
+  /// **'Project Endpoint'**
+  String get variantGoogleCloudProject;
 
   /// No description provided for @variantMiniMaxAnthropic.
   ///

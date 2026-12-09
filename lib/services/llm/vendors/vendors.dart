@@ -49,6 +49,11 @@ class Vendors {
   /// Google's first-party Gemini REST host (`*.googleapis.com`).
   static const String officialGoogle = 'official-google-genai-api';
 
+  /// Google Cloud Platform (Vertex AI / Gemini Enterprise Agent Platform)
+  /// REST endpoint (`aiplatform.googleapis.com` and regional variants),
+  /// supporting both Express Mode API keys and project+location endpoints.
+  static const String googleCloudVertex = 'google-cloud-vertex';
+
   /// New API relay, Gemini native format — Gemini-shaped requests
   /// authenticated with an OpenAI-style bearer token.
   static const String newApiGemini = 'newapi-gemini';
@@ -234,6 +239,14 @@ class Vendors {
       family: ProtocolFamily.gemini,
       auth: AuthScheme.googleApiKey,
       offersFamilyMediaSurfaces: true,
+    ),
+    VendorProfile(
+      id: googleCloudVertex,
+      family: ProtocolFamily.gemini,
+      auth: AuthScheme.googleCloud,
+      geminiImageOutputOptions: true,
+      usesFetchPredictOperation: true,
+      unlistedModels: _googleCloudGeminiModels,
     ),
     VendorProfile(
       id: newApiGemini,
@@ -513,6 +526,32 @@ class Vendors {
       'doubao-seedream-5.0-lite',
       description: 'Seedream 5.0 lite · image generation (Ark plan)',
     ),
+  ];
+
+  /// First-party publisher models on Google Cloud (Vertex AI / Gemini
+  /// Enterprise Agent Platform), whose Express Mode and project-scoped
+  /// endpoints do not serve a `GET /models` listing.
+  static const List<UnlistedModel> _googleCloudGeminiModels = [
+    UnlistedModel(
+      'gemini-nano-banana-3',
+      description: 'Nano Banana 3 · image generation (Google Cloud)',
+    ),
+    UnlistedModel(
+      'gemini-3.1-flash-image-preview',
+      description: 'Nano Banana 2 · Gemini 3.1 Flash Image',
+    ),
+    UnlistedModel(
+      'gemini-3-pro-image-preview',
+      description: 'Nano Banana Pro · Gemini 3 Pro Image',
+    ),
+    UnlistedModel('gemini-2.5-flash-image', description: 'Nano Banana · Gemini 2.5 Flash Image'),
+    UnlistedModel('gemini-4-neon', description: 'Gemini 4 Neon (Google Cloud)'),
+    UnlistedModel('gemini-3.1-pro-preview', description: 'Gemini 3.1 Pro (Preview)'),
+    UnlistedModel('gemini-3-flash-preview', description: 'Gemini 3 Flash (Preview)'),
+    UnlistedModel('gemini-2.5-pro', description: 'Gemini 2.5 Pro'),
+    UnlistedModel('gemini-2.5-flash', description: 'Gemini 2.5 Flash'),
+    UnlistedModel('gemini-2.5-flash-lite', description: 'Gemini 2.5 Flash-Lite'),
+    UnlistedModel('imagen-4.0-generate-001', description: 'Imagen 4 · text-to-image (:predict)'),
   ];
 
   static final Map<String, VendorProfile> _byId = {for (final v in all) v.id: v};

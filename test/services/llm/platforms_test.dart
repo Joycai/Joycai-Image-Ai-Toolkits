@@ -59,6 +59,7 @@ void main() {
         Vendors.lmStudio: Platforms.lmStudio,
         Vendors.minimaxH3Base: Platforms.h3Base,
         Vendors.officialGoogle: Platforms.google,
+        Vendors.googleCloudVertex: Platforms.googleCloud,
       };
       cases.forEach((vendor, platform) {
         expect(
@@ -97,6 +98,20 @@ void main() {
         ).id,
         Platforms.google,
       );
+      expect(
+        Platforms.inferPlatform(
+          Vendors.googleRest,
+          'https://aiplatform.googleapis.com/v1/publishers/google',
+        ).id,
+        Platforms.googleCloud,
+      );
+      expect(
+        Platforms.inferPlatform(
+          Vendors.googleRest,
+          'https://us-central1-aiplatform.googleapis.com/v1/projects/p/locations/us-central1/publishers/google',
+        ).id,
+        Platforms.googleCloud,
+      );
     });
 
     test('anything else is custom, including a non-URL endpoint', () {
@@ -117,6 +132,17 @@ void main() {
           reason: vendor,
         );
       }
+      expect(
+        Platforms.inferPlatform(Vendors.googleRest, 'https://-aiplatform.googleapis.com/v1').id,
+        Platforms.custom,
+      );
+      expect(
+        Platforms.inferPlatform(
+          Vendors.googleRest,
+          'https://aiplatform.googleapis.com.evil.test/v1',
+        ).id,
+        Platforms.custom,
+      );
     });
   });
 

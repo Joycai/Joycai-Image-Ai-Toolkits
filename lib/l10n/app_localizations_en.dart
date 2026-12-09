@@ -2012,6 +2012,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get providerVolcengineArk => 'Volcengine Ark';
 
   @override
+  String get providerGoogleCloud => 'Google Cloud (Vertex AI)';
+
+  @override
   String get providerDashScopeNative => 'Alibaba DashScope (native)';
 
   @override
@@ -2059,6 +2062,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get providerVolcengineArkDesc => 'Seedream image generation · Doubao chat';
+
+  @override
+  String get providerGoogleCloudDesc => 'aiplatform.googleapis.com · Express / Project';
 
   @override
   String get newApiBaseUrl => 'New API Base URL';
@@ -2430,6 +2436,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get variantTitleOpenAI => 'Chat interface';
 
   @override
+  String get variantTitleGoogleCloud => 'Endpoint mode';
+
+  @override
   String get variantHintGoogle =>
       'Google serves the same models two ways. Switching rewrites the address below.';
 
@@ -2453,6 +2462,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get variantHintGeneric => 'Switching rewrites the address below.';
 
   @override
+  String get variantHintGoogleCloud =>
+      'Express Mode works with a Google Cloud API key without a project ID. Project Endpoint lets you replace PROJECT_ID (and region/host if needed) and accepts either a GCP API key or an OAuth access token (ya29.*). Express routes to your project\'s default region; models served only on the global location (e.g. Nano Banana 3) return 404 there — use Project Endpoint with locations/global.';
+
+  @override
   String get variantGoogleNative => 'GenAI native';
 
   @override
@@ -2466,6 +2479,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get variantArkPlan => 'Subscription plan';
+
+  @override
+  String get variantGoogleCloudExpress => 'Express Mode (API Key)';
+
+  @override
+  String get variantGoogleCloudProject => 'Project Endpoint';
 
   @override
   String get variantMiniMaxAnthropic => 'Anthropic interface';

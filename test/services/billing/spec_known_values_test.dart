@@ -15,8 +15,9 @@ void main() {
   });
 
   test('id-only tiers are collected and a decimal tier sorts between', () {
-    // Seedream 5.0 pro's 1.5K and 5.0 lite's 3K exist in no family table.
-    expect(known.imageSizes, containsAllInOrder(['1K', '1.5K', '2K', '3K', '4K']));
+    // Seedream 5.0 pro's 1.5K and 5.0 lite's 3K exist in no family table;
+    // Nano Banana 3 contributes 8K after 4K.
+    expect(known.imageSizes, containsAllInOrder(['1K', '1.5K', '2K', '3K', '4K', '8K']));
   });
 
   test('video resolutions carry the p suffix in lower case, in ascending order', () {
