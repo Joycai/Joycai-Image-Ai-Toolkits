@@ -36,19 +36,65 @@ The script cleans only `build/macos`, combines
 `Joycai-Image-Ai-Toolkits-Direct-Installer.dmg`. Both distributions enable App
 Sandbox. The direct override uses `Runner/Direct.entitlements`, retains network,
 user-selected files, Pictures/Downloads, Photos and app-scoped bookmarks, and
-uses ad-hoc signing without App Store provisioning. It omits the Store-only
-Keychain access group; the existing direct credential policy is unchanged.
-Direct builds retain Hardened Runtime but set
-`com.apple.security.cs.disable-library-validation`: ad-hoc signatures have no
-Team ID, so the default library validation rejects FlutterMacOS at launch even
-when `codesign --verify --deep --strict` passes. This exception is direct-only;
-Store entitlements retain library validation. App Sandbox remains enabled.
-The packaging verifier requires this exception for the current ad-hoc pipeline.
+omits the Store-only Keychain access group.
+
+Direct macOS credentials remain unchanged, including in Developer ID builds:
+`JOYCAI_DIRECT_DISTRIBUTION=true` keeps credentials plaintext inside the
+owner-only sandbox data directory and rejects imported encrypted envelopes.
+Signing alone does not enable the Store Keychain policy or migrate credentials.
+The two distributions have separate bundle IDs and no shared Keychain group.
+
+### Developer ID signing and notarization
+
+The default command above stays ad-hoc for GitHub Actions, which has no signing
+certificate or notarization credentials. To make a signed, notarized download:
+
+```sh
+NOTARY_PROFILE=joycai-notary bash build_script/build_macos.sh \
+  --distribution direct --developer-id
+```
+
+A valid `Developer ID Application` identity and a configured notarytool keychain
+profile are required. `--developer-id --skip-notarize` builds a signed but
+**unnotarized** artifact with an explicit `Signed-Unnotarized` filename. Fully
+accepted artifacts use `Direct-Notarized-Installer.dmg`; ad-hoc CI artifacts
+retain the original filename. These modes never overwrite each other's DMGs.
+
+Xcode first builds ad-hoc via the original `macos_direct.xcconfig`. Global
+Developer ID/team/profile overrides also affect Swift-package resource targets
+and can cause signing errors. The script instead signs embedded frameworks,
+dylibs and helper bundles inside-out with one Developer ID identity, Hardened
+Runtime and secure timestamps, then signs the outer app. It derives a temporary
+Developer ID entitlement file from `Runner/Direct.entitlements`, removing only
+`com.apple.security.cs.disable-library-validation`. Ad-hoc builds keep that
+exception because their lack of a Team ID would otherwise cause dyld to reject
+FlutterMacOS. Both modes keep App Sandbox enabled.
+
+Copying a signed app with `ditto` and packaging it into a DMG preserves its code
+signature. The script also signs the DMG **before** submitting it to Apple,
+requires an `Accepted` result, staples and validates tickets, and assesses the
+app (`spctl --type execute`) and image (`spctl --type open --context
+context:primary-signature`). A pending/rejected submission is not a completed
+release. Apple's response is saved beside the artifact; the original app is
+also stapled locally. The DMG's ticket covers its contained app.
+
+`verify_macos_direct.py --distribution developer-id` requires the direct app
+identity/name, deep/strict signature validation, App Sandbox and bookmark
+entitlements, no embedded provisioning profile, enabled library validation, and
+Developer ID trust, expected Team ID and Hardened Runtime on nested code.
+`--distribution adhoc` retains the required dyld exception. These local checks
+do not substitute for Apple's notarization result.
+
+Notarization private keys and credentials never enter the repository. By default
+the script uses the `$NOTARY_PROFILE` keychain profile (`joycai-notary`). To use
+an API key instead, explicitly set `$NOTARY_KEY`, `$NOTARY_KEY_ID` and
+`$NOTARY_ISSUER`. No user-specific API key path or identifiers are hardcoded.
+`$SIGNING_IDENTITY` and `$TEAM_ID` can override the repository team's defaults.
+`security find-identity -v -p codesigning` must list a valid Developer ID identity.
+
 The direct xcconfig also pins `MACOSX_DEPLOYMENT_TARGET=14.0` across generated
 Swift packages, matching the documented Runner floor and avoiding generated
 package targets falling back to 12.0.
-If switching to Developer ID signing, reassess it after signing all embedded
-frameworks with the same team. See [Apple library validation](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.cs.disable-library-validation).
 
 The Dart distribution flag controls non-store product policy, not sandbox file
 access. Both macOS distributions use container storage, the installation-import
@@ -58,8 +104,7 @@ original data is not deleted. MCP allowlists remain additional restrictions.
 
 Before packaging, `verify_macos_direct.py` requires deep/strict signature
 validation, sandbox and bookmark entitlements, and no embedded provisioning
-profile. This remains an ad-hoc signed package, not a notarized Developer ID
-release. Developer ID signing/notarization remains separate work.
+profile; see the signing section above for what each distribution mode adds.
 
 Direct builds (only when `AppDistribution.direct` is true) offer an optional Full Disk Access help dialog and System Settings link in **Settings → Application**; Store builds hide this entry. Users grant that permission themselves. It only addresses macOS privacy restrictions: it does not disable App Sandbox, replace directory selection/bookmarks, or grant root privileges. No automatic permission probing or launch-time prompt is performed. If opening the settings URL fails, the UI shows the manual path. Native settings navigation and grant/restart behavior must be verified on a real Mac; widget tests cannot grant OS permissions.
 
