@@ -99,7 +99,23 @@ void main() {
     test('single-face vendors degrade to a single-entry chat menu', () {
       expect(menuFor(Vendors.anthropicRest, 'claude-x'), [WireProtocol.anthropicChat]);
       expect(menuFor(Vendors.ollama, 'llama3'), [WireProtocol.openaiChat]);
-      expect(menuFor(Vendors.officialGoogle, 'gemini-2.5-pro'), [WireProtocol.geminiChat]);
+    });
+
+    test('Google offers generateContent and Interactions, generateContent first', () {
+      // Interactions is a manual second chat route beside generateContent;
+      // auto stays generateContent (the menu's first entry), so no existing
+      // model moves. Relays of the Gemini format never offer it.
+      for (final vendor in [
+        Vendors.googleRest,
+        Vendors.officialGoogle,
+        Vendors.googleCloudVertex,
+      ]) {
+        expect(menuFor(vendor, 'gemini-2.5-pro'), [
+          WireProtocol.geminiChat,
+          WireProtocol.geminiInteractions,
+        ], reason: vendor);
+      }
+      expect(menuFor(Vendors.newApiGemini, 'gemini-2.5-pro'), [WireProtocol.geminiChat]);
     });
 
     test('xAI image models have a fixed native route, no menu beyond it', () {

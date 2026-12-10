@@ -414,6 +414,7 @@ class LLMService {
     List<Map<String, dynamic>>? rawContentBlocks;
     List<Map<String, dynamic>>? rawModelParts;
     List<Map<String, dynamic>>? rawResponseItems;
+    List<Map<String, dynamic>>? rawInteractionSteps;
     String? reasoningSignature;
 
     final stream = _dispatcher.generateStream(
@@ -503,6 +504,9 @@ class LLMService {
       if (chunk.rawResponseItems != null) {
         rawResponseItems = chunk.rawResponseItems;
       }
+      if (chunk.rawInteractionSteps != null) {
+        rawInteractionSteps = chunk.rawInteractionSteps;
+      }
       if (chunk.reasoningSignature != null) {
         reasoningSignature = chunk.reasoningSignature;
       }
@@ -537,9 +541,10 @@ class LLMService {
       rawContentBlocks: rawContentBlocks,
       rawModelParts: rawModelParts,
       rawResponseItems: rawResponseItems,
+      rawInteractionSteps: rawInteractionSteps,
       // The producer of every replay carrier this turn captured: ④'s blocks,
       // a ①/DashScope reasoning field, ③'s raw parts and thought signatures,
-      // ②'s output items.
+      // ②'s output items, Interactions' raw steps.
       // The payload builders echo them only to the same model (reasoning 03
       // §5 rule 2) — a DeepSeek `reasoning_content` sent on to official
       // OpenAI is a 400, to a relay a bill.
@@ -548,6 +553,7 @@ class LLMService {
               rawContentBlocks != null ||
               rawModelParts != null ||
               rawResponseItems != null ||
+              rawInteractionSteps != null ||
               fieldReasoning.isNotEmpty ||
               accumulatedToolCalls.any((c) => c.thoughtSignature != null)
           ? config.modelId

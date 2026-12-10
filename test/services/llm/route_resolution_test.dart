@@ -139,6 +139,15 @@ void main() {
           );
           final modelId = type.startsWith('dashscope') ? 'qwen-plus' : 'test-model';
           for (final face in Vendors.byId(type).menuFor(Surface.chat)) {
+            // Interactions on a Vertex **Express** endpoint is refused before
+            // sending (no project to build the address from), so it sends no
+            // request and is not part of this "every face sends one"
+            // invariant. The project variant above exercises it for real.
+            if (face == WireProtocol.geminiInteractions &&
+                endpoint.endsWith('/publishers/google') &&
+                !endpoint.contains('/projects/')) {
+              continue;
+            }
             for (final pin in {null, face.id}) {
               if (pin == null && face != Vendors.byId(type).menuFor(Surface.chat).first) {
                 continue;

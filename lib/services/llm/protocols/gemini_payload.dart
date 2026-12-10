@@ -32,6 +32,14 @@ const Map<ReasoningEffort, int> geminiThinkingBudgets = {
 ///   the enum.
 /// * [GeminiThinkingGeneration.budget] (Gemini 2.5): [geminiThinkingBudgets].
 ///   Off is `0`, which 2.5 Pro (it cannot stop thinking) rejects audibly.
+/// * [GeminiThinkingGeneration.levelNoMinimal] (Gemini 4 Carbon / Argon) and
+///   [GeminiThinkingGeneration.levelXhigh] (Gemini 4 Neon / Hydrogen): the
+///   UPPERCASE enum again, but **`MINIMAL` is never sent** — Gemini 4
+///   rejects it with an error, so an Off that reached this far (a stored
+///   value, a restored backup) is sent as `LOW`, the least thinking the model
+///   takes. The editor offers no Off rung on these models
+///   (`LLMDispatcher.reasoningLadder`); this is the belt behind it. Max is
+///   `XHIGH` where the model takes it and `HIGH` where it does not.
 ///
 /// Only one generation's field is ever present, and it always travels with
 /// `includeThoughts: true`: the thinking runs and bills either way, and
@@ -51,6 +59,25 @@ Map<String, dynamic>? geminiThinkingConfig(
           ReasoningEffort.low => 'LOW',
           ReasoningEffort.medium => 'MEDIUM',
           ReasoningEffort.high || ReasoningEffort.max => 'HIGH',
+        },
+        'includeThoughts': true,
+      };
+    case GeminiThinkingGeneration.levelNoMinimal:
+      return {
+        'thinkingLevel': switch (effort) {
+          ReasoningEffort.off || ReasoningEffort.low => 'LOW',
+          ReasoningEffort.medium => 'MEDIUM',
+          ReasoningEffort.high || ReasoningEffort.max => 'HIGH',
+        },
+        'includeThoughts': true,
+      };
+    case GeminiThinkingGeneration.levelXhigh:
+      return {
+        'thinkingLevel': switch (effort) {
+          ReasoningEffort.off || ReasoningEffort.low => 'LOW',
+          ReasoningEffort.medium => 'MEDIUM',
+          ReasoningEffort.high => 'HIGH',
+          ReasoningEffort.max => 'XHIGH',
         },
         'includeThoughts': true,
       };

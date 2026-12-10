@@ -167,6 +167,10 @@ class LLMResponse {
   /// [LLMMessage.rawResponseItems]. Scoped by [rawThinkingModelId].
   final List<Map<String, dynamic>>? rawResponseItems;
 
+  /// Gemini Interactions' model steps verbatim for a tool-calling turn — see
+  /// [LLMMessage.rawInteractionSteps]. Scoped by [rawThinkingModelId].
+  final List<Map<String, dynamic>>? rawInteractionSteps;
+
   /// Tool calls requested by the model (empty when it answered directly).
   final List<LLMToolCall> toolCalls;
 
@@ -185,6 +189,7 @@ class LLMResponse {
     this.rawContentBlocks,
     this.rawModelParts,
     this.rawResponseItems,
+    this.rawInteractionSteps,
     this.toolCalls = const [],
   });
 }
@@ -254,6 +259,11 @@ class LLMResponseChunk {
   /// [LLMMessage.rawResponseItems].
   final List<Map<String, dynamic>>? rawResponseItems;
 
+  /// Gemini Interactions' model steps, assembled from `step.start` /
+  /// `step.delta` / `step.stop` and emitted once at stream end when the turn
+  /// called a tool — see [LLMMessage.rawInteractionSteps].
+  final List<Map<String, dynamic>>? rawInteractionSteps;
+
   /// How many characters of tool-call arguments this response has streamed
   /// so far — a running total, not the size of this fragment.
   ///
@@ -281,6 +291,7 @@ class LLMResponseChunk {
     this.rawContentBlocks,
     this.rawModelParts,
     this.rawResponseItems,
+    this.rawInteractionSteps,
     this.toolArgumentChars,
     this.isDone = false,
   });

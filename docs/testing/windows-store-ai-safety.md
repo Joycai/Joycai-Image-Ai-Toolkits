@@ -25,6 +25,7 @@ quality of a provider's moderation.
 | `openai-responses` | Parses refusal/incomplete/error events; no shared output classifier | Yes, streamed deltas/tool results | Blocked |
 | `anthropic-chat` | Parses Messages events and provider errors; no shared output classifier | Yes, streamed text/tool results | Blocked |
 | `gemini-chat` | Four adjustable categories constrained to low/medium; prompt/finish block signals parsed | Yes, earlier chunks cannot be recalled by a later block | Blocked |
+| `gemini-interactions` | Constrained lowercase `safety_settings`; parses `error` events and failed/cancelled status; no shared output classifier | Yes, streamed step deltas precede terminal status | Blocked |
 | `midjourney` | Proxy job statuses/errors; no verified moderation contract for arbitrary proxy | Yes, returned image/preview URLs | Blocked |
 | `dashscope-chat` | Provider errors/finish metadata; no shared output classifier | Yes, streamed text/multimodal results | Blocked |
 | `openai-images` | Provider errors parsed; partial previews are separate from saved final images | Yes, preview events are emitted before completion | Blocked |
@@ -32,6 +33,7 @@ quality of a provider's moderation.
 | `xai-images` | Provider errors parsed; no shared output classifier | Yes, successful image results | Blocked |
 | `gemini-imagen` | Empty/filtered prediction cannot become a decodable success; four Gemini sliders do not apply | Yes, successful prediction images | Blocked |
 | `gemini-image` | Uses Gemini generateContent with constrained thresholds and block signals | Yes, earlier image/text chunks | Blocked |
+| `gemini-interactions-image` | Interactions image `response_format` with constrained `safety_settings`; parses error/failed status | Yes, streamed image deltas and completed images | Blocked |
 | `dashscope-images-sync` | Provider errors parsed; no shared output classifier | Yes, successful image results | Blocked |
 | `dashscope-images-async` | Submission/poll status and errors; no shared output classifier | Yes, completed job images | Blocked |
 | `minimax-images` | Provider errors parsed; no shared output classifier | Yes, successful image results | Blocked |
@@ -52,8 +54,9 @@ boundaries; MCP authentication cannot grant sharing permission or prove safety.
 
 The relevant source is `lib/services/llm/protocols/`, routed only by
 `llm_dispatcher.dart`. In particular, `gemini_payload.dart` normalizes thresholds
-and block reasons, `openai_chat_payload.dart` emits the compatibility fields,
-`openai_images_protocol.dart` emits `imagePreview`, and
+and block reasons, `gemini_interactions_payload.dart` normalizes the Interactions
+lowercase `safety_settings`, `openai_chat_payload.dart` emits the compatibility
+fields, `openai_images_protocol.dart` emits `imagePreview`, and
 `gemini_veo_protocol.dart` handles filtered empty video completions.
 
 ## Custom endpoints and transport decision

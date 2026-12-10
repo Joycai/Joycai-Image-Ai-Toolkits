@@ -19,6 +19,8 @@ import 'protocols/dashscope_images_protocol.dart';
 import 'protocols/dashscope_video_protocol.dart';
 import 'protocols/gemini_chat_protocol.dart';
 import 'protocols/gemini_imagen_protocol.dart';
+import 'protocols/gemini_interactions_payload.dart';
+import 'protocols/gemini_interactions_protocol.dart';
 import 'protocols/gemini_veo_protocol.dart';
 import 'protocols/midjourney_protocol.dart';
 import 'protocols/minimax_h3_base_video_protocol.dart';
@@ -148,6 +150,7 @@ class LLMDispatcher {
   static final _minimaxH3BaseVideo = MiniMaxH3BaseVideoProtocol();
   static final _xaiVideos = XaiVideosProtocol();
   static final _geminiChat = GeminiChatProtocol();
+  static final _geminiInteractions = GeminiInteractionsProtocol();
   static final _imagen = GeminiImagenProtocol();
   static final _veo = GeminiVeoProtocol();
   static final _midjourney = MidjourneyProtocol();
@@ -324,6 +327,7 @@ class LLMDispatcher {
         WireProtocol.openaiResponses => openaiResponsesUrl(base),
         WireProtocol.anthropicChat => anthropicMessagesUrl(base),
         WireProtocol.geminiChat => geminiGenerateUrl(trimBaseUrl(base), modelId),
+        WireProtocol.geminiInteractions => geminiInteractionsUrl(base),
         WireProtocol.dashscopeChat => dashscopeChatUrl(base, false),
         WireProtocol.midjourney => midjourneyImagineUrl(base),
         _ => openaiChatUrl(base),
@@ -691,6 +695,7 @@ class LLMDispatcher {
     WireProtocol.openaiResponses => _openaiResponses,
     WireProtocol.anthropicChat => _anthropicChat,
     WireProtocol.geminiChat => _geminiChat,
+    WireProtocol.geminiInteractions => _geminiInteractions,
     WireProtocol.dashscopeChat => _dashscopeChat,
     WireProtocol.midjourney ||
     WireProtocol.openaiImages ||
@@ -698,6 +703,7 @@ class LLMDispatcher {
     WireProtocol.xaiImages ||
     WireProtocol.geminiImagen ||
     WireProtocol.geminiImage ||
+    WireProtocol.geminiInteractionsImage ||
     WireProtocol.dashscopeImagesSync ||
     WireProtocol.dashscopeImagesAsync ||
     WireProtocol.minimaxImages ||
@@ -775,6 +781,14 @@ class LLMDispatcher {
   /// Ceiling, so a misconfigured output cap cannot produce an hour-long wait.
   static const Duration _maxChatDeadline = Duration(minutes: 10);
 
+  /// Gemini 4's synchronous floor and ceiling. Google's model pages say the
+  /// thinking pass "can take several minutes … set HTTP client timeouts to at
+  /// least 15 minutes", so the floor is raised to 15 min for these models on
+  /// either wire ([ModelDescriptor.isGemini4] is a model property). The
+  /// output-cap scaling still applies above it, up to a generous ceiling.
+  static const Duration _gemini4Deadline = Duration(minutes: 15);
+  static const Duration _gemini4MaxDeadline = Duration(minutes: 20);
+
   /// How long a synchronous [generate] may run before the caller times it
   /// out.
   ///
@@ -843,6 +857,11 @@ class LLMDispatcher {
     final deadline =
         _nonGenerationAllowance +
         Duration(seconds: _outputCap(target, options) ~/ _assumedOutputTokensPerSecond);
+    if (target.model.isGemini4) {
+      if (deadline < _gemini4Deadline) return _gemini4Deadline;
+      if (deadline > _gemini4MaxDeadline) return _gemini4MaxDeadline;
+      return deadline;
+    }
     if (deadline < const Duration(seconds: 120)) return const Duration(seconds: 120);
     if (deadline > _maxChatDeadline) return _maxChatDeadline;
     return deadline;
@@ -939,6 +958,19 @@ class LLMDispatcher {
         // Imagen uses the dedicated `:predict` surface, not `:generateContent`.
         if (target.model.family == ModelFamily.geminiImagen) {
           return _imagen.generateImage(target, history, options: options, logger: logger);
+        }
+        // The Interactions API — pinned as the chat face or as the image face
+        // — rides its own protocol at the interactions route address. The
+        // classic generateContent face below keeps its byte-identical call.
+        if (_pinnedProtocol(target, Surface.imageGen) == WireProtocol.geminiInteractionsImage ||
+            _chatFace(target) == WireProtocol.geminiInteractions) {
+          return _geminiInteractions.generate(
+            _faceTarget(target, WireProtocol.geminiInteractions),
+            history,
+            options: options,
+            tools: tools,
+            logger: logger,
+          );
         }
         return _geminiChat.generate(
           target,
@@ -1044,9 +1076,12 @@ class LLMDispatcher {
       case ProtocolFamily.gemini:
         // Imagen and Veo have no tools and no streaming surface of their own;
         // the chat route is the only one this question can be about.
-        return target.model.family == ModelFamily.geminiImagen
-            ? false
-            : _geminiChat.streamingDeclaresTools;
+        if (target.model.family == ModelFamily.geminiImagen) return false;
+        if (_pinnedProtocol(target, Surface.imageGen) == WireProtocol.geminiInteractionsImage ||
+            _chatFace(target) == WireProtocol.geminiInteractions) {
+          return _geminiInteractions.streamingDeclaresTools;
+        }
+        return _geminiChat.streamingDeclaresTools;
       case ProtocolFamily.openai:
       case ProtocolFamily.dashscope:
         // Asked of the resolved face rather than of the family, so a face
@@ -1086,6 +1121,7 @@ class LLMDispatcher {
       case WireProtocol.anthropicChat: // thinking + output_config.effort
       case WireProtocol.dashscopeChat: // parameters.enable_thinking
       case WireProtocol.geminiChat: // generationConfig.thinkingConfig
+      case WireProtocol.geminiInteractions: // generation_config.thinking_level
         return true;
       default: // Midjourney, and every non-chat surface
         return false;
@@ -1190,9 +1226,13 @@ class LLMDispatcher {
           ThinkingDialect.openaiAdaptiveObject => const [],
         };
       case WireProtocol.geminiChat:
+      case WireProtocol.geminiInteractions:
         // thinkingConfig: Max and High both send the top of the scale, so
         // Max is not a rung of its own. A model that takes no thinkingConfig
         // (a pre-2.5 Gemini) has none — the field would be an error there.
+        // Gemini 4 (levelNoMinimal / levelXhigh) never sends MINIMAL, so Off
+        // is not a rung: it would only restate Low. XHIGH is a rung of its
+        // own where the model takes it (levelXhigh), so Max appears there.
         return switch (ModelDescriptor.of(modelId).geminiThinking) {
           GeminiThinkingGeneration.none => const [],
           GeminiThinkingGeneration.level || GeminiThinkingGeneration.budget => const [
@@ -1201,6 +1241,19 @@ class LLMDispatcher {
             ReasoningEffort.low,
             ReasoningEffort.medium,
             ReasoningEffort.high,
+          ],
+          GeminiThinkingGeneration.levelNoMinimal => const [
+            null,
+            ReasoningEffort.low,
+            ReasoningEffort.medium,
+            ReasoningEffort.high,
+          ],
+          GeminiThinkingGeneration.levelXhigh => const [
+            null,
+            ReasoningEffort.low,
+            ReasoningEffort.medium,
+            ReasoningEffort.high,
+            ReasoningEffort.max,
           ],
         };
       default:
@@ -1283,6 +1336,18 @@ class LLMDispatcher {
             logger: logger,
           );
           yield* _asChunks(response);
+          return;
+        }
+        // Interactions streams on its own surface, chat face or image face.
+        if (_pinnedProtocol(target, Surface.imageGen) == WireProtocol.geminiInteractionsImage ||
+            _chatFace(target) == WireProtocol.geminiInteractions) {
+          yield* _geminiInteractions.generateStream(
+            _faceTarget(target, WireProtocol.geminiInteractions),
+            history,
+            options: options,
+            tools: tools,
+            logger: logger,
+          );
           return;
         }
         yield* _geminiChat.generateStream(

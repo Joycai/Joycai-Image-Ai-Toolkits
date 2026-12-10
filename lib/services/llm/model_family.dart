@@ -90,9 +90,23 @@ enum GeminiThinkingGeneration {
   /// `thinkingBudget` (Gemini 2.5).
   budget,
 
-  /// `thinkingLevel` (Gemini 3 and later) — "Use with earlier models results
-  /// in an error."
+  /// `thinkingLevel` (Gemini 3) — "Use with earlier models results in an
+  /// error."
   level,
+
+  /// `thinkingLevel` on Gemini 4 Carbon / Argon: `low` / `medium` / `high`,
+  /// and **no `minimal`** — the model answers it with an error (the Gemini 4
+  /// model pages, 2026-12). Its own value rather than a flag on [level]:
+  /// the field is the same one and only the accepted enum differs, which is
+  /// exactly the case where one generation's spelling silently 400s on the
+  /// other.
+  levelNoMinimal,
+
+  /// `thinkingLevel` on Gemini 4 Neon / Hydrogen: `low` / `medium` / `high`
+  /// / `xhigh`, and no `minimal`. `xhigh` is the one level above `high` any
+  /// Gemini takes, so it is the only generation where Max and High are
+  /// different requests.
+  levelXhigh,
 }
 
 enum MiniMaxCloudVideoVariant { standard, highspeed, lite, max }
@@ -118,9 +132,12 @@ class ModelFamilyClassifier {
 
   /// The `thinkingConfig` generation for [modelId].
   ///
-  /// Reads the first version after `gemini-`: 3+ → [GeminiThinkingGeneration
-  /// .level], 2.5 → [GeminiThinkingGeneration.budget], anything older (2.0,
-  /// 1.5, 1.0) → [GeminiThinkingGeneration.none].
+  /// Reads the first version after `gemini-`: 4 → the Gemini 4 pair
+  /// ([GeminiThinkingGeneration.levelXhigh] for Neon / Hydrogen,
+  /// [GeminiThinkingGeneration.levelNoMinimal] for Carbon / Argon — neither
+  /// takes `minimal`), 3 → [GeminiThinkingGeneration.level], 2.5 →
+  /// [GeminiThinkingGeneration.budget], anything older (2.0, 1.5, 1.0) →
+  /// [GeminiThinkingGeneration.none].
   ///
   /// An id with no readable Gemini version — a relay's free-text name, an
   /// alias like `gemini-flash-latest` — gets [GeminiThinkingGeneration.level],
@@ -129,14 +146,32 @@ class ModelFamilyClassifier {
   /// model answers the field with an error naming it), while guessing "none"
   /// would silently make the reasoning control do nothing. It also costs
   /// nothing at the default effort, which sends no field at all.
+  ///
+  /// A 4 that names neither model keeps the narrower of the two tables
+  /// ([GeminiThinkingGeneration.levelNoMinimal]): `xhigh` sent where it is
+  /// not supported is an error, and `high` is accepted across the generation.
   static GeminiThinkingGeneration geminiThinkingGeneration(String modelId) {
     final m = RegExp(r'gemini-(\d+)(?:\.(\d+))?').firstMatch(modelId.toLowerCase());
     if (m == null) return GeminiThinkingGeneration.level;
     final major = int.parse(m.group(1)!);
     final minor = int.tryParse(m.group(2) ?? '') ?? 0;
+    if (major >= 4) {
+      return supportsXhighThinking(modelId)
+          ? GeminiThinkingGeneration.levelXhigh
+          : GeminiThinkingGeneration.levelNoMinimal;
+    }
     if (major >= 3) return GeminiThinkingGeneration.level;
     if (major == 2 && minor >= 5) return GeminiThinkingGeneration.budget;
     return GeminiThinkingGeneration.none;
+  }
+
+  /// Gemini 4 models that take `xhigh` above `high`: Neon and Hydrogen.
+  /// Carbon and Argon stop at `high` (the Gemini 4 model pages, 2026-12).
+  /// Matched on the model word alone, so a provider namespace or a date
+  /// suffix changes nothing.
+  static bool supportsXhighThinking(String modelId) {
+    final id = modelId.toLowerCase();
+    return id.contains('neon') || id.contains('hydrogen');
   }
 
   /// Official ID, including provider namespaces; do not guess future versions.

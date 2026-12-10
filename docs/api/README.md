@@ -69,6 +69,7 @@ Chat Completions 和 Responses 同属 OpenAI 却分成两族，是因为它们�
 | [`veo.md`](veo.md) | Google Veo 视频：文生视频、参考图、首尾帧、分辨率的 cURL 骨架与 LRO 轮询 | ✅ |
 | [`gemini-api.md`](gemini-api.md) | `/v1beta/models` 的模型清单与 `supportedGenerationMethods` 探测 | ✅ |
 | [`google-api-standard.md`](google-api-standard.md) | Gemini 图像 REST：响应 schema、Base64 取图、安全拦截行为 | ✅ |
+| [`gemini-interactions.md`](gemini-interactions.md) | Gemini Interactions API：`POST {base}/interactions`、snake_case body、step 回放（`store:false`）、类型化 SSE、`total_output_tokens` 不含思考、Vertex 仅项目端点（官方文档快照，2026-12；§8 列未实测条） | ✅ |
 | [`minimax.md`](minimax.md) | MiniMax 一家四条 wire：①/④ 兼容双面 + 私有同步图像面（主体参考，非编辑）+ 私有 v2 视频任务面（直链结果、取消/删除、7 天保留），错误信封三套并存，四面无公共路径前缀 | ✅ |
 | [`volcengine-ark.md`](volcengine-ark.md) | 火山方舟 Seedream 图片生成面：按量 / 套餐两个 base、档位与像素两种尺寸、流式逐张、5.0 pro 拆图层与透明编辑、`usage.input_images`；§7 套餐 key 实测（2026-09-18） | ✅ |
 

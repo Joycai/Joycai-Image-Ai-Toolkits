@@ -10,6 +10,7 @@ void main() {
     WireProtocol.openaiResponses,
     WireProtocol.anthropicChat,
     WireProtocol.geminiChat,
+    WireProtocol.geminiInteractions,
     WireProtocol.dashscopeChat,
   };
 

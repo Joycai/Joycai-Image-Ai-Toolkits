@@ -158,6 +158,8 @@ LLMResponse mergeTurnParts(List<LLMResponse> parts) {
     rawModelParts: last.rawModelParts,
     // ②'s items likewise: they contain the calls, so they follow them.
     rawResponseItems: last.rawResponseItems,
+    // Interactions' steps likewise: they contain the calls, so they follow them.
+    rawInteractionSteps: last.rawInteractionSteps,
     toolCalls: last.toolCalls,
   );
 }
