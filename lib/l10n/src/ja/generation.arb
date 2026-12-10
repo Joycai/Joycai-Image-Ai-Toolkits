@@ -5,6 +5,8 @@
   "generationMissingFirstFrame": "最終フレームを使う前に開始フレームを追加してください。",
   "generationConflictingMedia": "フレームまたは参照素材のどちらかを使用し、競合する入力を削除してください。",
   "generationSingleSource": "このモードには元画像が1枚必要です。",
+  "generationUpscaleSource": "アップスケールには少なくとも1枚の元画像が必要です。",
+  "generationUpscaleRatioLocked": "アップスケールは元画像のアスペクト比を維持します。目標解像度を選択してください。",
   "generationMediaLimit": "このリクエストの入力または出力素材の数が上限を超えています。",
   "generationDuplicateFrame": "各フレームには画像を1枚だけ使用してください。",
   "generationFixedPng": "透明な出力には PNG が必要です。",

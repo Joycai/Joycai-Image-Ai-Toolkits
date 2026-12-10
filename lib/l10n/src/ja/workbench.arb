@@ -74,6 +74,7 @@
   "taskGenerate": "生成",
   "taskLayers": "レイヤー分解",
   "taskTransparent": "透過編集",
+  "taskUpscale": "アップスケール",
   "maxImagesUpTo": "最大 {count} 枚",
   "@maxImagesUpTo": {
     "placeholders": {

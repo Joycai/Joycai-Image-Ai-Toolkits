@@ -170,6 +170,17 @@ const _geminiImageV3 = ModelCapabilities(
   longRunning: true,
   maxReferenceImages: 14,
   imageParams: [
+    // The task selector (P3 first slice): generate keeps today's form;
+    // upscale resamples 1–14 sources at a chosen tier, ratio locked to the
+    // source. A dropdown rather than Seedream's three-way segment — the
+    // operation list grows (cutout, layers, mask, SVG) past segment comfort.
+    ParamSpec(
+      key: 'imageTask',
+      labelKey: 'imageTask',
+      control: ParamControl.dropdown,
+      defaultValue: 'generate',
+      options: [ParamOption('generate'), ParamOption('upscale')],
+    ),
     _geminiV2AspectParam,
     _geminiV21ThinkingParam,
     ParamSpec(

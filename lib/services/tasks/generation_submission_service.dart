@@ -144,6 +144,7 @@ class GenerationSubmissionService {
     final imageModes = schema.params.where((p) => p.key == 'imageTask').firstOrNull?.legacy.options;
     final layers = imageModes?.any((mode) => mode.value == 'layers') == true;
     final transparent = imageModes?.any((mode) => mode.value == 'transparent') == true;
+    final upscale = imageModes?.any((mode) => mode.value == 'upscale') == true;
     return {
       'modelId': id,
       'schemaVersion': GenerationSchema.version,
@@ -165,11 +166,12 @@ class GenerationSubmissionService {
           if (schema.capabilities.supportsReferenceImages) 'reference/edit',
           if (layers) 'layers',
           if (transparent) 'transparent',
+          if (upscale) 'upscale',
         ],
       ],
       'maxReferenceImages': schema.capabilities.maxReferenceImages,
       'applicationReferenceLimit': 16,
-      if (layers || transparent)
+      if (layers || transparent || upscale)
         'imageTaskConstraints': {
           if (layers) 'layers': {'referenceCount': 1, 'promptRequired': false},
           if (transparent)
@@ -178,6 +180,12 @@ class GenerationSubmissionService {
               'promptRequired': true,
               'sourceRequiresAlpha': true,
               'outputFormat': 'png',
+            },
+          if (upscale)
+            'upscale': {
+              'minReferenceCount': 1,
+              'maxReferenceCount': schema.capabilities.maxReferenceImages,
+              'promptRequired': false,
             },
         },
       if (schema.isVideo)
@@ -359,6 +367,7 @@ class GenerationSubmissionService {
     final operation = schema.operation(explicit, media);
     final layers = operation == GenerationOperation.layers;
     final transparent = operation == GenerationOperation.transparent;
+    final upscale = operation == GenerationOperation.upscale;
     final transforming =
         operation == GenerationOperation.editVideo || operation == GenerationOperation.extendVideo;
     final values = <String, GenerationValue>{};
@@ -367,7 +376,7 @@ class GenerationSubmissionService {
       final stored = key == 'imageTask' || key == 'videoTask'
           ? null
           : saved[GenerationPreferences.key(base, operation, key)] ??
-                (transforming || layers || transparent ? null : saved['$family.$key']);
+                (transforming || layers || transparent || upscale ? null : saved['$family.$key']);
       values[key] =
           explicit[key] ??
           (stored is String && param.legacy.isValid(stored)
@@ -378,7 +387,7 @@ class GenerationSubmissionService {
     final diagnostics = [
       ...schema.validate(effective, media),
       ...schema.validatePrompt(prompt, media, operation),
-      if (prompt.trim().isEmpty && (video ? media.isEmpty : !layers))
+      if (prompt.trim().isEmpty && (video ? media.isEmpty : !(layers || upscale)))
         const GenerationDiagnostic('promptRequired', field: 'prompt'),
       if ((operation == GenerationOperation.editVideo &&
               schema.contract.videoEdit?.sourceKind == VideoSourceKind.remoteHandle) ||
@@ -436,7 +445,7 @@ class GenerationSubmissionService {
         }
       }
       final request = GenerationRequest(
-        prompt: prompt,
+        prompt: upscale ? '' : prompt,
         operation: operation,
         values: effective,
         media: staged,

@@ -11,6 +11,7 @@ enum GenerationOperation {
   subjectImage,
   layers,
   transparent,
+  upscale,
   textVideo,
   firstFrame,
   firstLastFrame,
@@ -86,6 +87,7 @@ class GenerationSchema {
     final mode = values['imageTask']?.value;
     if (mode == 'layers') return GenerationOperation.layers;
     if (mode == 'transparent') return GenerationOperation.transparent;
+    if (mode == 'upscale') return GenerationOperation.upscale;
     if (!isVideo) {
       if (media.isEmpty) return GenerationOperation.textImage;
       return contract.subjectReferences
@@ -146,6 +148,16 @@ class GenerationSchema {
     if (operation == GenerationOperation.layers && key == 'aspectRatio') {
       return GenerationFieldState.inactive;
     }
+    // Upscale keeps the source's composition: the ratio is never sent, and
+    // the form says so where the control would be. Thinking and group count
+    // have no meaning for a resample of the source.
+    if (operation == GenerationOperation.upscale &&
+        (key == 'aspectRatio' ||
+            key == 'thinkingLevel' ||
+            key == 'imageThinking' ||
+            key == 'maxImages')) {
+      return GenerationFieldState.inactive;
+    }
     if ((operation == GenerationOperation.layers || operation == GenerationOperation.transparent) &&
         key == 'maxImages') {
       return GenerationFieldState.inactive;
@@ -156,6 +168,16 @@ class GenerationSchema {
     return GenerationFieldState.active;
   }
 
+  /// The options [spec] offers under [operation], where the operation narrows
+  /// them: upscale's target is a tier above the source, so `not_set` (the
+  /// source's own size) and 1K (a downscale) are not offers. The form renders
+  /// this list and [effective] corrects a parked value into it, so what the
+  /// control shows and what the request carries cannot disagree.
+  List<ParamOption> optionsFor(ParamSpec spec, GenerationOperation operation) =>
+      operation == GenerationOperation.upscale && spec.key == 'imageSize'
+      ? const [ParamOption('2K'), ParamOption('4K'), ParamOption('8K')]
+      : spec.options;
+
   Map<String, GenerationValue> effective(
     Map<String, GenerationValue> draft,
     GenerationOperation operation,
@@ -164,8 +186,25 @@ class GenerationSchema {
       if (fieldState(param.key, operation, draft) != GenerationFieldState.inactive)
         param.key: fieldState(param.key, operation, draft) == GenerationFieldState.fixed
             ? fixedValue(param.key)
-            : draft[param.key] ?? defaultValueFor(param.key, operation),
+            : _operationValue(
+                param,
+                draft[param.key] ?? defaultValueFor(param.key, operation),
+                operation,
+              ),
   };
+
+  GenerationValue _operationValue(
+    GenerationParam param,
+    GenerationValue value,
+    GenerationOperation operation,
+  ) {
+    final options = optionsFor(param.legacy, operation);
+    if (options.length != param.legacy.options.length &&
+        !options.any((o) => o.value == value.value)) {
+      return param.decode(defaultStringFor(param.legacy, operation));
+    }
+    return value;
+  }
 
   GenerationValue fixedValue(String key) =>
       GenerationValue(GenerationValueKind.choice, key == 'aspectRatio' ? 'adaptive' : 'png');
@@ -197,6 +236,11 @@ class GenerationSchema {
         ].contains(aspectPolicyFor(operation))) {
       return 'adaptive';
     }
+    // Upscale targets a tier above the source by definition; 1K would be a
+    // downscale. The source's own size is not an option here.
+    if (spec.key == 'imageSize' && operation == GenerationOperation.upscale) {
+      return '2K';
+    }
     return spec.defaultValue;
   }
 
@@ -220,17 +264,22 @@ class GenerationSchema {
 
   /// Prompt presence and length are independent of the chosen input mode.
   bool allowsEmptyPrompt(List<GenerationMedia> media, {GenerationOperation? operation}) =>
-      !(operation == GenerationOperation.editVideo && contract.videoEdit?.promptRequired == true) &&
-      !(operation == GenerationOperation.extendVideo &&
-          contract.videoExtend?.promptRequired == true) &&
-      contract.promptOptionalWithMedia &&
-      media.isNotEmpty;
+      operation == GenerationOperation.upscale ||
+      (!(operation == GenerationOperation.editVideo &&
+              contract.videoEdit?.promptRequired == true) &&
+          !(operation == GenerationOperation.extendVideo &&
+              contract.videoExtend?.promptRequired == true) &&
+          contract.promptOptionalWithMedia &&
+          media.isNotEmpty);
 
   List<GenerationDiagnostic> validatePrompt(
     String prompt, [
     List<GenerationMedia> media = const [],
     GenerationOperation? operation,
   ]) {
+    // Upscale sends the source alone; a parked prompt never reaches the wire,
+    // so neither its absence nor its length is a diagnostic.
+    if (operation == GenerationOperation.upscale) return const [];
     final limit = contract.promptMaxCharacters;
     return [
       if ((contract.promptRequired ||
@@ -355,6 +404,11 @@ class GenerationSchema {
     if ((op == GenerationOperation.layers || op == GenerationOperation.transparent) &&
         media.length != 1) {
       diagnostics.add(const GenerationDiagnostic('singleSourceRequired'));
+    }
+    // Upscale resamples a source: without one there is nothing to enlarge.
+    // The ceiling stays the profile's reference limit.
+    if (op == GenerationOperation.upscale && media.isEmpty) {
+      diagnostics.add(const GenerationDiagnostic('upscaleSourceRequired'));
     }
     if (contract.groupLimit != null &&
         op != GenerationOperation.layers &&

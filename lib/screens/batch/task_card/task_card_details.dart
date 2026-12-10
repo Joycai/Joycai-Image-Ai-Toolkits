@@ -93,6 +93,9 @@ class _FactsAndActions extends StatelessWidget {
           task.generationOptions['videoTask'] == 'edit' ? l10n.editVideo : l10n.extendVideo,
           2,
         ),
+      if (task.generationOptions['imageTask'] case final String mode)
+        if (mode != 'generate')
+          (l10n.paramImageTask, GenerationParamTexts.option(l10n, 'imageTask', mode), 1),
       if (task.generationOptions['sourceVideoPath'] case final String path)
         (l10n.sourceVideo, p.basename(path), 2),
       if (task.generationOptions['videoTask'] == 'extend')

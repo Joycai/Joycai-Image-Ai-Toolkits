@@ -47,6 +47,15 @@ void main() {
     ),
     (Vendors.officialGoogle, 'gemini-3-pro-image', 'image', {'aspectRatio': '21:9'}),
     (Vendors.officialGoogle, 'gemini-nano-banana-2.1', 'image', {'thinkingLevel': 'medium'}),
+    // NB3's task selector: generate keeps the whole form; upscale converges
+    // it (ratio/thinking/group hidden, tier default 2K, locked-ratio caption).
+    (Vendors.officialGoogle, 'gemini-nano-banana-3', 'image', <String, String>{}),
+    (
+      Vendors.officialGoogle,
+      'gemini-nano-banana-3',
+      'image',
+      {'imageTask': 'upscale', 'imageSize': '4K'},
+    ),
     (Vendors.xaiApi, 'grok-imagine-image-2.0', 'image', <String, String>{}),
     (
       Vendors.volcengineArk,

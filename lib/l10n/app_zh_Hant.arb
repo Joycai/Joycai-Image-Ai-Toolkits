@@ -914,6 +914,8 @@
   "generationMissingFirstFrame": "使用尾幀前請先新增首幀。",
   "generationConflictingMedia": "請選擇首尾幀或參考素材，移除衝突的輸入。",
   "generationSingleSource": "此模式需要且只能使用一張來源圖片。",
+  "generationUpscaleSource": "放大需要至少一張原圖。",
+  "generationUpscaleRatioLocked": "放大保持原圖寬高比，只需選擇目標解析度。",
   "generationMediaLimit": "此請求的輸入或輸出素材數量超出限制。",
   "generationDuplicateFrame": "每個影格位置只能使用一張圖片。",
   "generationFixedPng": "透明輸出必須使用 PNG。",
@@ -2570,6 +2572,7 @@
   "taskGenerate": "生成",
   "taskLayers": "拆圖層",
   "taskTransparent": "透明編輯",
+  "taskUpscale": "放大",
   "maxImagesUpTo": "最多 {count} 張",
   "@maxImagesUpTo": {
     "placeholders": {

@@ -74,6 +74,7 @@
   "taskGenerate": "Generate",
   "taskLayers": "Split layers",
   "taskTransparent": "Transparent edit",
+  "taskUpscale": "Upscale",
   "maxImagesUpTo": "Up to {count}",
   "@maxImagesUpTo": {
     "placeholders": {

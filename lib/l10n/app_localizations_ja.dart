@@ -1360,6 +1360,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String get generationSingleSource => 'このモードには元画像が1枚必要です。';
 
   @override
+  String get generationUpscaleSource => 'アップスケールには少なくとも1枚の元画像が必要です。';
+
+  @override
+  String get generationUpscaleRatioLocked => 'アップスケールは元画像のアスペクト比を維持します。目標解像度を選択してください。';
+
+  @override
   String get generationMediaLimit => 'このリクエストの入力または出力素材の数が上限を超えています。';
 
   @override
@@ -5226,6 +5232,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get taskTransparent => '透過編集';
+
+  @override
+  String get taskUpscale => 'アップスケール';
 
   @override
   String maxImagesUpTo(int count) {

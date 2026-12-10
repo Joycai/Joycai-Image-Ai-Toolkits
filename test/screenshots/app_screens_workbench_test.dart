@@ -291,6 +291,66 @@ void main() {
     }
   }
 
+  // P3 first slice: NB3's upscale task in the real config panel. The prompt
+  // card gives way to the selection card; without a source the CTA is
+  // disabled and says what is missing, with one it enables. The dialog shot
+  // shows the converged parameter form and the locked-ratio caption.
+  for (final (String suffix, bool ready, bool dialog, List<String> sizes)
+      in const <(String, bool, bool, List<String>)>[
+        ('nb3UpscaleEmpty', false, false, ['mobile', 'tablet', 'ipad', 'desktop']),
+        ('nb3UpscaleReady', true, false, ['mobile', 'desktop']),
+        ('nb3UpscaleDialog', false, true, ['desktop']),
+      ]) {
+    for (final sizeLabel in sizes) {
+      for (final brightness
+          in dialog
+              ? Brightness.values
+              : (sizeLabel == 'desktop' ? Brightness.values : [Brightness.light])) {
+        testWidgets('NB3 upscale $suffix $sizeLabel ${brightness.name}', (tester) async {
+          await shoot(
+            tester,
+            env: env,
+            screen: AppScreen.workbench,
+            size: kShotSizes.firstWhere((s) => s.label == sizeLabel),
+            brightness: brightness,
+            suffix: suffix,
+            before: (_) async {
+              AppState().setWorkbenchTab(0);
+              AppState().clearImageSelection();
+              AppState().isConsoleExpanded = false;
+              seedOutputForModel('gemini-nano-banana-3');
+              final app = AppState();
+              final config = app.imageOutputConfigs.single;
+              app.setImageOutputConfigsForTest([
+                config.copyWith(params: {...config.params, 'imageTask': 'upscale'}),
+              ]);
+              if (ready) seedImageSelection(app, count: 1);
+            },
+            after: (tester) async {
+              final layout = tester
+                  .element(find.byType(ImageCard).first)
+                  .read<WorkbenchLayoutState>();
+              if (layout.rightPanelDetached) {
+                await actInRealAsync(tester, () async {
+                  layout.openRightPanel();
+                });
+              }
+              await settle(tester);
+              if (dialog) {
+                await tester.ensureVisible(find.byIcon(Icons.tune_outlined).first);
+                await settle(tester);
+                await tester.tap(find.byIcon(Icons.tune_outlined).first);
+                await settle(tester);
+                await tester.ensureVisible(find.text('放大').last);
+                await settle(tester);
+              }
+            },
+          );
+        });
+      }
+    }
+  }
+
   for (final size in kShotSizes) {
     for (final brightness in Brightness.values) {
       testWidgets('Qwen edit size ${size.label} ${brightness.name}', (tester) async {

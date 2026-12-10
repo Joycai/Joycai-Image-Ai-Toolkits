@@ -145,7 +145,7 @@ class ImageMcpServer {
         'prompt': {
           'type': 'string',
           'maxLength': 32000,
-          'description': 'Required except for layer decomposition.',
+          'description': 'Required except for layer decomposition and upscale.',
         },
         'defaults': {
           'type': 'string',

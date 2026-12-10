@@ -74,7 +74,8 @@ Future<Map<String, dynamic>?> validateGeneration(
             (entry) =>
                 request.values[entry.key] != entry.value &&
                 !(request.values[entry.key] == null &&
-                    ((schema.params.any((p) => p.key == 'background') &&
+                    ((schema.params.any((p) => p.key == 'imageTask') && entry.key == 'imageTask') ||
+                        (schema.params.any((p) => p.key == 'background') &&
                             const [
                               'background',
                               'outputFormat',

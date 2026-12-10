@@ -296,6 +296,46 @@ Live output semantics, English direction routing, smart-duration usage, non-adap
 ratio and MOV audio-codec acceptance remain unverified. Probe memory can later be
 reduced with random-access MP4 box reading. file/link remain a separate iteration.
 
+### Nano Banana 3 upscale (P3 first slice, 2026-12-10)
+
+`GenerationOperation.upscale` is the first NB3 operation, declared as an
+`imageTask` choice (`generate` / `upscale`) on `geminiImageV3` only. It reuses
+the Seedream task-mode machinery end to end; the lasting rules:
+
+- **The task selector is a dropdown, full-row**, on every model that declares
+  `imageTask` (`ParamPresentation.fullRowFor`), not Seedream's three-way
+  segment: the operation list grows (cutout, layers, mask, SVG) past segment
+  comfort. Design brief: `docs/plans/2026-12-nb3-operations-ui.md` §2.1.
+- **Convergence is schema-driven**: `fieldState` hides `aspectRatio`,
+  `thinkingLevel`/`imageThinking` and `maxImages` under upscale; the panel
+  prints a locked-ratio caption (`generationUpscaleRatioLocked`) where the
+  ratio control would be. `optionsFor` narrows `imageSize` to `2K/4K/8K`
+  (1K would be a downscale, `not_set` the source's own size); `effective`
+  corrects a parked value outside the narrowed offers into the operation
+  default (`2K`), and the panel renders the same narrowed list and corrected
+  value, so control and request cannot disagree.
+- **A source is required, a prompt is neither required nor sent**:
+  `upscaleSourceRequired` diagnostic when media is empty; `validatePrompt`
+  returns nothing for upscale; `submitImageOutputs` blanks the prompt for
+  upscale configs and records prompt history only when a submitted task used
+  it. The workbench CTA disables with the missing-source sentence and the
+  prompt card disappears when *every* enabled output is upscale (a mixed set
+  keeps both requirements).
+- **Wire spelling**: native `generationConfig.imageConfig.task = 'UPSCALE'`
+  (uppercase enum like `background`), OpenAI-compat `image_config.task` /
+  `extra_body.google.image_config.task = 'upscale'` (lowercase, sent twice
+  like the ratio), Interactions `generation_config.image_config.task =
+  'upscale'`. `generate` sends nothing, so pre-task requests stay
+  byte-identical. Live acceptance unverified (no key).
+- **Snapshots**: a task queued before the selector existed has no `imageTask`
+  in its request values; the validator's missing-default whitelist now covers
+  `imageTask` (default `generate`) beside the GPT/DashScope additive keys.
+  Explicit changed values still fail the guard.
+- **MCP**: `get_model_schema` advertises `upscale` with
+  `imageTaskConstraints.upscale = {minReferenceCount: 1, maxReferenceCount:
+  <profile limit>, promptRequired: false}`; the saved-draft family-seed
+  exclusion and the empty-prompt exemption include upscale.
+
 ### Nano Banana 3 (2026-12-09)
 
 The `geminiImageV3` profile (`gemini-nano-banana-3`) keeps the 14-ratio set,

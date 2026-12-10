@@ -74,6 +74,7 @@
   "taskGenerate": "生成",
   "taskLayers": "拆圖層",
   "taskTransparent": "透明編輯",
+  "taskUpscale": "放大",
   "maxImagesUpTo": "最多 {count} 張",
   "@maxImagesUpTo": {
     "placeholders": {

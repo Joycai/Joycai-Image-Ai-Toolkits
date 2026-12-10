@@ -359,4 +359,55 @@ void main() {
     expect(find.text('Transparent backgrounds require PNG or WebP.'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('NB3 upscale converges the form and narrows the target tiers', (tester) async {
+    final caps = ModelCapabilities.forModel('gemini-nano-banana-3');
+    final schema = GenerationSchema(
+      protocol: WireProtocol.geminiImage,
+      capabilities: caps,
+      profileId: caps.profileId,
+    );
+    final values = <String, String>{'imageSize': '1K', 'aspectRatio': '16:9'};
+    await tester.pumpWidget(
+      host(
+        StatefulBuilder(
+          builder: (context, setState) => GenerationParamPanel(
+            specs: caps.imageParams,
+            schema: schema,
+            valueOf: (spec) => spec.normalize(values[spec.key]),
+            onChanged: (key, value) => setState(() => values[key] = value),
+          ),
+        ),
+      ),
+    );
+
+    // Generate keeps the whole form; the task selector heads it.
+    final task = tester.widget<AppDropdown<String>>(
+      find.descendant(
+        of: find.byKey(const ValueKey('imageTask')),
+        matching: find.byType(AppDropdown<String>),
+      ),
+    );
+    expect(task.items.map((i) => i.value).toList(), ['generate', 'upscale']);
+    expect(find.byKey(const ValueKey('aspectRatio')), findsOneWidget);
+
+    task.onChanged!('upscale');
+    await tester.pump();
+    expect(find.byKey(const ValueKey('aspectRatio')), findsNothing);
+    expect(find.byKey(const ValueKey('thinkingLevel')), findsNothing);
+    expect(
+      find.text("Upscale keeps the source's aspect ratio; choose the target resolution."),
+      findsOneWidget,
+    );
+    final size = tester.widget<AppSegmentedControl<String>>(
+      find.descendant(
+        of: find.byKey(const ValueKey('imageSize')),
+        matching: find.byType(AppSegmentedControl<String>),
+      ),
+    );
+    expect(size.segments.map((s) => s.value).toList(), ['2K', '4K', '8K']);
+    // The parked 1K (a downscale) reads as the operation's default tier.
+    expect(size.value, '2K');
+    expect(tester.takeException(), isNull);
+  });
 }

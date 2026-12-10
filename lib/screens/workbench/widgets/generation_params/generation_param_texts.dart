@@ -25,6 +25,7 @@ class GenerationParamTexts {
         'missingFirstFrame' => l10n.generationMissingFirstFrame,
         'conflictingMedia' => l10n.generationConflictingMedia,
         'singleSourceRequired' => l10n.generationSingleSource,
+        'upscaleSourceRequired' => l10n.generationUpscaleSource,
         'duplicateFrame' => l10n.generationDuplicateFrame,
         'tooManyReferences' || 'groupLimit' => l10n.generationMediaLimit,
         'unreadableMedia' => l10n.generationUnreadableMedia,
@@ -168,6 +169,8 @@ class GenerationParamTexts {
           return l10n.taskLayers;
         case 'transparent':
           return l10n.taskTransparent;
+        case 'upscale':
+          return l10n.taskUpscale;
       }
     }
     if (paramKey == 'maxImages') {

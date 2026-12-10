@@ -2421,6 +2421,18 @@ abstract class AppLocalizations {
   /// **'This mode needs exactly one source image.'**
   String get generationSingleSource;
 
+  /// No description provided for @generationUpscaleSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Upscale needs at least one source image.'**
+  String get generationUpscaleSource;
+
+  /// No description provided for @generationUpscaleRatioLocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Upscale keeps the source\'s aspect ratio; choose the target resolution.'**
+  String get generationUpscaleRatioLocked;
+
   /// No description provided for @generationMediaLimit.
   ///
   /// In en, this message translates to:
@@ -9513,6 +9525,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Transparent edit'**
   String get taskTransparent;
+
+  /// No description provided for @taskUpscale.
+  ///
+  /// In en, this message translates to:
+  /// **'Upscale'**
+  String get taskUpscale;
 
   /// No description provided for @maxImagesUpTo.
   ///

@@ -57,13 +57,34 @@ pricing preset in the Fee Group editor:
 - **Batch tier** (50% discount, user-configurable if using Batch): `$0.75` / 1M
   input, `$3.75` / 1M text & thinking output, `$15.00` / 1M image output.
 
+## Upscale (P3 first slice, 2026-12-10)
+
+`imageConfig.task: UPSCALE` is exposed as the `upscale` image task on this
+profile (workbench task selector, 1–14 sources, target tier 2K/4K/8K, ratio
+locked to the source, no prompt). Spelling per wire: native
+`generationConfig.imageConfig.task = 'UPSCALE'`; OpenAI-compat
+`image_config.task` and `extra_body.google.image_config.task = 'upscale'`;
+Interactions `generation_config.image_config.task = 'upscale'`. Google
+documents both native wires: AI Studio `generateContent` uses `v1beta` and
+`responseModalities: ["IMAGE"]`; Interactions takes image-only `input` parts and
+sets the tier in `response_format.image_size`. Google does not document the
+OpenAI-compatible relay extension. Live acceptance on the configured routes is
+unverified.
+
+Each input side must be 16–16,384 px, with at most 8,192 × 8,192 total pixels
+and an aspect ratio from 1:8 to 8:1. An 8K target requires a 2K-tier source
+(more than 2,048 patches of 32 × 32 px, or a long edge of at least 4,096 px).
+For a smaller source, use the 2K result as the input for 8K. See
+[`../architecture/generation-parameters.md`](../architecture/generation-parameters.md)
+for the form/validation/snapshot rules.
+
 ## Upstream capabilities outside this integration
 
-Google also documents `imageConfig.task` (`UPSCALE` / `SVG_LAYERING`), hard
-binary mask editing (`Part.image_metadata.reference_type`), Google Web/Image
-Search grounding, video inputs, and the Interactions API. Those require dedicated
-task flows/UX and are not exposed here. `generationConfig.maxOutputTokens` should
-remain unset on image generation requests.
+Google also documents `imageConfig.task: SVG_LAYERING`, hard binary mask
+editing (`Part.image_metadata.reference_type`), Google Web/Image Search
+grounding, and video inputs. Those require dedicated task flows/UX and are not
+exposed here. `generationConfig.maxOutputTokens` should remain unset on image
+generation requests.
 
 ## Sources
 

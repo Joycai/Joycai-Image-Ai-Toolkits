@@ -5,6 +5,8 @@
   "generationMissingFirstFrame": "Add a first frame before using a last frame.",
   "generationConflictingMedia": "Use frames or reference media for this request. Remove the conflicting inputs.",
   "generationSingleSource": "This mode needs exactly one source image.",
+  "generationUpscaleSource": "Upscale needs at least one source image.",
+  "generationUpscaleRatioLocked": "Upscale keeps the source's aspect ratio; choose the target resolution.",
   "generationMediaLimit": "Too many input or output media items for this request.",
   "generationDuplicateFrame": "Use one image for each frame slot.",
   "generationFixedPng": "PNG is required for transparent output.",

@@ -264,6 +264,14 @@ void _applyGeminiCompatExtensions(Map<String, dynamic> payload, Map<String, dyna
     }
     portable['background'] = background;
   }
+  // Lowercase on this dialect, like `background`; `generate` sends nothing.
+  final task = options['imageTask'];
+  if (task is String && task.isNotEmpty && task != 'generate') {
+    if (task != 'upscale') {
+      throw LLMApiException('Unsupported image task: $task');
+    }
+    portable['task'] = 'upscale';
+  }
   final outputFormat = options['outputFormat'];
   String? responseMimeEnum;
   if (outputFormat is String && outputFormat.isNotEmpty && outputFormat != 'not_set') {

@@ -128,6 +128,7 @@ Map<String, dynamic> prepareInteractionsPayload(
         if (tc.name.isNotEmpty) tc.id: tc.name,
   };
 
+  final upscale = emitsImages && options?['imageTask'] == 'upscale';
   final input = <Map<String, dynamic>>[];
   for (final msg in conversation) {
     if (msg.role == LLMRole.tool) {
@@ -198,11 +199,15 @@ Map<String, dynamic> prepareInteractionsPayload(
       });
     }
     if (content.isEmpty) continue;
-    input.add({'type': 'user_input', 'content': content});
+    if (upscale) {
+      input.addAll(content.where((part) => part['type'] == 'image'));
+    } else {
+      input.add({'type': 'user_input', 'content': content});
+    }
   }
 
   final generationConfig = <String, dynamic>{};
-  final level = interactionsThinkingLevel(thinking, reasoningEffort);
+  final level = upscale ? null : interactionsThinkingLevel(thinking, reasoningEffort);
   if (level != null) {
     generationConfig['thinking_level'] = level;
     // Ask for thought summaries so the reasoning is visible; the signatures
@@ -217,6 +222,15 @@ Map<String, dynamic> prepareInteractionsPayload(
         throw LLMApiException('Unsupported image thinking level: $imageThinking');
       }
       generationConfig['thinking_level'] = imageThinking;
+    }
+    // The task enum rides `generation_config.image_config`, lowercase on this
+    // wire; `generate` sends nothing.
+    final task = options['imageTask'];
+    if (emitsImages && task is String && task.isNotEmpty && task != 'generate') {
+      if (task != 'upscale') {
+        throw LLMApiException('Unsupported image task: $task');
+      }
+      generationConfig['image_config'] = {'task': 'upscale'};
     }
   }
   final maxTokens = outputCap ?? requestedMaxTokens(options);

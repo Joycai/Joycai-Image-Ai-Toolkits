@@ -1,6 +1,10 @@
 # Nano Banana 3 操作 UI 设计稿（design-only）
 
-状态：**仅设计，不实现**。本轮（2026-12）只定稿 UI；操作的任务流/executor/协议落地属 P2–P4。
+状态：**设计稿 + 放大首片已实现**（2026-12-10，P3 首片，分支
+`codex/nb3-upscale`）：任务主控件按 §2.1 推荐落地为单 `AppDropdown`
+（全行），放大操作的输入收敛/结果约束/CTA 状态已进真实工作台并出原型渲染
+（`build/ui-screenshots/workbench_*_nb3Upscale*.png`），待用户评审确认。
+其余操作（抠图/分割、图层拆分、蒙版、SVG）仍仅设计。
 依据 `joycai-ui-design` skill 与 `docs/architecture/ui-design-workflow.md`。视觉权威是仓库维护的
 design-tokens 规范与真实 Flutter 渲染（`docs/plans/2026-12-nb3-baseline/`），**无**历史 Claude Design
 原帧（不可用，未声称原帧对齐）。
@@ -111,5 +115,6 @@ Interactions 线路的模型编辑器「行为与扩展」卡加「服务端会�
 
 ## 8. 待用户决策
 
-- 任务主控件：下拉（推荐）vs 桌面分段+溢出。
+- 任务主控件：下拉（推荐）vs 桌面分段+溢出。**首片已按推荐下拉实现**（放大），
+  原型渲染待用户确认；若改分段+溢出，需两套渲染与降级测量。
 - 蒙版编辑的掩膜来源：仅上传二值 PNG，还是内置画笔绘制（后者工作量显著更大，建议 P3+）。

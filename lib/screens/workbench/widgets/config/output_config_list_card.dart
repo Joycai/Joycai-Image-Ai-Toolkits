@@ -34,11 +34,16 @@ List<({String label, bool isAccent})> summarizeOutputConfigParams(
       spec.key: GenerationParam(spec).decode(valueOf(spec)),
   };
   final operation = schema.operation(draft, const []);
+  final upscaleValues = operation == GenerationOperation.upscale
+      ? schema.effective(draft, operation)
+      : null;
 
   for (final spec in schema.capabilities.imageParams) {
     final fieldState = schema.fieldState(spec.key, operation, draft);
     if (fieldState == GenerationFieldState.inactive) continue;
-    final val = valueOf(spec);
+    final val = upscaleValues != null && spec.key == 'imageSize'
+        ? upscaleValues[spec.key]!.value as String
+        : valueOf(spec);
     if (val == 'not_set') continue;
     if (spec.key == 'maxImages' && val == '1') continue;
     if (spec.key == 'background' && val == 'auto') continue;
