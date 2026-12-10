@@ -400,6 +400,7 @@ class ModelCapabilities {
       case WireProtocol.xaiImages:
         return _xaiImage;
       case WireProtocol.geminiImage:
+      case WireProtocol.geminiInteractionsImage:
         return _geminiImage;
       case WireProtocol.geminiImagen:
         return _imagen;
@@ -434,6 +435,7 @@ class ModelCapabilities {
       case WireProtocol.openaiResponses:
       case WireProtocol.anthropicChat:
       case WireProtocol.geminiChat:
+      case WireProtocol.geminiInteractions:
       case WireProtocol.dashscopeChat:
         return const ModelCapabilities();
     }

@@ -21,7 +21,7 @@
 
 | 层 | 回答的问题 | 代码 |
 |----|-----------|------|
-| **1 Protocol** | 线上格式长什么样：endpoint 形状、请求体、响应/流解析 | `protocols/` — openai_chat · openai_responses · openai_images · openai_videos · ark_images · xai_images · xai_videos · gemini_chat · gemini_imagen · gemini_veo · anthropic_chat · midjourney · dashscope_chat · dashscope_images · dashscope_images_async · dashscope_video |
+| **1 Protocol** | 线上格式长什么样：endpoint 形状、请求体、响应/流解析 | `protocols/` — openai_chat · openai_responses · openai_images · openai_videos · ark_images · xai_images · xai_videos · gemini_chat · gemini_interactions · gemini_imagen · gemini_veo · anthropic_chat · midjourney · dashscope_chat · dashscope_images · dashscope_images_async · dashscope_video |
 | **2 Vendor** | 谁在提供这个格式：认证方式、每个 surface 的协议菜单 | `vendors/vendor_profile.dart` + `vendors/vendors.dart`（id 即 `llm_channels.type`） |
 | **3 Model** | 这个模型是什么：family 分类、能力、参数表 | `model_descriptor.dart`（包装 `model_family.dart` + `model_capabilities.dart`） |
 
@@ -787,6 +787,72 @@ Grok 4.5/4.6 在该面上「关闭」必 400（见第 8 条），编辑器提示
 04 §5——本仓没有调用方）、Responses 内置工具（`web_search` 等，tools 05 §5；
 编辑器的联网开关在该面上返回 unsupported）、`previous_response_id`（有状态模式
 在第三方兼容层不存在）。测试：`test/services/llm/openai_responses_test.dart`。
+
+## ③′ Gemini Interactions 的不变量（2026-12-10）
+
+协议事实见 [`docs/api/gemini-interactions.md`](../api/gemini-interactions.md)；
+实现在 `protocols/gemini_interactions_protocol.dart`（body/解析在
+`gemini_interactions_payload.dart`，SSE 组装在 `gemini_interactions_stream.dart`）。
+`WireProtocol.geminiInteractions`（`gemini-interactions`）是 **`gemini` 家族的一个
+chat 面**，仿 ①/② 的 chat/responses 双线路先例：同 host、同 key，但 body
+（`model` + `input` steps）、类型化 SSE、回放载体都不同，所以是独立协议而非
+③ 上的开关。它有自己的 `RouteKind.geminiInteractions`——聊天模型的协议即线路
+（`_showProtocolSection => !_usesRoutes`、`RoutedChannel.forModel`、
+`Platforms.legacyKinds` 都要求聊天面有 RouteKind）。图片面
+`geminiInteractionsImage`（`gemini-interactions-image`）仍是协议下拉的一项
+（媒体面本就不是线路），复用 `geminiImage` 的生成 profile。
+
+**只手动点单，绝不自动迁移。** `googleRest` / `officialGoogle` /
+`googleCloudVertex` 的 `chatMenu` 为 `[geminiChat, geminiInteractions]`——
+generateContent 仍排第一即 auto，存量渠道路由一个字节不动（`_familyRoute` 的
+chat 分支读 `menuFor(chat).first`）。中继（`newApiGemini` 等）**不提供**
+Interactions：第三方 Gemini 兼容层不代理 `/interactions`。图片 auto 仍是
+`chatImage`。
+
+base 推导（`protocolBases`）：AI Studio 复用 `geminiImageBase`（`/v1` → `/v1beta`，
+Interactions 与 generateContent 同 base）；Vertex 用 `geminiInteractionsVertexBase`
+把项目端点的尾缀 `/publishers/google` 剥掉。**推导是全函数，绝不在读路径抛**：
+Express 端点（无 `/projects/`）无法推导。Dispatcher 在发请求前校验 Vertex 项目路径，
+只接受 `global`、`us`、`eu`；发现模型和经典媒体面继续使用 Gemini 线路的 base。
+`ChannelRoutes.withRoute` 从 primaryAddress 经 serving vendor 的
+`protocolBases` 推导新线路地址，与平台默认不同时存显式 path（Vertex 项目地址即
+此例；dashscope/minimax 的推导等于平台默认，行为不变）。
+
+以下几条改动时逐条对照：
+
+1. **`store: false` 恒发**（无状态，应用自己存历史）；服务端会话
+   （`store:true` + `previous_interaction_id`）属 P2，本轮不做。
+2. **回放载体是整组 model steps，原样、按模型限定、替代而非并列。**
+   `LLMMessage.rawInteractionSteps`（与 `rawResponseItems` 同一套转发点：只挂在
+   带工具调用的轮上、随会话持久化、`rawThinkingModelId` 记产出者、要求匹配才原样
+   回放）。`thought`（含 `signature`）、`function_call`、`model_output` 原样回放；
+   客户端自己的 `user_input` / `function_result` 每轮从历史重建，不进载体。换了
+   模型退回裸 `function_call`（丢思考，不报错）。助手三处改写丢掉它。
+3. **思考挡位小写**：`generation_config.thinking_level`（`low`/`medium`/`high`/
+   `xhigh`），随 `thinking_summaries:"auto"`。Gemini 4 永不发 `minimal`：
+   `levelNoMinimal`（Carbon/Argon，off→low、封顶 high）与 `levelXhigh`
+   （Neon/Hydrogen，max→xhigh）。推理阶梯无 Off 档（off 与 low 同请求）。
+4. **usage 映射进 ③ 的 `usageMetadata` 拼法**：`total_output_tokens` **不含**思考
+   （官方 SSE 算术 62+171+297=530 验证），映 `candidatesTokenCount`；
+   `total_thought_tokens` 映 `thoughtsTokenCount`，normalizer 加回计费输出。
+5. **SSE 按 step index 组装**：`step.start` 开缓冲、`step.delta` 累积
+   （text/thought_summary/thought_signature/arguments_delta/image）、`step.stop`
+   定稿——`function_call` 的 arguments 拼齐后一次 JSON 解码、整调用发出（与 ④ 同
+   保证）。`interaction.completed` 发布 status+usage；`error` 事件 / `failed` /
+   `cancelled` 抛 envelope；`requires_continuation` 记 token、finish 读 `length`
+   （本轮不续）。回放步骤按 index 排序。流无终止状态或仍有未结束步骤时，纯文本
+   标记截断；工具轮报错，避免执行不完整的一批调用。一个事件都没有 → 抛。
+6. **安全设置小写**：`safety_settings` 的 category 去 `HARM_CATEGORY_` 前缀转小写、
+   threshold 转小写；`BLOCK_NONE` 与 `OFF` 都映 `off`（线上无 block_none）。
+7. **`Api-Revision: 2026-05-20` 头恒发**（官方 REST 示例都带；是否必需未实测）。
+8. **Gemini 4 非流式超时 ≥15 分钟**（`ModelDescriptor.isGemini4`，模型属性，两条
+   wire 通用；dispatcher 把下限提到 15min、上限 20min）。
+
+未实测（缺 key，记在 api 文档 §8）：`Api-Revision` 必要性、Vertex 鉴权与 model
+拼写、`response_modalities` 与单图 `response_format` 并存、AI Studio
+`generationConfig.responseFormat.image.mimeType`。测试：
+`test/services/llm/gemini_interactions_payload_test.dart`（逐字 payload）、
+`gemini_interactions_stream_test.dart`、`gemini_interactions_routing_test.dart`。
 
 ## 输出上限（2026-09-16）
 

@@ -120,6 +120,58 @@ void main() {
   });
   tearDownAll(() => rec.server.close(force: true));
 
+  test('Vertex Interactions rejects Express and single-region URLs before sending', () async {
+    for (final path in [
+      '/v1/publishers/google',
+      '/v1/projects/p/locations/us-central1/publishers/google',
+    ]) {
+      rec.seen.clear();
+      final config = legacyConfig(
+        Vendors.googleCloudVertex,
+        '${rec.host}$path',
+        'gemini-4-neon',
+        WireProtocol.geminiInteractions.id,
+      );
+      final history = [LLMMessage(role: LLMRole.user, content: 'hi')];
+      await expectLater(LLMDispatcher().generate(config, history), throwsA(isA<LLMApiException>()));
+      await expectLater(
+        LLMDispatcher().generateStream(config, history).toList(),
+        throwsA(isA<LLMApiException>()),
+      );
+      expect(rec.seen, isEmpty);
+    }
+  });
+
+  test('promoting Vertex Interactions preserves media and discovery endpoints', () async {
+    const classic = '/v1/projects/p/locations/global/publishers/google';
+    final routes = ChannelRoutes.legacy(
+      Vendors.googleCloudVertex,
+      '${rec.host}$classic',
+    ).withPrimary(RouteKind.geminiInteractions);
+    final channel = LLMChannel(
+      displayName: 'Vertex',
+      endpoint: routes.primaryAddress,
+      apiKey: 'k',
+      type: routes.primaryVendorId,
+      routes: routes.encode(),
+    );
+    final media = RoutedChannel.forModel(
+      channel,
+      LLMModel(modelId: 'gemini-nano-banana-3', modelName: 'NB3', tag: 'image'),
+    );
+    expect(media.endpoint, '${rec.host}$classic');
+    final request = await rec.discover(
+      LLMModelConfig(
+        modelId: 'discovery',
+        channelType: channel.type,
+        endpoint: channel.endpoint,
+        apiKey: channel.apiKey,
+        faceBases: routes.faceBases,
+      ),
+    );
+    expect(request.url, '$classic/models');
+  });
+
   group('every legacy (channel, pin) sends the same request through routes', () {
     test('each preset at its own path, each chat face', () async {
       var checked = 0;
@@ -139,6 +191,15 @@ void main() {
           );
           final modelId = type.startsWith('dashscope') ? 'qwen-plus' : 'test-model';
           for (final face in Vendors.byId(type).menuFor(Surface.chat)) {
+            // Interactions on a Vertex **Express** endpoint is refused before
+            // sending (no project to build the address from), so it sends no
+            // request and is not part of this "every face sends one"
+            // invariant. The project variant above exercises it for real.
+            if (face == WireProtocol.geminiInteractions &&
+                endpoint.endsWith('/publishers/google') &&
+                !endpoint.contains('/projects/')) {
+              continue;
+            }
             for (final pin in {null, face.id}) {
               if (pin == null && face != Vendors.byId(type).menuFor(Surface.chat).first) {
                 continue;

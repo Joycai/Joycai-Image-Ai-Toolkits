@@ -226,6 +226,7 @@ class SubAgentRunner {
           rawContentBlocks: response.rawContentBlocks,
           rawModelParts: response.rawModelParts,
           rawResponseItems: response.rawResponseItems,
+          rawInteractionSteps: response.rawInteractionSteps,
           toolCalls: response.toolCalls,
         ),
       );

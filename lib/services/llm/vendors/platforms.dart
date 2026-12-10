@@ -30,6 +30,13 @@ enum RouteKind {
   responses('responses', WireProtocol.openaiResponses),
   anthropic('anthropic', WireProtocol.anthropicChat),
   gemini('gemini', WireProtocol.geminiChat),
+
+  /// Gemini's Interactions API — a chat route of its own beside [gemini],
+  /// the way ①'s `chat` and `responses` are two routes on one platform. Same
+  /// host and key, a different body and stream, so a model pins it per route.
+  /// Never the auto route, and never offered by relays: third-party Gemini
+  /// hosts do not proxy `/interactions`.
+  geminiInteractions('gemini-interactions', WireProtocol.geminiInteractions),
   dashscope('dashscope', WireProtocol.dashscopeChat),
   midjourney('midjourney', WireProtocol.midjourney);
 
@@ -174,6 +181,8 @@ class Platforms {
       hosts: ['generativelanguage.googleapis.com'],
       routes: [
         PlatformRoute(RouteKind.gemini, '/v1beta', Vendors.googleRest),
+        // The Interactions API on the same host, key and `/v1beta` base.
+        PlatformRoute(RouteKind.geminiInteractions, '/v1beta', Vendors.googleRest),
         // Google's OpenAI-compatible face on the same host and key.
         PlatformRoute(RouteKind.chat, '/v1beta/openai', Vendors.openAIRest),
       ],
@@ -253,7 +262,19 @@ class Platforms {
       id: googleCloud,
       officialHost: 'https://aiplatform.googleapis.com',
       hosts: ['aiplatform.googleapis.com', '-aiplatform.googleapis.com'],
-      routes: [PlatformRoute(RouteKind.gemini, '/v1/publishers/google', Vendors.googleCloudVertex)],
+      routes: [
+        PlatformRoute(RouteKind.gemini, '/v1/publishers/google', Vendors.googleCloudVertex),
+        // Interactions on Vertex lives at the project address with
+        // `/publishers/google` stripped (`…/v1/projects/{p}/locations/{l}`);
+        // the default here is only the offered row's placeholder —
+        // `ChannelRoutes.withRoute` derives the real path from the primary
+        // address, and an Express endpoint is refused at request time.
+        PlatformRoute(
+          RouteKind.geminiInteractions,
+          '/v1/publishers/google',
+          Vendors.googleCloudVertex,
+        ),
+      ],
     ),
     PlatformProfile(
       id: custom,

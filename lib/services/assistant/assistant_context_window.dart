@@ -354,10 +354,12 @@ LLMMessage _elide(LLMMessage m, {required bool bulk, required bool attachments})
       // of the two losses. ③'s verbatim parts hold the same file body in
       // their functionCall args, so they go for the same reason; the
       // rebuilt turn keeps each call's own thoughtSignature. ②'s verbatim
-      // items carry the same body in their function_call arguments.
+      // items carry the same body in their function_call arguments, and
+      // Interactions' verbatim steps carry it in their function_call steps.
       rawContentBlocks: null,
       rawModelParts: null,
       rawResponseItems: null,
+      rawInteractionSteps: null,
       toolCalls: [
         for (final c in m.toolCalls)
           if (c.name == 'write_knowledge_file' &&

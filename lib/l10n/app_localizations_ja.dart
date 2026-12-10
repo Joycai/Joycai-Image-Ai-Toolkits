@@ -3047,6 +3047,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String get modelGroupByChannelHint => 'オフにすると、すべてのチャンネルのモデルが 1 つのリストになります';
 
   @override
+  String get routeGeminiInteractions => 'Interactions';
+
+  @override
+  String get protocolGeminiInteractions => 'Gemini · Interactions';
+
+  @override
   String get routeDashScopeShort => 'DashScope';
 
   @override

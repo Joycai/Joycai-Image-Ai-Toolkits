@@ -60,7 +60,9 @@ void main() {
     final preset = kChannelProviderPresets.last;
     final routes = plannedChannelRoutes(preset, Vendors.googleCloudVertex, express);
     expect(routes.platform.id, Platforms.googleCloud);
-    expect(routes.kinds, [RouteKind.gemini]);
+    // Interactions is planned beside generateContent; on an Express endpoint
+    // it is refused at request time (no project to build its address from).
+    expect(routes.kinds, [RouteKind.gemini, RouteKind.geminiInteractions]);
     expect(routes.primaryAddress, express);
   });
 }

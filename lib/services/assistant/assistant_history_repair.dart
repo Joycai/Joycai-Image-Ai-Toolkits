@@ -58,6 +58,7 @@ List<({LLMMessage message, int? origin})> _repairPairingWithOrigins(List<LLMMess
             rawContentBlocks: null,
             rawModelParts: null,
             rawResponseItems: null,
+            rawInteractionSteps: null,
             toolCalls: calls,
           );
     out.add((message: assistant, origin: i));
@@ -155,10 +156,11 @@ void _pairDanglingAskUser(
       // can no longer stand for this turn — it is dropped and the turn is
       // rebuilt from the fields, like any pre-capture history. ③'s verbatim
       // parts and ②'s verbatim items carry the removed call too, and go for
-      // the same reason.
+      // the same reason, as do Interactions' verbatim steps.
       rawContentBlocks: null,
       rawModelParts: null,
       rawResponseItems: null,
+      rawInteractionSteps: null,
       toolCalls: [
         for (final c in owning.toolCalls)
           if (c.id != callId) c,

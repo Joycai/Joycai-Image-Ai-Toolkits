@@ -384,6 +384,8 @@ Call select_images with the id numbers of the images that match the requirement.
           rawModelParts: response.rawModelParts,
           // ②'s output items, the same obligation on the Responses face.
           rawResponseItems: response.rawResponseItems,
+          // Interactions' verbatim steps, the same obligation on that face.
+          rawInteractionSteps: response.rawInteractionSteps,
           toolCalls: response.toolCalls,
         ),
       );

@@ -30,6 +30,9 @@ String wireProtocolLabel(AppLocalizations l10n, WireProtocol protocol) {
       return 'Gemini · generateContent';
     case WireProtocol.geminiChat:
       return 'Gemini';
+    case WireProtocol.geminiInteractions:
+    case WireProtocol.geminiInteractionsImage:
+      return l10n.protocolGeminiInteractions;
     case WireProtocol.midjourney:
       return 'Midjourney';
     case WireProtocol.openaiImages:
@@ -106,6 +109,9 @@ String? wireProtocolPath(WireProtocol protocol, ProtocolFamily channelFamily) {
     case WireProtocol.geminiImage:
     case WireProtocol.geminiChat:
       return ':generateContent';
+    case WireProtocol.geminiInteractions:
+    case WireProtocol.geminiInteractionsImage:
+      return '/interactions';
     case WireProtocol.openaiImages:
       return '/v1/images/generations';
     // No version prefix: Ark serves it under `/api/v3` or `/api/plan/v3`,

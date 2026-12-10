@@ -5482,6 +5482,18 @@ abstract class AppLocalizations {
   /// **'Off, every channel\'s models run as one list'**
   String get modelGroupByChannelHint;
 
+  /// No description provided for @routeGeminiInteractions.
+  ///
+  /// In en, this message translates to:
+  /// **'Interactions'**
+  String get routeGeminiInteractions;
+
+  /// No description provided for @protocolGeminiInteractions.
+  ///
+  /// In en, this message translates to:
+  /// **'Gemini · Interactions'**
+  String get protocolGeminiInteractions;
+
   /// No description provided for @routeDashScopeShort.
   ///
   /// In en, this message translates to:

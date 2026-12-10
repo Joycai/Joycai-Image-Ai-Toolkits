@@ -197,6 +197,19 @@ class LLMMessage {
   /// Server-tool items (`web_search_call` …) are never in it.
   final List<Map<String, dynamic>>? rawResponseItems;
 
+  /// Gemini Interactions' model-generated **steps** of this turn verbatim —
+  /// `thought` (with its `signature`), `function_call` and `model_output`, in
+  /// output order — kept only for a turn that called tools. Null for every
+  /// other turn. The Interactions counterpart of [rawResponseItems]: under
+  /// `store: false` the next request's `input` must carry the previous turn's
+  /// steps unchanged, signatures included, or the API rejects the request.
+  /// Replayed verbatim only to the model named by [rawThinkingModelId], and
+  /// *instead of* the rebuilt steps; any other model gets the rebuild without
+  /// thoughts. Dropped wherever history rewrites a turn's tool calls, like
+  /// [rawModelParts]. The client's own steps (`user_input`, `function_result`)
+  /// are never in it — they are rebuilt from history on every request.
+  final List<Map<String, dynamic>>? rawInteractionSteps;
+
   /// Tool calls carried by an assistant message (echoed back into history
   /// during an agent loop).
   final List<LLMToolCall> toolCalls;
@@ -235,6 +248,7 @@ class LLMMessage {
     this.rawContentBlocks,
     this.rawModelParts,
     this.rawResponseItems,
+    this.rawInteractionSteps,
     this.toolCalls = const [],
     this.toolCallId,
     this.toolName,
@@ -257,6 +271,7 @@ class LLMMessage {
     rawContentBlocks: rawContentBlocks,
     rawModelParts: rawModelParts,
     rawResponseItems: rawResponseItems,
+    rawInteractionSteps: rawInteractionSteps,
     toolCalls: toolCalls,
     toolCallId: toolCallId,
     toolName: toolName,
@@ -283,6 +298,9 @@ class LLMMessage {
     // ②'s items carry the encrypted reasoning a restart must not lose.
     if (rawResponseItems != null && rawResponseItems!.isNotEmpty)
       'rawResponseItems': rawResponseItems,
+    // Interactions' thought signatures must survive restarts like ③'s do.
+    if (rawInteractionSteps != null && rawInteractionSteps!.isNotEmpty)
+      'rawInteractionSteps': rawInteractionSteps,
     if (attachments.isNotEmpty)
       'attachments': attachments.map((a) => a.toJson()).whereType<Map<String, dynamic>>().toList(),
     if (toolCalls.isNotEmpty) 'toolCalls': toolCalls.map((c) => c.toJson()).toList(),
@@ -326,6 +344,12 @@ class LLMMessage {
         ? [
             for (final item in json['rawResponseItems'] as List)
               if (item is Map) item.cast<String, dynamic>(),
+          ]
+        : null,
+    rawInteractionSteps: json['rawInteractionSteps'] is List
+        ? [
+            for (final step in json['rawInteractionSteps'] as List)
+              if (step is Map) step.cast<String, dynamic>(),
           ]
         : null,
     attachments: [

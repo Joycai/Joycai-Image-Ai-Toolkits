@@ -233,12 +233,23 @@ class Vendors {
       family: ProtocolFamily.gemini,
       auth: AuthScheme.googleApiKeyWithBearerFallback,
       offersFamilyMediaSurfaces: true,
+      // Interactions is a manual chat route beside generateContent, and an
+      // image-protocol choice beside the native image surface. Auto stays
+      // generateContent / chatImage — nothing migrates on its own.
+      chatMenu: [WireProtocol.geminiChat, WireProtocol.geminiInteractions],
+      imageMenu: [WireProtocol.geminiInteractionsImage],
+      // The Interactions base is the same `/v1beta` the native Gemini surface
+      // uses, so the same derivation serves it (v1 → v1beta, strip /openai).
+      protocolBases: {WireProtocol.geminiInteractions: geminiImageBase},
     ),
     VendorProfile(
       id: officialGoogle,
       family: ProtocolFamily.gemini,
       auth: AuthScheme.googleApiKey,
       offersFamilyMediaSurfaces: true,
+      chatMenu: [WireProtocol.geminiChat, WireProtocol.geminiInteractions],
+      imageMenu: [WireProtocol.geminiInteractionsImage],
+      protocolBases: {WireProtocol.geminiInteractions: geminiImageBase},
     ),
     VendorProfile(
       id: googleCloudVertex,
@@ -247,6 +258,11 @@ class Vendors {
       geminiImageOutputOptions: true,
       usesFetchPredictOperation: true,
       unlistedModels: _googleCloudGeminiModels,
+      chatMenu: [WireProtocol.geminiChat, WireProtocol.geminiInteractions],
+      imageMenu: [WireProtocol.geminiInteractionsImage],
+      // Vertex Interactions lives at the project address with
+      // `/publishers/google` stripped; Express is refused at request time.
+      protocolBases: {WireProtocol.geminiInteractions: geminiInteractionsVertexBase},
     ),
     VendorProfile(
       id: newApiGemini,

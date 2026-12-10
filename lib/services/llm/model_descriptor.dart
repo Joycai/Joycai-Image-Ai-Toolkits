@@ -126,6 +126,10 @@ class ModelDescriptor {
         return unlessServes(const [ModelFamily.xaiImage], ModelFamily.xaiImage);
       case WireProtocol.geminiImage:
         return unlessServes(const [ModelFamily.geminiImage], ModelFamily.geminiImage);
+      // The Interactions image face serves the same models with the same
+      // table as the generateContent one; only the wire differs.
+      case WireProtocol.geminiInteractionsImage:
+        return unlessServes(const [ModelFamily.geminiImage], ModelFamily.geminiImage);
       case WireProtocol.geminiImagen:
         return unlessServes(const [ModelFamily.geminiImagen], ModelFamily.geminiImagen);
       case WireProtocol.dashscopeImagesSync:
@@ -155,6 +159,10 @@ class ModelDescriptor {
       case WireProtocol.openaiResponses:
       case WireProtocol.anthropicChat:
       case WireProtocol.geminiChat:
+      // A chat face like its generateContent sibling: a Gemini image model
+      // sent through it is described as the chat family of the same provider,
+      // so nothing Gemini-specific is dropped.
+      case WireProtocol.geminiInteractions:
       case WireProtocol.dashscopeChat:
       case WireProtocol.midjourney:
         final sibling = _chatSibling(id);
@@ -237,6 +245,17 @@ class ModelDescriptor {
       capabilities.isImageGenerator || capabilities.isVideoGenerator
       ? GeminiThinkingGeneration.none
       : ModelFamilyClassifier.geminiThinkingGeneration(modelId);
+
+  /// A Gemini 4 model (Neon / Hydrogen / Carbon / Argon): "Hard prompts can
+  /// take several minutes. Use background execution, or set HTTP client
+  /// timeouts to at least 15 minutes" (the Gemini 4 model pages, 2026-12).
+  ///
+  /// Read by the dispatcher, which widens the non-streaming deadline for
+  /// exactly these models — a property of the model, not of the wire, so it
+  /// holds on generateContent and on Interactions alike.
+  bool get isGemini4 =>
+      geminiThinking == GeminiThinkingGeneration.levelNoMinimal ||
+      geminiThinking == GeminiThinkingGeneration.levelXhigh;
 
   /// True for the `mock-*` ids the simulated long-running-operation path
   /// accepts. Here rather than in the dispatcher because model-id sniffing is

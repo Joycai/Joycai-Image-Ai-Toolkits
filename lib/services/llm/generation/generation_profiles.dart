@@ -17,6 +17,16 @@ class GenerationProfiles {
       'geminiImageV21',
       'geminiImageV3',
     ],
+    // The Interactions image face draws with the same tables; only the wire
+    // that carries the options differs.
+    WireProtocol.geminiInteractionsImage: [
+      'geminiImage',
+      'geminiImageLegacy',
+      'geminiImagePro',
+      'geminiImageV2',
+      'geminiImageV21',
+      'geminiImageV3',
+    ],
     WireProtocol.geminiVeo: ['veoVideo'],
     WireProtocol.openaiVideos: ['openaiVideo'],
     WireProtocol.xaiVideos: ['grokImagineVideo', 'grokImagineVideoClassic', 'grokImagineVideoLite'],

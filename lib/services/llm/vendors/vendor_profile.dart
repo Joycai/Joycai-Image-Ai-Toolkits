@@ -59,6 +59,17 @@ enum WireProtocol {
   openaiResponses('openai-responses', Surface.chat),
   anthropicChat('anthropic-chat', Surface.chat),
   geminiChat('gemini-chat', Surface.chat),
+
+  /// Gemini's Interactions API (`POST {base}/interactions`) — Google's
+  /// current interface beside the classic `:generateContent`. Same key and
+  /// host as [geminiChat], but a chat route of its own (the way ①'s `chat`
+  /// and `responses` are two routes on one platform): the body (`model` +
+  /// `input` steps), the typed SSE events and the replay carrier (the model's
+  /// steps verbatim, [LLMMessage.rawInteractionSteps]) are all different,
+  /// which is why it is a protocol of its own. Never the auto route: a model
+  /// rides it only when the user pins it, because third-party relays of the
+  /// Gemini format do not proxy `/interactions`.
+  geminiInteractions('gemini-interactions', Surface.chat),
   midjourney('midjourney', Surface.chat),
   dashscopeChat('dashscope-chat', Surface.chat),
   openaiImages('openai-images', Surface.imageGen),
@@ -75,6 +86,12 @@ enum WireProtocol {
 
   /// Gemini native image output through generateContent / streamGenerateContent.
   geminiImage('gemini-image', Surface.imageGen),
+
+  /// Image output through the Interactions API (`response_format: {type:
+  /// "image"}`), on the same route address as [geminiInteractions]. Chosen
+  /// per model like the chat face, and for the same reason: it is where the
+  /// Interactions-only image controls live (`response_format.mime_type`).
+  geminiInteractionsImage('gemini-interactions-image', Surface.imageGen),
   dashscopeImagesSync('dashscope-images-sync', Surface.imageGen),
   dashscopeImagesAsync('dashscope-images-async', Surface.imageGen),
   minimaxImages('minimax-images', Surface.imageGen),
@@ -737,4 +754,21 @@ String geminiImageBase(String endpoint) {
   final uri = Uri.tryParse(base);
   if (uri != null && uri.hasAuthority && uri.path.isEmpty) return '$base/v1beta';
   return base;
+}
+
+/// The Vertex base the Interactions API lives on: the project address with the
+/// trailing `/publishers/google` stripped (`…/v1/projects/{p}/locations/{l}`),
+/// so the protocol's `/interactions` lands at
+/// `…/v1/projects/{p}/locations/{l}/interactions`.
+///
+/// Total by construction — it never throws, because `ChannelRoutes.legacy` and
+/// `withRoute` call it on the read path. A Vertex **Express** endpoint
+/// (`…/v1/publishers/google`, no project) has no project to build the address
+/// from, so it is returned unchanged; the protocol refuses it at request time
+/// with a message that says to use a project endpoint instead.
+String geminiInteractionsVertexBase(String endpoint) {
+  final base = endpoint.replaceFirst(RegExp(r'/+$'), '');
+  if (!base.contains('/projects/')) return base;
+  const suffix = '/publishers/google';
+  return base.endsWith(suffix) ? base.substring(0, base.length - suffix.length) : base;
 }

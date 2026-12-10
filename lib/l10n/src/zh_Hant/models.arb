@@ -567,6 +567,8 @@
       }
     }
   },
+  "routeGeminiInteractions": "互動介面",
+  "protocolGeminiInteractions": "Gemini · 互動介面",
   "routeDashScopeShort": "百煉",
   "routeDashScopeFull": "百煉原生",
   "routeSectionTitle": "線路",

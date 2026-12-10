@@ -328,9 +328,22 @@ class ChannelRoutes {
     ],
   );
 
-  /// [kind] enabled at the platform default, appended after the others.
-  ChannelRoutes withRoute(RouteKind kind) =>
-      has(kind) ? this : _copy(entries: [...entries, RouteEntry(kind)]);
+  /// [kind] enabled, appended after the others.
+  ///
+  /// The address is derived from the primary address through the serving
+  /// vendor's `protocolBases` — the same rule [legacy] reads a legacy channel
+  /// by — and stored as an explicit path when it differs from the platform
+  /// default. For most routes the derivation lands on the default (DashScope's
+  /// native face, MiniMax's ④ face), so the entry keeps a null path exactly as
+  /// before; the one that does not is Vertex Interactions, whose project
+  /// address cannot be the platform's Express placeholder.
+  ChannelRoutes withRoute(RouteKind kind) {
+    if (has(kind)) return this;
+    final vendorId = Platforms.routeVendor(platform, primaryVendorId, kind);
+    final derive = vendorId == null ? null : Vendors.byId(vendorId).protocolBases[kind.face];
+    final path = derive == null ? null : _pathFor(platform, host, kind, derive(primaryAddress));
+    return _copy(entries: [...entries, RouteEntry(kind, path)]);
+  }
 
   /// [kind] removed. The primary route and the only route cannot be removed
   /// here — the caller also refuses a route a model is using.
