@@ -1355,6 +1355,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get generationSingleSource => '此模式需要且只能使用一张源图。';
 
   @override
+  String get generationUpscaleSource => '放大需要至少一张原图。';
+
+  @override
+  String get generationUpscaleRatioLocked => '放大保持原图宽高比，只需选择目标分辨率。';
+
+  @override
   String get generationMediaLimit => '此请求的输入或输出素材数量超出限制。';
 
   @override
@@ -5188,6 +5194,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get taskTransparent => '透明编辑';
 
   @override
+  String get taskUpscale => '放大';
+
+  @override
   String maxImagesUpTo(int count) {
     return '最多 $count 张';
   }
@@ -8371,6 +8380,12 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get generationSingleSource => '此模式需要且只能使用一張來源圖片。';
+
+  @override
+  String get generationUpscaleSource => '放大需要至少一張原圖。';
+
+  @override
+  String get generationUpscaleRatioLocked => '放大保持原圖寬高比，只需選擇目標解析度。';
 
   @override
   String get generationMediaLimit => '此請求的輸入或輸出素材數量超出限制。';
@@ -12205,6 +12220,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get taskTransparent => '透明編輯';
+
+  @override
+  String get taskUpscale => '放大';
 
   @override
   String maxImagesUpTo(int count) {

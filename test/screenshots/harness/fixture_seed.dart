@@ -310,6 +310,15 @@ Future<_Catalog> _seedCatalog(DatabaseService db) async {
       feeGroupId: perImageFee,
       sortOrder: 100,
     ),
+    // NB3: the task-selector model (P3 upscale slice). No fee group — the
+    // built-in official pricing preset answers for it.
+    LLMModel(
+      modelId: 'gemini-nano-banana-3',
+      modelName: 'Nano Banana 3',
+      tag: ModelTag.image.value,
+      channelId: googleId,
+      sortOrder: 104,
+    ),
     LLMModel(
       modelId: 'gemini-3.1-flash-image',
       modelName: 'Nano Banana 2',

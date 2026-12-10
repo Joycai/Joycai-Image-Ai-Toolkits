@@ -371,6 +371,56 @@ void main() {
     }
   });
 
+  test('NB3 advertises upscale with its source and prompt constraints', () async {
+    final google = await db.addChannel(
+      LLMChannel(
+        displayName: 'Google',
+        endpoint: 'https://generativelanguage.googleapis.com/v1beta',
+        apiKey: 'test-key',
+        type: Vendors.officialGoogle,
+      ),
+    );
+    final nb3 = await db.addModel(
+      LLMModel(modelId: 'gemini-nano-banana-3', modelName: 'NB3', tag: 'image', channelId: google),
+    );
+    final schema = (await call('get_model_schema', {'modelId': nb3})).structuredContent!;
+    expect(schema['operations'], contains('upscale'));
+    final constraints = (schema['imageTaskConstraints'] as Map)['upscale'] as Map;
+    expect(constraints['minReferenceCount'], 1);
+    expect(constraints['maxReferenceCount'], 14);
+    expect(constraints['promptRequired'], false);
+  });
+
+  test('NB3 upscale drops an MCP prompt before snapshotting the task', () async {
+    final google = await db.addChannel(
+      LLMChannel(
+        displayName: 'Google',
+        endpoint: 'http://127.0.0.1:${provider.port}/v1beta',
+        apiKey: 'test-key',
+        type: Vendors.officialGoogle,
+      ),
+    );
+    final nb3 = await db.addModel(
+      LLMModel(modelId: 'gemini-nano-banana-3', modelName: 'NB3', tag: 'image', channelId: google),
+    );
+    final source = await File(p.join(files.path, 'source.png')).writeAsBytes(png);
+    final submitted = await call('generate_image', {
+      'requestId': 'upscale',
+      'modelId': nb3,
+      'prompt': 'An unused prompt',
+      'parameters': {
+        'imageTask': {'kind': 'choice', 'value': 'upscale'},
+      },
+      'references': [
+        {'path': source.path},
+      ],
+    });
+    expect(submitted.isError, false, reason: '${submitted.content}');
+    final id = submitted.structuredContent!['taskId'] as String;
+    await finish(id);
+    expect(bodies.single, isNot(contains('An unused prompt')));
+  });
+
   test('Seedream decomposes a source and edits a returned transparent layer over MCP', () async {
     final ark = await db.addChannel(
       LLMChannel(

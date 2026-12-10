@@ -25,6 +25,7 @@ import '../../widgets/ui/app_snackbar.dart';
 import '../../widgets/ui/dashed_border.dart';
 import '../../widgets/ui/scroll_edge_fade.dart';
 import '../workbench/video_task_actions.dart';
+import '../workbench/widgets/generation_params/generation_param_texts.dart';
 import 'task_log_dialog.dart';
 
 part 'task_card/task_card_cells.dart';

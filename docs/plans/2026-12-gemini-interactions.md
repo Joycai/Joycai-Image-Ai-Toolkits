@@ -31,7 +31,9 @@
 | P1 | 标签和 l10n（四语）、Windows Store 安全文档行、`docs/api/gemini-interactions.md`、三层架构文档、`AGENTS.md` 项目地图 | ✅ 完成；复审补齐线路及协议的四语标签 |
 | P1 | 测试（payload 逐字断言、路由、`chat_menu_wires` 等）；三道门；Vertex 线上冒烟 | ✅ 三道门绿（format / analyze「No issues found!」/ 复审后 3943 通过、11 跳过）；**线上冒烟未做**，Express 不支持，项目端点鉴权待实测 |
 | 设计 | NB3 操作与服务端会话开关的 UI 设计稿（`docs/plans/` 下的 brief） | ✅ 设计稿已出：`docs/plans/2026-12-nb3-operations-ui.md`（仅设计，不实现；基线存 `2026-12-nb3-baseline/`；沿用 Seedream 任务控件与拆图层结果先例） |
-| P2–P4 | 服务端会话、NB3 操作实现、SVG/感知/续编辑等 | 不在本轮 |
+| P2 | 服务端会话 | 独立分支 `codex/gemini-interactions-sessions` |
+| P3 首片 | NB3 放大：`imageTask` 下拉（generate/upscale）、2K/4K/8K、无提示词、快照兼容、协议编码与 MCP schema | 实现于 `codex/nb3-upscale`；线上未实测 |
+| P3 余–P4 | 抠图/分割、图层拆分、蒙版、SVG、感知/续编辑 | 不在本轮；掩膜来源决策仍待用户定；任务主控件已按推荐下拉实现待确认 |
 
 ## 落地备注（2026-12-10）
 

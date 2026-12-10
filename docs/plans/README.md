@@ -19,6 +19,24 @@ git show 59e392c:docs/plans/2026-09-large-file-split.md          # 大文件拆�
 留在这份文件里的，是**不随代码走的那部分**：哪一轮做了什么、结论现在住在哪、
 以及还欠什么。
 
+## 2026-12-10 · Nano Banana 3 放大
+
+- 分支 `codex/nb3-upscale`（基于 `main@0d68095`，PR #437 合并后）。
+- **P3 放大首片**：NB3 `imageTask` 下拉（generate/upscale，全行）；schema 收敛
+  （宽高比/思考/组数隐藏，`imageSize` offer 2K/4K/8K 且停放值纠正）；≥1 源、prompt
+  不要求不发送；CTA 与 prompt 卡状态；native/兼容/Interactions 三线 task 拼写；
+  快照白名单补 `imageTask`；MCP 广告 upscale 约束。长期规则见
+  [生成参数](../architecture/generation-parameters.md) §NB3 upscale 与
+  [NB3 api](../api/nano-banana-3.md)。
+- 原型截图由工作台和参数 harness 生成（`workbench_*_nb3Upscale*` 浅/深/手机、
+  `generation_*` NB3 参数）。
+- 本地 controls golden 超差 1.89% 为**存量环境差异**（干净 main worktree 复现同一像素差；
+  CI Ubuntu 基线 P1 已通过），与本轮无关。
+- **仍欠**：真实 Google 端点的 UPSCALE 冒烟；NB3 其余操作（抠图/图层/蒙版/SVG）
+  仅设计；掩膜来源决策待用户；任务主控件已按
+  推荐下拉实现，待原型评审确认。台账与设计稿状态见
+  `2026-12-gemini-interactions.md`、`2026-12-nb3-operations-ui.md`。
+
 ## 2026-11-19 · Token Plan 独立素材上传配置
 
 - 已落实用户提出的去重：上传前分页查询，按大小与内容 MD5（十六进制/Base64）匹配，

@@ -629,10 +629,12 @@ extension AppStateWorkbench on AppState {
         );
       }
       final batchEnabled = config.useBatch && supportsImageBatch(model);
+      final effective = effectiveParamsForOutput(model, config.params, media: media);
       final params = <String, dynamic>{
-        'prompt': prompt,
+        // Upscale sends the source alone; a parked prompt never rides along.
+        'prompt': effective['imageTask'] == 'upscale' ? '' : prompt,
         'executionMode': batchEnabled ? 'batch' : 'immediate',
-        ...effectiveParamsForOutput(model, config.params, media: media),
+        ...effective,
       };
       final diagnostics = generationInputDiagnostics(model, params, media);
       if (diagnostics.isNotEmpty) {
@@ -660,7 +662,10 @@ extension AppStateWorkbench on AppState {
       );
     }
 
-    await recordPromptHistory(PromptHistoryType.image, prompt);
+    // A prompt no submitted task used is not history.
+    if (prepared.any((item) => (item.params['prompt'] as String? ?? '').isNotEmpty)) {
+      await recordPromptHistory(PromptHistoryType.image, prompt);
+    }
     return (submitted: prepared.length, failure: null);
   }
 

@@ -6,6 +6,7 @@ import 'package:joycai_image_ai_toolkits/l10n/localizations_delegates.dart';
 import 'package:joycai_image_ai_toolkits/models/app_image.dart';
 import 'package:joycai_image_ai_toolkits/models/image_output_config.dart';
 import 'package:joycai_image_ai_toolkits/screens/workbench/workbench_config_panel.dart';
+import 'package:joycai_image_ai_toolkits/services/llm/generation/generation_request.dart';
 import 'package:joycai_image_ai_toolkits/state/app_state.dart';
 import 'package:joycai_image_ai_toolkits/state/gallery_state.dart';
 import 'package:joycai_image_ai_toolkits/state/workbench_ui_state.dart';
@@ -265,6 +266,62 @@ void main() {
     });
     expect(okRes.failure, isNull);
     expect(okRes.submitted, 1);
+    expect(appState.taskQueue.queue.length, initialCount + 1);
+  });
+
+  testWidgets('upscale hides the prompt, gates on a source, and sends no prompt', (tester) async {
+    tester.view.physicalSize = const Size(800, 960);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final appState = AppState();
+    final nb3 = appState.imageModels.firstWhere((m) => m.modelId == 'gemini-nano-banana-3');
+    appState.clearImageSelection();
+    await inRealAsync(tester, () => appState.updateWorkbenchConfig(prompt: 'parked prompt'));
+    appState.setImageOutputConfigsForTest([
+      ImageOutputConfig(
+        id: 'cfg_up',
+        modelDbId: nb3.id,
+        modelIdFallback: nb3.modelId,
+        params: const {'imageTask': 'upscale', 'imageSize': '1K'},
+      ),
+    ]);
+    await pumpWidgetInRealAsync(tester, wrapPanel());
+    await tester.pumpAndSettle();
+
+    // The prompt card is gone; the disabled CTA names the missing source.
+    expect(find.text('提示词'), findsNothing);
+    expect(find.text('放大需要至少一张原图。'), findsOneWidget);
+    expect(find.text('2K'), findsOneWidget);
+    expect(find.text('1K'), findsNothing);
+    expect(tester.widget<FilledButton>(find.byType(FilledButton).last).onPressed, isNull);
+
+    // A source enables it with no prompt at all.
+    await inRealAsync(tester, () async => seedImageSelection(appState, count: 1));
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(find.byType(FilledButton).last).onPressed, isNotNull);
+
+    // A mixed set brings the prompt card back: generate still needs it.
+    final gpt = appState.imageModels.firstWhere((m) => m.modelId == 'gpt-image-2.6-flare');
+    appState.setImageOutputConfigsForTest([
+      ...appState.imageOutputConfigs,
+      ImageOutputConfig(id: 'cfg_gen', modelDbId: gpt.id, modelIdFallback: gpt.modelId),
+    ]);
+    await tester.pumpAndSettle();
+    expect(find.text('提示词'), findsOneWidget);
+    appState.setImageOutputConfigsForTest([appState.imageOutputConfigs.first]);
+    await tester.pumpAndSettle();
+
+    // Submitting sends the source alone: no prompt in the queued intent.
+    final initialCount = appState.taskQueue.queue.length;
+    late final dynamic res;
+    await runAsyncRethrowing(tester, () async {
+      res = await appState.submitImageOutputs(prompt: 'parked prompt');
+    });
+    expect(res.failure, isNull);
+    expect(res.submitted, 1);
+    // The intent owns the prompt: upscale's is empty, the parked text never rode.
+    expect(GenerationRequest.fromTask(appState.taskQueue.queue.last.parameters)!.prompt, '');
     expect(appState.taskQueue.queue.length, initialCount + 1);
   });
 }

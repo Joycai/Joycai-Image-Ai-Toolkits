@@ -10,7 +10,11 @@ class ParamPresentation {
   ParamControl editorFor(ParamSpec spec) => editor ?? spec.control;
   bool fullRowFor(ParamSpec spec) =>
       fullRow ??
-      (spec.key == 'background' ||
+      // The task selector heads the parameter card on every model that has
+      // one, whatever its control: Seedream's three-way segment and NB3's
+      // dropdown alike.
+      (spec.key == 'imageTask' ||
+          spec.key == 'background' ||
           (spec.key == 'seconds' && spec.options.any((o) => o.value == '-1')) ||
           editorFor(spec) == ParamControl.customSize ||
           editorFor(spec) == ParamControl.slider ||

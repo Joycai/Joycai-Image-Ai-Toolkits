@@ -1406,6 +1406,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get generationSingleSource => 'This mode needs exactly one source image.';
 
   @override
+  String get generationUpscaleSource => 'Upscale needs at least one source image.';
+
+  @override
+  String get generationUpscaleRatioLocked =>
+      'Upscale keeps the source\'s aspect ratio; choose the target resolution.';
+
+  @override
   String get generationMediaLimit => 'Too many input or output media items for this request.';
 
   @override
@@ -5404,6 +5411,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get taskTransparent => 'Transparent edit';
+
+  @override
+  String get taskUpscale => 'Upscale';
 
   @override
   String maxImagesUpTo(int count) {

@@ -686,13 +686,14 @@ Map<String, dynamic> prepareGooglePayload(
   }
 
   final generationConfig = <String, dynamic>{};
+  final upscale = emitsImages && options?['imageTask'] == 'upscale';
   if (emitsImages) {
-    generationConfig['responseModalities'] = ['TEXT', 'IMAGE'];
+    generationConfig['responseModalities'] = upscale ? ['IMAGE'] : ['TEXT', 'IMAGE'];
   }
   // Absent at the default effort and for a model that does not think, so
   // those requests are byte-identical to before (reasoning 03 §2). camelCase
   // like every other key here.
-  final thinkingConfig = geminiThinkingConfig(thinking, reasoningEffort);
+  final thinkingConfig = upscale ? null : geminiThinkingConfig(thinking, reasoningEffort);
   if (thinkingConfig != null) {
     generationConfig['thinkingConfig'] = thinkingConfig;
   }
@@ -726,6 +727,15 @@ Map<String, dynamic> prepareGooglePayload(
         throw LLMApiException('Unsupported image background: $background');
       }
       imageConfig['background'] = background.toUpperCase();
+    }
+    // The task enum is uppercase like `background`. `generate` sends nothing,
+    // so every pre-task request stays byte-identical.
+    final task = options['imageTask'];
+    if (emitsImages && task is String && task.isNotEmpty && task != 'generate') {
+      if (task != 'upscale') {
+        throw LLMApiException('Unsupported image task: $task');
+      }
+      imageConfig['task'] = 'UPSCALE';
     }
 
     final outputFormat = options['outputFormat'];

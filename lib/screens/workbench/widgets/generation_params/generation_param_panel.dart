@@ -70,6 +70,12 @@ class GenerationParamPanel extends StatelessWidget {
         true,
       ));
     }
+    if (operation == GenerationOperation.upscale) {
+      cells.add((
+        Text(l10n.generationUpscaleRatioLocked, style: Theme.of(context).textTheme.labelSmall),
+        true,
+      ));
+    }
     if (draft['background']?.value == 'transparent' && draft['outputFormat']?.value == 'jpeg') {
       cells.add((
         Text(
@@ -86,11 +92,33 @@ class GenerationParamPanel extends StatelessWidget {
           ? GenerationFieldState.active
           : schema!.fieldState(spec.key, operation, draft);
       if (fieldState == GenerationFieldState.inactive) continue;
-      final param = GenerationParam(spec);
+      // An operation can narrow a spec's offers (upscale's target tiers);
+      // the control renders the narrowed list and a parked value outside it
+      // reads as the operation's default, exactly as `effective` sends it.
+      var shown = spec;
+      if (operation != null) {
+        final options = schema!.optionsFor(spec, operation);
+        if (options.length != spec.options.length) {
+          shown = ParamSpec(
+            key: spec.key,
+            labelKey: spec.labelKey,
+            control: spec.control,
+            valueType: spec.valueType,
+            options: options,
+            defaultValue: schema!.defaultStringFor(spec, operation),
+            sizeRules: spec.sizeRules,
+            sizeVocabulary: spec.sizeVocabulary,
+            omitSizeWhenUnset: spec.omitSizeWhenUnset,
+            min: spec.min,
+            max: spec.max,
+          );
+        }
+      }
+      final param = GenerationParam(shown);
       final appearance = presentation[spec.key] ?? const ParamPresentation();
       final value = fieldState == GenerationFieldState.fixed
           ? schema!.fixedValue(spec.key)
-          : draft[spec.key]!;
+          : param.decode(shown.normalize(draft[spec.key]?.value?.toString()));
       final label = GenerationParamTexts.label(l10n, spec.labelKey, video: video);
       final control = registry.build(
         context,

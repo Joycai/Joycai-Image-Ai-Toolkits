@@ -296,18 +296,43 @@ class _WorkbenchConfigPanelState extends State<WorkbenchConfigPanel> {
 
     final enabledConfigs = outputConfigs.where((c) => c.enabled).toList(growable: false);
 
+    // Upscale sends the source alone. When every enabled output is an upscale
+    // task the prompt card gives way to the selection card, and the CTA asks
+    // for a source instead of a prompt; a mixed set still needs both. The
+    // task is the config's own mode value, so no media is needed to read it.
+    bool configUpscale(ImageOutputConfig config) {
+      final model = appState.resolveOutputModel(config);
+      if (model == null) return false;
+      return appState.effectiveParamsForOutput(
+            model,
+            config.params,
+            media: const [],
+          )['imageTask'] ==
+          'upscale';
+    }
+
+    final anyUpscale = enabledConfigs.any(configUpscale);
+    final allUpscale = enabledConfigs.isNotEmpty && enabledConfigs.every(configUpscale);
+    final hidePrompt = allUpscale;
+
     final processButton = Selector<GalleryState, int>(
       selector: (_, s) => s.selectedImages.length,
       builder: (context, selectedCount, _) => ValueListenableBuilder<TextEditingValue>(
         valueListenable: _promptController,
         builder: (context, promptValue, _) {
-          final bool enabled = promptValue.text.isNotEmpty && enabledConfigs.isNotEmpty;
+          final upscaleNeedsSource = anyUpscale && selectedCount == 0;
+          final bool enabled =
+              enabledConfigs.isNotEmpty &&
+              (allUpscale || promptValue.text.isNotEmpty) &&
+              !upscaleNeedsSource;
 
           final String ctaLabel;
           if (outputConfigs.isEmpty) {
             ctaLabel = l10n.addOutputConfigFirst;
           } else if (enabledConfigs.isEmpty) {
             ctaLabel = l10n.enableOutputConfigFirst;
+          } else if (upscaleNeedsSource) {
+            ctaLabel = l10n.generationUpscaleSource;
           } else if (enabledConfigs.length == 1) {
             final single = enabledConfigs.single;
             final singleModel = appState.resolveOutputModel(single);
@@ -427,8 +452,10 @@ class _WorkbenchConfigPanelState extends State<WorkbenchConfigPanel> {
                   children: [
                     selectionCard,
                     const SizedBox(height: _kCardGap),
-                    buildPrompt(fill: false),
-                    const SizedBox(height: _kCardGap),
+                    if (!hidePrompt) ...[
+                      buildPrompt(fill: false),
+                      const SizedBox(height: _kCardGap),
+                    ],
                     buildOutputs(scrollable: false),
                   ],
                 ),
@@ -446,9 +473,14 @@ class _WorkbenchConfigPanelState extends State<WorkbenchConfigPanel> {
             padding: const EdgeInsets.all(_kCardGap),
             child: LayoutBuilder(
               builder: (context, box) {
-                const double promptFloor = kMinPromptEditorHeight + _kPromptCardChrome;
-                const double minPinnedHeight =
-                    promptFloor + _kSelectionReserveHeight + _kMinOutputsHeight + _kCardGap * 2;
+                final double promptFloor = hidePrompt
+                    ? 0
+                    : kMinPromptEditorHeight + _kPromptCardChrome;
+                final double minPinnedHeight =
+                    promptFloor +
+                    _kSelectionReserveHeight +
+                    _kMinOutputsHeight +
+                    _kCardGap * (hidePrompt ? 1 : 2);
 
                 if (box.maxHeight < minPinnedHeight) {
                   return ScrollEdgeFade(
@@ -469,22 +501,28 @@ class _WorkbenchConfigPanelState extends State<WorkbenchConfigPanel> {
                 }
 
                 final double outputsCap =
-                    (box.maxHeight - promptFloor - _kSelectionReserveHeight - _kCardGap * 2).clamp(
-                      _kMinOutputsHeight,
-                      _kMaxOutputsHeight,
-                    );
+                    (box.maxHeight -
+                            promptFloor -
+                            _kSelectionReserveHeight -
+                            _kCardGap * (hidePrompt ? 1 : 2))
+                        .clamp(_kMinOutputsHeight, _kMaxOutputsHeight);
 
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     selectionCard,
                     const SizedBox(height: _kCardGap),
-                    Expanded(child: buildPrompt(fill: true)),
-                    const SizedBox(height: _kCardGap),
-                    ConstrainedBox(
-                      constraints: BoxConstraints(maxHeight: outputsCap),
-                      child: buildOutputs(scrollable: true),
-                    ),
+                    if (!hidePrompt) ...[
+                      Expanded(child: buildPrompt(fill: true)),
+                      const SizedBox(height: _kCardGap),
+                    ],
+                    if (hidePrompt)
+                      Expanded(child: buildOutputs(scrollable: true))
+                    else
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxHeight: outputsCap),
+                        child: buildOutputs(scrollable: true),
+                      ),
                   ],
                 );
               },
