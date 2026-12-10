@@ -1,10 +1,27 @@
-# Nano Banana 3 操作 UI 设计稿（design-only）
+# Nano Banana 3 操作 UI 设计与落地记录
 
-状态：**设计稿 + 放大首片已实现**（2026-12-10，P3 首片，分支
-`codex/nb3-upscale`）：任务主控件按 §2.1 推荐落地为单 `AppDropdown`
-（全行），放大操作的输入收敛/结果约束/CTA 状态已进真实工作台并出原型渲染
-（`build/ui-screenshots/workbench_*_nb3Upscale*.png`），待用户评审确认。
-其余操作（抠图/分割、图层拆分、蒙版、SVG）仍仅设计。
+状态：**放大和独立抠图 / 拆分工作屏已实现**。放大首片（分支
+`codex/nb3-upscale`）按 §2.1 推荐落地为全行 `AppDropdown`，输入收敛、结果约束和 CTA
+已进真实工作台（`build/ui-screenshots/workbench_*_nb3Upscale*.png`）。蒙版和 SVG 仍仅设计。
+
+### 2026-12-10 · 独立「抠图 / 拆分」工作屏（Flutter 已实现，Vertex 线上冒烟通过）
+
+[交互原型](2026-12-nb3-image-processing-preview.html)覆盖本稿中抠图/分割和拆图层的入口与结果流程，
+不改已落地的放大入口。工作台模式为「图像 → 抠图 / 拆分 → 视频」，独立屏内分三种处理方式：
+
+- **抠图**：选一张原图，描述要保留的对象，输出一张透明 PNG。
+- **分割**：同一张原图填写多个对象，逐项检查并导出透明 PNG；不假定上游必须一次返回全部对象。
+- **拆图层**：第 0 层为补全背景，前景层可命名；支持单层检查、合成预览与逐层导出。
+- **模型**：右侧处理配置提供模型下拉，按当前处理方式筛选已配置模型，同名模型附渠道名。
+  各模式记住自己的选择；没有可用模型时提示并禁用提交与重跑。
+- **重跑与确认**：局部重跑以当前对象或图层为范围，先比对当前版本与候选，显式采用后才替换；
+  不动原图或其他结果。整图重跑同样先产生候选。切换来源与模式保留各自的结果。
+- 桌面为左来源、中预览和结果、右配置；窄屏折叠为来源、预览/结果、配置顺序。
+- HTML 原型只使用内置素材。Flutter 实现走模型逐项编辑，使用图片内容验证透明度与画布比例。
+  Vertex global `generateContent` 合成图冒烟通过；其他线路和真实素材的对齐质量未验证，见 [NB3 API](../api/nano-banana-3.md#cutout-segmentation-and-layer-workspace)。
+
+下文 §2–§8 保留初稿范围；抠图、分割和拆图层的入口和交互以上方独立工作屏为准。
+
 依据 `joycai-ui-design` skill 与 `docs/architecture/ui-design-workflow.md`。视觉权威是仓库维护的
 design-tokens 规范与真实 Flutter 渲染（`docs/plans/2026-12-nb3-baseline/`），**无**历史 Claude Design
 原帧（不可用，未声称原帧对齐）。

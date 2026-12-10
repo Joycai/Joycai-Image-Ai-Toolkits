@@ -3894,5 +3894,77 @@
         "type": "String"
       }
     }
-  }
+  },
+  "wbImageProcessing": "切り抜き・分解",
+  "ipCutout": "切り抜き",
+  "ipSegment": "分割",
+  "ipLayers": "レイヤー分解",
+  "ipSources": "元画像一覧",
+  "ipPickSource": "元画像を選択",
+  "ipOriginal": "元画像",
+  "ipResult": "結果",
+  "ipBoth": "並べて表示",
+  "ipConfig": "処理設定",
+  "ipJumpConfig": "処理設定 ↓",
+  "ipSubject": "残す被写体",
+  "ipSubjectHint": "残したいものを説明",
+  "ipTargetCount": "対象の数",
+  "ipLayerCount": "前景レイヤー数",
+  "ipTargetNumber": "対象 {number}",
+  "@ipTargetNumber": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "ipLayerNumber": "レイヤー {number}",
+  "@ipLayerNumber": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "ipBackground": "補完した背景",
+  "ipBottomToTop": "前景レイヤーを下から順に指定します。",
+  "ipMark": "被写体に印を付ける",
+  "ipMarkHint": "元画像をクリックして被写体に印を付けます（最大8点）。",
+  "ipNoModel": "対応モデルなし",
+  "ipChooseModel": "対応モデルを選択",
+  "ipEmptySource": "まず元画像を選択してください。",
+  "ipEmptyResult": "処理するとここで結果を表示・保存できます。",
+  "ipMissingTargets": "すべての処理対象を記入してください。",
+  "ipLoadingSource": "元画像を開いています…",
+  "ipRun": "処理を開始",
+  "ipRunProgress": "処理済み {done} / {total}",
+  "@ipRunProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "ipCostHint": "出力ごとにモデルを1回呼び出します。位置や大きさは近似です。採用前に確認してください。",
+  "ipComposite": "合成プレビュー",
+  "ipSavePng": "PNG を保存",
+  "ipSaved": "PNG を保存しました",
+  "ipRerun": "この項目を再処理",
+  "ipRerunAll": "すべて再処理",
+  "ipReview": "バージョンを比較",
+  "ipCurrent": "現在の版",
+  "ipCandidate": "候補版",
+  "ipNoCandidate": "候補を生成すると比較できます。",
+  "ipCorrection": "修正指示（任意）",
+  "ipGenerateCandidate": "候補を生成",
+  "ipAdopt": "候補を採用",
+  "ipReviewScope": "候補を採用した場合のみ現在の結果が置き換わります。",
+  "ipBadSource": "画像を開けません。2400万画素以下の静止画を選択してください。",
+  "ipBadOutput": "モデルから利用可能な画像が返りませんでした。",
+  "ipBadAlpha": "返された画像が透過条件を満たしません。",
+  "ipBadAlignment": "返されたキャンバスの比率が元画像と異なります。",
+  "ipFailed": "処理に失敗しました。モデル設定を確認するか、再試行してください。"
 }

@@ -1394,5 +1394,77 @@
         "type": "String"
       }
     }
-  }
+  },
+  "wbImageProcessing": "抠图 / 拆分",
+  "ipCutout": "抠图",
+  "ipSegment": "分割",
+  "ipLayers": "拆图层",
+  "ipSources": "原图列表",
+  "ipPickSource": "选择原图",
+  "ipOriginal": "原图",
+  "ipResult": "结果",
+  "ipBoth": "并排",
+  "ipConfig": "处理配置",
+  "ipJumpConfig": "处理配置 ↓",
+  "ipSubject": "保留对象",
+  "ipSubjectHint": "描述想保留的对象",
+  "ipTargetCount": "目标数量",
+  "ipLayerCount": "前景层数",
+  "ipTargetNumber": "目标 {number}",
+  "@ipTargetNumber": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "ipLayerNumber": "图层 {number}",
+  "@ipLayerNumber": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "ipBackground": "补全背景",
+  "ipBottomToTop": "按从下到上的顺序命名前景层。",
+  "ipMark": "标记对象",
+  "ipMarkHint": "点击原图标记对象，最多八个点。",
+  "ipNoModel": "无可用模型",
+  "ipChooseModel": "选择可用模型",
+  "ipEmptySource": "先选择一张原图。",
+  "ipEmptyResult": "执行处理后可在这里预览和保存结果。",
+  "ipMissingTargets": "请填写每个要处理的对象。",
+  "ipLoadingSource": "正在打开原图…",
+  "ipRun": "开始处理",
+  "ipRunProgress": "已处理 {done} / {total}",
+  "@ipRunProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "ipCostHint": "每个输出会发起一次模型请求。位置和尺度由模型尽量保留，采用前请检查。",
+  "ipComposite": "合成预览",
+  "ipSavePng": "保存 PNG",
+  "ipSaved": "已保存 PNG",
+  "ipRerun": "重跑此项",
+  "ipRerunAll": "整组重跑",
+  "ipReview": "对比版本",
+  "ipCurrent": "当前版本",
+  "ipCandidate": "候选版本",
+  "ipNoCandidate": "生成候选后可对比。",
+  "ipCorrection": "补充修正说明（可选）",
+  "ipGenerateCandidate": "生成候选",
+  "ipAdopt": "采用候选",
+  "ipReviewScope": "只有采用候选后，当前结果才会被替换。",
+  "ipBadSource": "无法打开这张原图。请选择不超过 2400 万像素的静态图。",
+  "ipBadOutput": "模型未返回可用图像。",
+  "ipBadAlpha": "返回图像的透明度不符合要求。",
+  "ipBadAlignment": "返回画布的比例与原图不一致。",
+  "ipFailed": "处理失败。请检查模型配置或重试。"
 }

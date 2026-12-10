@@ -1,4 +1,5 @@
 import '../../core/constants.dart' show ModelTag;
+import '../../models/image_processing.dart';
 import 'generation/generation_profiles.dart';
 import 'generation/generation_request.dart';
 import 'generation/generation_schema.dart';
@@ -770,6 +771,51 @@ class LLMDispatcher {
     }
     return pinned == WireProtocol.geminiInteractionsImage;
   }
+
+  /// Prompt-driven image processing needs a native route with both reference
+  /// images and alpha PNG output. Do not infer this from the editable profile
+  /// alone or from an OpenAI-compatible relay's claimed model ID.
+  bool canProcessImage(LLMModelConfig config) {
+    if (!ModelFamilyClassifier.isNanoBanana3(config.modelId)) return false;
+    if (config.tag != ModelTag.image.value || config.apiKey.trim().isEmpty) return false;
+    if (config.channelType != Vendors.googleRest &&
+        config.channelType != Vendors.officialGoogle &&
+        config.channelType != Vendors.googleCloudVertex) {
+      return false;
+    }
+    final target = resolveTarget(config);
+    final profile = target.model.capabilities.profileId;
+    // Invalid saved overrides fall back to the built-in capabilities for
+    // display, but the generation schema still rejects them on send.
+    if (profile != 'geminiImageV3' ||
+        (config.generationProfile != null && config.generationProfile != profile)) {
+      return false;
+    }
+    final interactions = _usesGeminiInteractions(target);
+    final endpoint = (interactions ? _faceTarget(target, WireProtocol.geminiInteractions) : target)
+        .config
+        .endpoint;
+    final uri = Uri.tryParse(endpoint);
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        uri.hasQuery ||
+        uri.hasFragment ||
+        uri.userInfo.isNotEmpty) {
+      return false;
+    }
+    if (config.channelType == Vendors.googleCloudVertex) {
+      final pattern = interactions
+          ? r'^/v1/projects/[^/]+/locations/global/?$'
+          : r'^/v1/projects/[^/]+/locations/global/publishers/google/?$';
+      return uri.host == 'aiplatform.googleapis.com' && RegExp(pattern).hasMatch(uri.path);
+    }
+    return uri.host == 'generativelanguage.googleapis.com' &&
+        RegExp(r'^/v1beta/?$').hasMatch(uri.path);
+  }
+
+  Set<ImageProcessingMode> imageProcessingModes(LLMModelConfig config) => canProcessImage(config)
+      ? const {ImageProcessingMode.cutout, ImageProcessingMode.segment, ImageProcessingMode.layers}
+      : const {};
 
   /// The native image protocol serving this target — the model's pinned
   /// choice, else what auto resolves to (the vendor's first entry serving

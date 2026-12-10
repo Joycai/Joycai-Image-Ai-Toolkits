@@ -7036,6 +7036,156 @@ class AppLocalizationsZh extends AppLocalizations {
   String gallerySortTooltip(String field, String direction) {
     return '排序方式：$field（$direction）';
   }
+
+  @override
+  String get wbImageProcessing => '抠图 / 拆分';
+
+  @override
+  String get ipCutout => '抠图';
+
+  @override
+  String get ipSegment => '分割';
+
+  @override
+  String get ipLayers => '拆图层';
+
+  @override
+  String get ipSources => '原图列表';
+
+  @override
+  String get ipPickSource => '选择原图';
+
+  @override
+  String get ipOriginal => '原图';
+
+  @override
+  String get ipResult => '结果';
+
+  @override
+  String get ipBoth => '并排';
+
+  @override
+  String get ipConfig => '处理配置';
+
+  @override
+  String get ipJumpConfig => '处理配置 ↓';
+
+  @override
+  String get ipSubject => '保留对象';
+
+  @override
+  String get ipSubjectHint => '描述想保留的对象';
+
+  @override
+  String get ipTargetCount => '目标数量';
+
+  @override
+  String get ipLayerCount => '前景层数';
+
+  @override
+  String ipTargetNumber(int number) {
+    return '目标 $number';
+  }
+
+  @override
+  String ipLayerNumber(int number) {
+    return '图层 $number';
+  }
+
+  @override
+  String get ipBackground => '补全背景';
+
+  @override
+  String get ipBottomToTop => '按从下到上的顺序命名前景层。';
+
+  @override
+  String get ipMark => '标记对象';
+
+  @override
+  String get ipMarkHint => '点击原图标记对象，最多八个点。';
+
+  @override
+  String get ipNoModel => '无可用模型';
+
+  @override
+  String get ipChooseModel => '选择可用模型';
+
+  @override
+  String get ipEmptySource => '先选择一张原图。';
+
+  @override
+  String get ipEmptyResult => '执行处理后可在这里预览和保存结果。';
+
+  @override
+  String get ipMissingTargets => '请填写每个要处理的对象。';
+
+  @override
+  String get ipLoadingSource => '正在打开原图…';
+
+  @override
+  String get ipRun => '开始处理';
+
+  @override
+  String ipRunProgress(int done, int total) {
+    return '已处理 $done / $total';
+  }
+
+  @override
+  String get ipCostHint => '每个输出会发起一次模型请求。位置和尺度由模型尽量保留，采用前请检查。';
+
+  @override
+  String get ipComposite => '合成预览';
+
+  @override
+  String get ipSavePng => '保存 PNG';
+
+  @override
+  String get ipSaved => '已保存 PNG';
+
+  @override
+  String get ipRerun => '重跑此项';
+
+  @override
+  String get ipRerunAll => '整组重跑';
+
+  @override
+  String get ipReview => '对比版本';
+
+  @override
+  String get ipCurrent => '当前版本';
+
+  @override
+  String get ipCandidate => '候选版本';
+
+  @override
+  String get ipNoCandidate => '生成候选后可对比。';
+
+  @override
+  String get ipCorrection => '补充修正说明（可选）';
+
+  @override
+  String get ipGenerateCandidate => '生成候选';
+
+  @override
+  String get ipAdopt => '采用候选';
+
+  @override
+  String get ipReviewScope => '只有采用候选后，当前结果才会被替换。';
+
+  @override
+  String get ipBadSource => '无法打开这张原图。请选择不超过 2400 万像素的静态图。';
+
+  @override
+  String get ipBadOutput => '模型未返回可用图像。';
+
+  @override
+  String get ipBadAlpha => '返回图像的透明度不符合要求。';
+
+  @override
+  String get ipBadAlignment => '返回画布的比例与原图不一致。';
+
+  @override
+  String get ipFailed => '处理失败。请检查模型配置或重试。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -14070,4 +14220,154 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String gallerySortTooltip(String field, String direction) {
     return '排序方式：$field（$direction）';
   }
+
+  @override
+  String get wbImageProcessing => '去背／拆分';
+
+  @override
+  String get ipCutout => '去背';
+
+  @override
+  String get ipSegment => '分割';
+
+  @override
+  String get ipLayers => '拆圖層';
+
+  @override
+  String get ipSources => '原圖清單';
+
+  @override
+  String get ipPickSource => '選擇原圖';
+
+  @override
+  String get ipOriginal => '原圖';
+
+  @override
+  String get ipResult => '結果';
+
+  @override
+  String get ipBoth => '並排';
+
+  @override
+  String get ipConfig => '處理設定';
+
+  @override
+  String get ipJumpConfig => '處理設定 ↓';
+
+  @override
+  String get ipSubject => '保留對象';
+
+  @override
+  String get ipSubjectHint => '描述要保留的對象';
+
+  @override
+  String get ipTargetCount => '目標數量';
+
+  @override
+  String get ipLayerCount => '前景圖層數';
+
+  @override
+  String ipTargetNumber(int number) {
+    return '目標 $number';
+  }
+
+  @override
+  String ipLayerNumber(int number) {
+    return '圖層 $number';
+  }
+
+  @override
+  String get ipBackground => '補全背景';
+
+  @override
+  String get ipBottomToTop => '由下到上命名前景圖層。';
+
+  @override
+  String get ipMark => '標記對象';
+
+  @override
+  String get ipMarkHint => '點擊原圖標記對象，最多八個點。';
+
+  @override
+  String get ipNoModel => '無可用模型';
+
+  @override
+  String get ipChooseModel => '選擇可用模型';
+
+  @override
+  String get ipEmptySource => '先選擇一張原圖。';
+
+  @override
+  String get ipEmptyResult => '執行處理後可在此預覽及儲存結果。';
+
+  @override
+  String get ipMissingTargets => '請填寫每個要處理的對象。';
+
+  @override
+  String get ipLoadingSource => '正在開啟原圖…';
+
+  @override
+  String get ipRun => '開始處理';
+
+  @override
+  String ipRunProgress(int done, int total) {
+    return '已處理 $done / $total';
+  }
+
+  @override
+  String get ipCostHint => '每個輸出會發送一次模型請求。位置及尺度由模型盡量保留，採用前請檢查。';
+
+  @override
+  String get ipComposite => '合成預覽';
+
+  @override
+  String get ipSavePng => '儲存 PNG';
+
+  @override
+  String get ipSaved => '已儲存 PNG';
+
+  @override
+  String get ipRerun => '重跑此項';
+
+  @override
+  String get ipRerunAll => '整組重跑';
+
+  @override
+  String get ipReview => '比較版本';
+
+  @override
+  String get ipCurrent => '目前版本';
+
+  @override
+  String get ipCandidate => '候選版本';
+
+  @override
+  String get ipNoCandidate => '產生候選後可比較。';
+
+  @override
+  String get ipCorrection => '補充修正說明（選填）';
+
+  @override
+  String get ipGenerateCandidate => '產生候選';
+
+  @override
+  String get ipAdopt => '採用候選';
+
+  @override
+  String get ipReviewScope => '只有採用候選後，目前結果才會被取代。';
+
+  @override
+  String get ipBadSource => '無法開啟這張原圖。請選擇不超過 2400 萬像素的靜態圖。';
+
+  @override
+  String get ipBadOutput => '模型未傳回可用圖像。';
+
+  @override
+  String get ipBadAlpha => '傳回圖像的透明度不符合要求。';
+
+  @override
+  String get ipBadAlignment => '傳回畫布的比例與原圖不符。';
+
+  @override
+  String get ipFailed => '處理失敗。請檢查模型設定或重試。';
 }

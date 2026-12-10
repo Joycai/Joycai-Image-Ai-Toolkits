@@ -7322,4 +7322,156 @@ class AppLocalizationsEn extends AppLocalizations {
   String gallerySortTooltip(String field, String direction) {
     return 'Sort by: $field ($direction)';
   }
+
+  @override
+  String get wbImageProcessing => 'Cutout / Split';
+
+  @override
+  String get ipCutout => 'Cutout';
+
+  @override
+  String get ipSegment => 'Segment';
+
+  @override
+  String get ipLayers => 'Layers';
+
+  @override
+  String get ipSources => 'Source images';
+
+  @override
+  String get ipPickSource => 'Choose image';
+
+  @override
+  String get ipOriginal => 'Original';
+
+  @override
+  String get ipResult => 'Result';
+
+  @override
+  String get ipBoth => 'Both';
+
+  @override
+  String get ipConfig => 'Processing settings';
+
+  @override
+  String get ipJumpConfig => 'Processing settings ↓';
+
+  @override
+  String get ipSubject => 'Subject to keep';
+
+  @override
+  String get ipSubjectHint => 'Describe what to keep';
+
+  @override
+  String get ipTargetCount => 'Number of targets';
+
+  @override
+  String get ipLayerCount => 'Foreground layers';
+
+  @override
+  String ipTargetNumber(int number) {
+    return 'Target $number';
+  }
+
+  @override
+  String ipLayerNumber(int number) {
+    return 'Layer $number';
+  }
+
+  @override
+  String get ipBackground => 'Reconstructed background';
+
+  @override
+  String get ipBottomToTop => 'Name foreground layers from bottom to top.';
+
+  @override
+  String get ipMark => 'Mark subject';
+
+  @override
+  String get ipMarkHint => 'Click the original to mark the subject. Up to eight points.';
+
+  @override
+  String get ipNoModel => 'No compatible model';
+
+  @override
+  String get ipChooseModel => 'Choose a compatible model';
+
+  @override
+  String get ipEmptySource => 'Choose a source image to get started.';
+
+  @override
+  String get ipEmptyResult => 'Run processing to preview and save results here.';
+
+  @override
+  String get ipMissingTargets => 'Describe each target before running.';
+
+  @override
+  String get ipLoadingSource => 'Opening image…';
+
+  @override
+  String get ipRun => 'Start processing';
+
+  @override
+  String ipRunProgress(int done, int total) {
+    return 'Processed $done / $total';
+  }
+
+  @override
+  String get ipCostHint =>
+      'Each output uses one model request. Position and scale are approximate; review before adopting.';
+
+  @override
+  String get ipComposite => 'Composite';
+
+  @override
+  String get ipSavePng => 'Save PNG';
+
+  @override
+  String get ipSaved => 'PNG saved';
+
+  @override
+  String get ipRerun => 'Rerun item';
+
+  @override
+  String get ipRerunAll => 'Rerun all';
+
+  @override
+  String get ipReview => 'Compare versions';
+
+  @override
+  String get ipCurrent => 'Current';
+
+  @override
+  String get ipCandidate => 'Candidate';
+
+  @override
+  String get ipNoCandidate => 'Generate a candidate to compare.';
+
+  @override
+  String get ipCorrection => 'Optional correction';
+
+  @override
+  String get ipGenerateCandidate => 'Generate candidate';
+
+  @override
+  String get ipAdopt => 'Adopt candidate';
+
+  @override
+  String get ipReviewScope => 'The current result changes only when you adopt a candidate.';
+
+  @override
+  String get ipBadSource =>
+      'This image could not be opened. Choose a still image under 24 megapixels.';
+
+  @override
+  String get ipBadOutput => 'The model did not return a usable image.';
+
+  @override
+  String get ipBadAlpha => 'The returned image does not have the required transparency.';
+
+  @override
+  String get ipBadAlignment => 'The returned canvas does not match the original proportions.';
+
+  @override
+  String get ipFailed => 'Processing failed. Check the model or try again.';
 }

@@ -1,0 +1,542 @@
+import 'dart:async';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+
+import '../../../core/design_tokens.dart';
+import '../../../core/responsive.dart';
+import '../../../l10n/app_localizations.dart';
+import '../../../models/image_processing.dart';
+import '../../../state/image_processing_state.dart';
+import '../../../widgets/ui/app_button.dart';
+import '../../../widgets/ui/app_card.dart';
+import '../../../widgets/ui/app_dialog.dart';
+import '../../../widgets/ui/app_dropdown.dart';
+import '../../../widgets/ui/app_segmented_control.dart';
+import '../../../widgets/ui/app_snackbar.dart';
+import '../../../widgets/ui/app_text_field.dart';
+import '../widgets/layers/layer_stack_view.dart' show CheckerboardPainter;
+
+part 'image_processing_preview.dart';
+part 'image_processing_review.dart';
+
+class ImageProcessingWorkspace extends StatefulWidget {
+  const ImageProcessingWorkspace({super.key, required this.state, required this.models});
+
+  final ImageProcessingState state;
+  final List<ImageProcessingModel> models;
+
+  @override
+  State<ImageProcessingWorkspace> createState() => _ImageProcessingWorkspaceState();
+}
+
+class _ImageProcessingWorkspaceState extends State<ImageProcessingWorkspace> {
+  final _config = GlobalKey();
+  _PreviewMode _preview = _PreviewMode.both;
+
+  ImageProcessingState get state => widget.state;
+
+  Future<void> _pickImage() async {
+    final l10n = AppLocalizations.of(context)!;
+    try {
+      final files = await FilePicker.pickFiles(type: FileType.image);
+      final path = files.singleOrNull?.path;
+      if (mounted && path != null) await state.addSource(path);
+    } on Exception {
+      if (mounted) AppSnackBar.error(context, l10n.ipBadSource);
+    }
+  }
+
+  Future<void> _openReview(int modelId, {int? slot}) async {
+    if (!state.openReview(slot: slot)) return;
+    final workspace = state;
+    try {
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => _ProcessingReview(state: workspace, modelId: modelId),
+      );
+    } finally {
+      workspace.dismissReview();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: state,
+      builder: (context, _) {
+        final l10n = AppLocalizations.of(context)!;
+        final source = state.source;
+        final eligible = widget.models.where((model) => model.modes.contains(state.mode)).toList();
+        final modelId = state.activeModel(eligible);
+        final locked = state.busy || state.loading || state.reviewing;
+        final draft = state.draft;
+        final configuration = KeyedSubtree(
+          key: _config,
+          child: _ProcessingConfiguration(
+            key: ValueKey((source, state.mode)),
+            state: state,
+            models: eligible,
+            modelId: modelId,
+            locked: locked,
+            onGenerate: modelId == null || locked || !state.valid
+                ? null
+                : () => draft.results.isEmpty ? state.run(modelId) : _openReview(modelId),
+            onMark: () {
+              if (!draft.marking && _preview == _PreviewMode.result) {
+                setState(() => _preview = _PreviewMode.both);
+              }
+              state.toggleMarking();
+            },
+          ),
+        );
+        final sources = _ProcessingPanel(
+          title: l10n.ipSources,
+          children: [
+            AppButton(
+              label: l10n.ipPickSource,
+              variant: AppButtonVariant.secondary,
+              icon: Icons.add_photo_alternate_outlined,
+              fullWidth: true,
+              onPressed: locked ? null : _pickImage,
+            ),
+            if (state.loading) _ProcessingMessage(l10n.ipLoadingSource),
+            for (final image in state.sources)
+              _ProcessingTile(
+                png: image.png,
+                label: image.name,
+                selected: identical(image, source),
+                onTap: locked ? null : () => state.selectSource(image),
+              ),
+          ],
+        );
+        final centre = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _ProcessingPanel(
+              title: l10n.preview,
+              children: [
+                AppSegmentedControl<_PreviewMode>(
+                  value: _preview,
+                  expand: true,
+                  tightLabels: true,
+                  segments: [
+                    AppSegment(value: _PreviewMode.both, label: l10n.ipBoth),
+                    AppSegment(value: _PreviewMode.original, label: l10n.ipOriginal),
+                    AppSegment(value: _PreviewMode.result, label: l10n.ipResult),
+                  ],
+                  onChanged: (value) => setState(() => _preview = value),
+                ),
+                _ProcessingPreview(
+                  view: _preview,
+                  source: source,
+                  draft: draft,
+                  onMark: draft.marking && !locked ? state.addPin : null,
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpace.s16),
+            _ProcessingPanel(
+              title: l10n.ipResult,
+              children: [
+                if (draft.results.isEmpty) _ProcessingMessage(l10n.ipEmptyResult),
+                if (state.mode == ImageProcessingMode.layers && draft.results.isNotEmpty)
+                  AppButton(
+                    label: l10n.ipComposite,
+                    icon: draft.composite ? Icons.check : Icons.layers_outlined,
+                    variant: AppButtonVariant.secondary,
+                    onPressed: locked
+                        ? null
+                        : () {
+                            if (_preview == _PreviewMode.original) {
+                              setState(() => _preview = _PreviewMode.both);
+                            }
+                            state.showComposite();
+                          },
+                  ),
+                if (draft.results.isNotEmpty && source != null && !draft.composite)
+                  Wrap(
+                    spacing: AppSpace.s6,
+                    runSpacing: AppSpace.s6,
+                    children: [
+                      AppButton(
+                        label: l10n.ipSavePng,
+                        variant: AppButtonVariant.secondary,
+                        icon: Icons.download_outlined,
+                        onPressed: () =>
+                            _saveResult(context, source, draft.results[draft.selected]),
+                      ),
+                      AppButton(
+                        label: l10n.ipRerun,
+                        variant: AppButtonVariant.secondary,
+                        icon: Icons.refresh,
+                        onPressed: modelId == null || locked
+                            ? null
+                            : () => _openReview(
+                                modelId,
+                                slot: draft.results[draft.selected].target.slot,
+                              ),
+                      ),
+                    ],
+                  ),
+                for (final (index, result) in draft.results.indexed)
+                  _ProcessingTile(
+                    png: result.png,
+                    label: _resultName(l10n, result.target),
+                    version: result.version,
+                    selected: !draft.composite && index == draft.selected,
+                    onTap: locked
+                        ? null
+                        : () {
+                            if (_preview == _PreviewMode.original) {
+                              setState(() => _preview = _PreviewMode.both);
+                            }
+                            state.selectResult(index);
+                          },
+                  ),
+              ],
+            ),
+          ],
+        );
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final desktop = Responsive.isDesktop(context) && constraints.maxWidth >= 830;
+            return SingleChildScrollView(
+              padding: const EdgeInsets.all(AppSpace.s16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: AppSpace.s16,
+                    runSpacing: AppSpace.s6,
+                    children: [
+                      Text(l10n.wbImageProcessing, style: Theme.of(context).textTheme.titleLarge),
+                      if (!desktop)
+                        AppButton(
+                          label: l10n.ipJumpConfig,
+                          variant: AppButtonVariant.secondary,
+                          onPressed: () {
+                            final target = _config.currentContext;
+                            if (target != null) Scrollable.ensureVisible(target);
+                          },
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpace.s10),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: AppSegmentedControl<ImageProcessingMode>(
+                      value: state.mode,
+                      expand: !desktop,
+                      tightLabels: !desktop,
+                      segments: [
+                        AppSegment(
+                          value: ImageProcessingMode.cutout,
+                          label: l10n.ipCutout,
+                          enabled: !locked,
+                        ),
+                        AppSegment(
+                          value: ImageProcessingMode.segment,
+                          label: l10n.ipSegment,
+                          enabled: !locked,
+                        ),
+                        AppSegment(
+                          value: ImageProcessingMode.layers,
+                          label: l10n.ipLayers,
+                          enabled: !locked,
+                        ),
+                      ],
+                      onChanged: state.selectMode,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpace.s16),
+                  if (desktop)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(width: 164, child: sources),
+                        const SizedBox(width: AppSpace.s16),
+                        Expanded(child: centre),
+                        const SizedBox(width: AppSpace.s16),
+                        SizedBox(width: 258, child: configuration),
+                      ],
+                    )
+                  else ...[
+                    sources,
+                    const SizedBox(height: AppSpace.s16),
+                    centre,
+                    const SizedBox(height: AppSpace.s16),
+                    configuration,
+                  ],
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+class _ProcessingConfiguration extends StatelessWidget {
+  const _ProcessingConfiguration({
+    super.key,
+    required this.state,
+    required this.models,
+    required this.modelId,
+    required this.locked,
+    required this.onGenerate,
+    required this.onMark,
+  });
+
+  final ImageProcessingState state;
+  final List<ImageProcessingModel> models;
+  final int? modelId;
+  final bool locked;
+  final VoidCallback? onGenerate;
+  final VoidCallback onMark;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final draft = state.draft;
+    final mode = state.mode;
+    final cutout = mode == ImageProcessingMode.cutout;
+    final layers = mode == ImageProcessingMode.layers;
+    return _ProcessingPanel(
+      title: l10n.ipConfig,
+      children: [
+        AppDropdown<int>(
+          label: l10n.model,
+          hint: models.isEmpty ? l10n.ipNoModel : l10n.ipChooseModel,
+          value: modelId,
+          enabled: !locked && models.isNotEmpty,
+          items: [
+            for (final m in models)
+              AppDropdownItem(value: m.id, label: '${m.model} · ${m.channel}'),
+          ],
+          onChanged: (id) {
+            if (id != null) state.chooseModel(id);
+          },
+        ),
+        if (!cutout)
+          AppDropdown<int>(
+            label: layers ? l10n.ipLayerCount : l10n.ipTargetCount,
+            value: draft.names.length,
+            enabled: !locked,
+            items: [
+              for (var n = layers ? 3 : 2; n <= (layers ? 6 : 8); n++)
+                AppDropdownItem(value: n, label: '$n'),
+            ],
+            onChanged: (n) {
+              if (n != null) state.setCount(n);
+            },
+          ),
+        if (layers) _ProcessingMessage(l10n.ipBottomToTop),
+        for (final (index, name) in draft.names.indexed)
+          _ProcessingField(
+            key: ValueKey(index),
+            value: name,
+            label: cutout
+                ? l10n.ipSubject
+                : layers
+                ? l10n.ipLayerNumber(index + 1)
+                : l10n.ipTargetNumber(index + 1),
+            hint: cutout ? l10n.ipSubjectHint : null,
+            lines: cutout ? 3 : 1,
+            enabled: !locked,
+            onChanged: (value) => state.setName(index, value),
+          ),
+        if (cutout) ...[
+          Wrap(
+            spacing: AppSpace.s6,
+            runSpacing: AppSpace.s6,
+            children: [
+              AppButton(
+                label: l10n.ipMark,
+                variant: AppButtonVariant.secondary,
+                icon: draft.marking ? Icons.check : Icons.location_on_outlined,
+                onPressed: locked || state.source == null ? null : onMark,
+              ),
+              if (draft.marking && draft.pins.isNotEmpty)
+                AppButton(
+                  label: l10n.clear,
+                  variant: AppButtonVariant.secondary,
+                  onPressed: locked ? null : state.clearPins,
+                ),
+            ],
+          ),
+          if (draft.marking) _ProcessingMessage(l10n.ipMarkHint),
+        ],
+        _ProcessingMessage(l10n.ipCostHint),
+        if (state.error case final error?)
+          _ProcessingMessage(_errorLabel(l10n, error), error: true)
+        else if (state.busy && !state.reviewing)
+          _ProcessingProgress(state: state)
+        else if (!state.valid)
+          _ProcessingMessage(state.source == null ? l10n.ipEmptySource : l10n.ipMissingTargets),
+        if (state.busy && !state.reviewing)
+          AppButton(
+            label: l10n.cancel,
+            onPressed: state.cancelRun,
+            variant: AppButtonVariant.secondary,
+          )
+        else
+          AppButton(
+            label: draft.results.isEmpty ? l10n.ipRun : l10n.ipRerunAll,
+            icon: draft.results.isEmpty ? Icons.auto_awesome_outlined : Icons.refresh,
+            fullWidth: true,
+            size: AppButtonSize.large,
+            onPressed: onGenerate,
+          ),
+      ],
+    );
+  }
+}
+
+class _ProcessingField extends StatefulWidget {
+  const _ProcessingField({
+    super.key,
+    required this.value,
+    this.label,
+    this.hint,
+    this.lines = 1,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final String value;
+  final String? label;
+  final String? hint;
+  final int lines;
+  final bool enabled;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<_ProcessingField> createState() => _ProcessingFieldState();
+}
+
+class _ProcessingFieldState extends State<_ProcessingField> {
+  late final _controller = TextEditingController(text: widget.value);
+
+  @override
+  void didUpdateWidget(_ProcessingField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.value != oldWidget.value && widget.value != _controller.text) {
+      _controller.text = widget.value;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AppTextField(
+    controller: _controller,
+    label: widget.label,
+    hint: widget.hint,
+    maxLines: widget.lines,
+    enabled: widget.enabled,
+    inputFormatters: [LengthLimitingTextInputFormatter(1000)],
+    onChanged: widget.onChanged,
+  );
+}
+
+class _ProcessingPanel extends StatelessWidget {
+  const _ProcessingPanel({required this.title, required this.children});
+
+  final String title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => AppCard(
+    outlined: true,
+    padding: const EdgeInsets.all(AppSpace.s16),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(header: true, child: Text(title, style: Theme.of(context).textTheme.titleMedium)),
+        for (final child in children) ...[const SizedBox(height: AppSpace.s10), child],
+      ],
+    ),
+  );
+}
+
+class _ProcessingMessage extends StatelessWidget {
+  const _ProcessingMessage(this.text, {this.error = false});
+  final String text;
+  final bool error;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      liveRegion: error,
+      child: Text(
+        text,
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: error ? theme.colorScheme.error : theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+}
+
+class _ProcessingProgress extends StatelessWidget {
+  const _ProcessingProgress({required this.state});
+  final ImageProcessingState state;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      LinearProgressIndicator(value: state.total > 1 ? state.completed / state.total : null),
+      const SizedBox(height: AppSpace.s6),
+      Semantics(
+        liveRegion: true,
+        child: _ProcessingMessage(
+          AppLocalizations.of(context)!.ipRunProgress(state.completed, state.total),
+        ),
+      ),
+    ],
+  );
+}
+
+String _resultName(AppLocalizations l10n, ImageProcessingTarget target) =>
+    target.isBackground ? l10n.ipBackground : target.subject;
+
+String _errorLabel(AppLocalizations l10n, Object error) => switch (error) {
+  ImageProcessingFailure.invalidSource => l10n.ipBadSource,
+  ImageProcessingFailure.invalidImage => l10n.ipBadOutput,
+  ImageProcessingFailure.invalidAlpha => l10n.ipBadAlpha,
+  ImageProcessingFailure.misaligned => l10n.ipBadAlignment,
+  _ => l10n.ipFailed,
+};
+
+Future<void> _saveResult(
+  BuildContext context,
+  ImageProcessingSource source,
+  ImageProcessingResult result,
+) async {
+  final l10n = AppLocalizations.of(context)!;
+  final name =
+      '${p.basenameWithoutExtension(source.name)}-${result.target.slot + 1}-v${result.version}.png';
+  try {
+    final path = await FilePicker.saveFile(
+      dialogTitle: l10n.ipSavePng,
+      fileName: name,
+      bytes: result.png,
+    );
+    if (context.mounted && path != null) AppSnackBar.success(context, l10n.ipSaved);
+  } on Exception catch (error) {
+    if (context.mounted) AppSnackBar.error(context, l10n.saveFailed('$error'));
+  }
+}

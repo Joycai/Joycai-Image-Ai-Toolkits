@@ -12748,6 +12748,294 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Sort by: {field} ({direction})'**
   String gallerySortTooltip(String field, String direction);
+
+  /// No description provided for @wbImageProcessing.
+  ///
+  /// In en, this message translates to:
+  /// **'Cutout / Split'**
+  String get wbImageProcessing;
+
+  /// No description provided for @ipCutout.
+  ///
+  /// In en, this message translates to:
+  /// **'Cutout'**
+  String get ipCutout;
+
+  /// No description provided for @ipSegment.
+  ///
+  /// In en, this message translates to:
+  /// **'Segment'**
+  String get ipSegment;
+
+  /// No description provided for @ipLayers.
+  ///
+  /// In en, this message translates to:
+  /// **'Layers'**
+  String get ipLayers;
+
+  /// No description provided for @ipSources.
+  ///
+  /// In en, this message translates to:
+  /// **'Source images'**
+  String get ipSources;
+
+  /// No description provided for @ipPickSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose image'**
+  String get ipPickSource;
+
+  /// No description provided for @ipOriginal.
+  ///
+  /// In en, this message translates to:
+  /// **'Original'**
+  String get ipOriginal;
+
+  /// No description provided for @ipResult.
+  ///
+  /// In en, this message translates to:
+  /// **'Result'**
+  String get ipResult;
+
+  /// No description provided for @ipBoth.
+  ///
+  /// In en, this message translates to:
+  /// **'Both'**
+  String get ipBoth;
+
+  /// No description provided for @ipConfig.
+  ///
+  /// In en, this message translates to:
+  /// **'Processing settings'**
+  String get ipConfig;
+
+  /// No description provided for @ipJumpConfig.
+  ///
+  /// In en, this message translates to:
+  /// **'Processing settings ↓'**
+  String get ipJumpConfig;
+
+  /// No description provided for @ipSubject.
+  ///
+  /// In en, this message translates to:
+  /// **'Subject to keep'**
+  String get ipSubject;
+
+  /// No description provided for @ipSubjectHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Describe what to keep'**
+  String get ipSubjectHint;
+
+  /// No description provided for @ipTargetCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Number of targets'**
+  String get ipTargetCount;
+
+  /// No description provided for @ipLayerCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Foreground layers'**
+  String get ipLayerCount;
+
+  /// No description provided for @ipTargetNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Target {number}'**
+  String ipTargetNumber(int number);
+
+  /// No description provided for @ipLayerNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Layer {number}'**
+  String ipLayerNumber(int number);
+
+  /// No description provided for @ipBackground.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconstructed background'**
+  String get ipBackground;
+
+  /// No description provided for @ipBottomToTop.
+  ///
+  /// In en, this message translates to:
+  /// **'Name foreground layers from bottom to top.'**
+  String get ipBottomToTop;
+
+  /// No description provided for @ipMark.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark subject'**
+  String get ipMark;
+
+  /// No description provided for @ipMarkHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Click the original to mark the subject. Up to eight points.'**
+  String get ipMarkHint;
+
+  /// No description provided for @ipNoModel.
+  ///
+  /// In en, this message translates to:
+  /// **'No compatible model'**
+  String get ipNoModel;
+
+  /// No description provided for @ipChooseModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a compatible model'**
+  String get ipChooseModel;
+
+  /// No description provided for @ipEmptySource.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a source image to get started.'**
+  String get ipEmptySource;
+
+  /// No description provided for @ipEmptyResult.
+  ///
+  /// In en, this message translates to:
+  /// **'Run processing to preview and save results here.'**
+  String get ipEmptyResult;
+
+  /// No description provided for @ipMissingTargets.
+  ///
+  /// In en, this message translates to:
+  /// **'Describe each target before running.'**
+  String get ipMissingTargets;
+
+  /// No description provided for @ipLoadingSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening image…'**
+  String get ipLoadingSource;
+
+  /// No description provided for @ipRun.
+  ///
+  /// In en, this message translates to:
+  /// **'Start processing'**
+  String get ipRun;
+
+  /// No description provided for @ipRunProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Processed {done} / {total}'**
+  String ipRunProgress(int done, int total);
+
+  /// No description provided for @ipCostHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Each output uses one model request. Position and scale are approximate; review before adopting.'**
+  String get ipCostHint;
+
+  /// No description provided for @ipComposite.
+  ///
+  /// In en, this message translates to:
+  /// **'Composite'**
+  String get ipComposite;
+
+  /// No description provided for @ipSavePng.
+  ///
+  /// In en, this message translates to:
+  /// **'Save PNG'**
+  String get ipSavePng;
+
+  /// No description provided for @ipSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'PNG saved'**
+  String get ipSaved;
+
+  /// No description provided for @ipRerun.
+  ///
+  /// In en, this message translates to:
+  /// **'Rerun item'**
+  String get ipRerun;
+
+  /// No description provided for @ipRerunAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Rerun all'**
+  String get ipRerunAll;
+
+  /// No description provided for @ipReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Compare versions'**
+  String get ipReview;
+
+  /// No description provided for @ipCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'Current'**
+  String get ipCurrent;
+
+  /// No description provided for @ipCandidate.
+  ///
+  /// In en, this message translates to:
+  /// **'Candidate'**
+  String get ipCandidate;
+
+  /// No description provided for @ipNoCandidate.
+  ///
+  /// In en, this message translates to:
+  /// **'Generate a candidate to compare.'**
+  String get ipNoCandidate;
+
+  /// No description provided for @ipCorrection.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional correction'**
+  String get ipCorrection;
+
+  /// No description provided for @ipGenerateCandidate.
+  ///
+  /// In en, this message translates to:
+  /// **'Generate candidate'**
+  String get ipGenerateCandidate;
+
+  /// No description provided for @ipAdopt.
+  ///
+  /// In en, this message translates to:
+  /// **'Adopt candidate'**
+  String get ipAdopt;
+
+  /// No description provided for @ipReviewScope.
+  ///
+  /// In en, this message translates to:
+  /// **'The current result changes only when you adopt a candidate.'**
+  String get ipReviewScope;
+
+  /// No description provided for @ipBadSource.
+  ///
+  /// In en, this message translates to:
+  /// **'This image could not be opened. Choose a still image under 24 megapixels.'**
+  String get ipBadSource;
+
+  /// No description provided for @ipBadOutput.
+  ///
+  /// In en, this message translates to:
+  /// **'The model did not return a usable image.'**
+  String get ipBadOutput;
+
+  /// No description provided for @ipBadAlpha.
+  ///
+  /// In en, this message translates to:
+  /// **'The returned image does not have the required transparency.'**
+  String get ipBadAlpha;
+
+  /// No description provided for @ipBadAlignment.
+  ///
+  /// In en, this message translates to:
+  /// **'The returned canvas does not match the original proportions.'**
+  String get ipBadAlignment;
+
+  /// No description provided for @ipFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Processing failed. Check the model or try again.'**
+  String get ipFailed;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

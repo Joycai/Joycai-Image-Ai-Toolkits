@@ -78,6 +78,15 @@ For a smaller source, use the 2K result as the input for 8K. See
 [`../architecture/generation-parameters.md`](../architecture/generation-parameters.md)
 for the form/validation/snapshot rules.
 
+## Cutout, segmentation, and layer workspace
+
+The workbench's dedicated processing screen uses [Google's image-editing examples](https://aistudio.google.com/docs/image-generation?generate-content=true), not a new `imageConfig.task` value. It offers configured Nano Banana 3 models on native Google routes: AI Studio `v1beta` or Vertex global project endpoints, using `generateContent` or the pinned Interactions image wire. Undocumented compatible relays and Vertex Express are excluded. Requests use the existing image generation schema and usage recording.
+
+- A cutout or each named segmentation target uses one `background: transparent` PNG request. Optional cutout point markers are sent in a separate copy of the original, leaving the unmarked source intact.
+- A decomposition requests one reconstructed opaque base and one transparent PNG per named foreground layer (3–6, in user-specified stacking order). A scoped rerun requests only that target again, from the same original; there is no native partial-layer rerun or reliance on multi-image response order. Whole-group and scoped reruns become candidates until explicitly adopted.
+- App validation checks decode, actual alpha, and canvas proportions. Compatible results are resampled onto the source dimensions; the model is prompted to preserve framing and object placement, but this does not guarantee pixel registration. Source images are stills up to 24 MP. Drafts and results are session-scoped; export to retain a copy.
+- Live smoke test (2026-12-10): Vertex AI `global` Project Endpoint (`v1`, `generateContent`) passed cutout, two-target segmentation, three foreground layers plus an opaque reconstructed base, and scoped candidate adoption on a synthetic 640×480 image. The segmentation/layer/rerun pass sent 11 requests: 7 valid PNG outputs and 4 `429 RESOURCE_EXHAUSTED` responses that recovered on the first retry after backoff. This retry policy was test-only; the workspace does not automatically resubmit failed targets. AI Studio, Interactions, and alignment on real-world assets were not verified in this smoke test.
+
 ## Upstream capabilities outside this integration
 
 Google also documents `imageConfig.task: SVG_LAYERING`, hard binary mask

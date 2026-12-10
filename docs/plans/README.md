@@ -19,6 +19,16 @@ git show 59e392c:docs/plans/2026-09-large-file-split.md          # 大文件拆�
 留在这份文件里的，是**不随代码走的那部分**：哪一轮做了什么、结论现在住在哪、
 以及还欠什么。
 
+## 2026-12-10 · Nano Banana 3 抠图 / 拆分
+
+- 工作台新增独立模式（图像 → 抠图 / 拆分 → 视频）；保留原有工具的索引与快捷键。
+- 真实请求走已配置的原生 Gemini 图像路线。抠图、分割、拆图层使用提示词逐项编辑，
+  局部重跑只生成该项候选，显式采用才替换。协议和限制见 [NB3 API](../api/nano-banana-3.md#cutout-segmentation-and-layer-workspace)。
+- **离线验收**：请求与候选状态测试、真实 Flutter 的四宽浅深渲染（`build/ui-screenshots/nb3_processing_*`）、
+  完整工作台入口渲染（`workbench_*_imageProcessing.png`）。四张控件 golden 的本机像素差在未修改的 `main` 上逐张复现。
+- **线上验收**：Vertex global `generateContent` 的合成图抠图、分割、拆层与单层候选采用通过。`429` 在测试中退避重试后恢复，应用未新增自动重试。
+- **仍欠**：AI Studio / Interactions 线上验证及真实素材对齐评估；蒙版、SVG 不在本轮。
+
 ## 2026-12-10 · Nano Banana 3 放大
 
 - 分支 `codex/nb3-upscale`（基于 `main@0d68095`，PR #437 合并后）。
@@ -32,8 +42,7 @@ git show 59e392c:docs/plans/2026-09-large-file-split.md          # 大文件拆�
   `generation_*` NB3 参数）。
 - 本地 controls golden 超差 1.89% 为**存量环境差异**（干净 main worktree 复现同一像素差；
   CI Ubuntu 基线 P1 已通过），与本轮无关。
-- **仍欠**：真实 Google 端点的 UPSCALE 冒烟；NB3 其余操作（抠图/图层/蒙版/SVG）
-  仅设计；掩膜来源决策待用户；任务主控件已按
+- **仍欠**：真实 Google 端点的 UPSCALE 冒烟；蒙版与 SVG 仍仅设计；掩膜来源决策待用户。放大任务主控件已按
   推荐下拉实现，待原型评审确认。台账与设计稿状态见
   `2026-12-gemini-interactions.md`、`2026-12-nb3-operations-ui.md`。
 

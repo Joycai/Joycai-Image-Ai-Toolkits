@@ -36,9 +36,11 @@ abstract final class WorkbenchTab {
   static const int crop = 3;
   static const int assistant = 4;
   static const int video = 5;
+  static const int imageProcessing = AppConstants.workbenchImageProcessingTab;
 
   /// The two tabs that are the gallery: image and video generation.
   static bool isGallery(int index) => index == image || index == video;
+  static bool isMode(int index) => isGallery(index) || index == imageProcessing;
 }
 
 /// Picks images from the system gallery into the temporary workspace.
@@ -145,6 +147,11 @@ List<GlassSegment<int>> _tabSegments(List<_ToolDef> tabs) => [
 
 List<GlassSegment<int>> _modeSegments(AppLocalizations l10n) => [
   GlassSegment(value: WorkbenchTab.image, label: l10n.wbModeImage, icon: Icons.image_outlined),
+  GlassSegment(
+    value: WorkbenchTab.imageProcessing,
+    label: l10n.wbImageProcessing,
+    icon: Icons.layers_outlined,
+  ),
   GlassSegment(value: WorkbenchTab.video, label: l10n.wbModeVideo, icon: Icons.movie_outlined),
 ];
 
@@ -306,7 +313,7 @@ class _WorkbenchGlassToolbarState extends State<WorkbenchGlassToolbar> {
         final row = LayoutBuilder(
           builder: (context, constraints) {
             final width = constraints.maxWidth;
-            return WorkbenchTab.isGallery(active)
+            return WorkbenchTab.isMode(active)
                 ? _GalleryRow(
                     tabController: widget.tabController,
                     active: active,
@@ -377,7 +384,7 @@ Widget _tabStrip({
   required ValueChanged<int> onSelect,
 }) => GlassSegmented<int>(
   segments: _tabSegments(tabs),
-  value: WorkbenchTab.isGallery(active) ? _kGalleryTab : active,
+  value: WorkbenchTab.isMode(active) ? _kGalleryTab : active,
   onChanged: onSelect,
   showLabels: labels,
   accent: true,
@@ -449,6 +456,7 @@ class _GalleryRow extends StatelessWidget {
     final gallery = Provider.of<GalleryState>(context, listen: false);
     final tabs = _tabs(l10n);
 
+    final processing = active == WorkbenchTab.imageProcessing;
     final modeSegments = _modeSegments(l10n);
     final labelledViews = _viewSegments(l10n, phone: phone);
     final iconViews = _viewSegments(l10n, phone: phone, iconOnly: true);
@@ -457,7 +465,7 @@ class _GalleryRow extends StatelessWidget {
     bool labels = true;
     bool toolsInline = !phone;
     bool toolsMenuCompact = false;
-    final folded = <_Fold>{if (phone) ..._Fold.values};
+    final folded = <_Fold>{if (phone || processing) ..._Fold.values};
     // The way back to the parameter column: when it is a drawer, and also
     // when `⇧⌘\` has collapsed it inline. A column you can only bring back
     // with a shortcut you already know about is a trap.
@@ -484,11 +492,11 @@ class _GalleryRow extends StatelessWidget {
         else
           _toolsMenuWidth(context, l10n, compact: toolsMenuCompact),
         if (!phone) GlassDivider.extent,
-        GlassSegmented.widthFor(context, modeSegments, showLabels: labels),
-        viewNatural(),
+        GlassSegmented.widthFor(context, modeSegments, showLabels: labels, dense: phone),
+        if (!processing) viewNatural(),
         if (inlineIcons > 0) GlassDivider.extent,
         for (int i = 0; i < inlineIcons; i++) AppSize.control,
-        barIcon, // more
+        if (!processing) barIcon, // more
         if (showTune) AppSize.control,
       ];
       return _sumWithGaps(widths);
@@ -506,7 +514,10 @@ class _GalleryRow extends StatelessWidget {
     // The view switch gives way last: its labels go only once everything else
     // has, and past that it keeps what is left and scrolls inside it.
     if (measure() > width) viewLabels = false;
-    final viewWidth = math.max(0.0, math.min(viewNatural(), width - (measure() - viewNatural())));
+    final viewWidth = math.max(
+      0.0,
+      math.min(viewNatural(), width - (measure() - (processing ? 0 : viewNatural()))),
+    );
 
     final appState = context.read<AppState>();
     void goTo(int index) => tabController.index = index;
@@ -530,6 +541,7 @@ class _GalleryRow extends StatelessWidget {
       onChanged: goTo,
       showLabels: labels,
       accent: true,
+      dense: phone,
       segmentHeight: phone ? AppSize.control : AppSize.compact,
     );
 
@@ -547,23 +559,24 @@ class _GalleryRow extends StatelessWidget {
         modeSwitch,
       ],
       const Expanded(child: SizedBox()),
-      SizedBox(
-        width: viewWidth,
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: GlassSegmented<_View>(
-            segments: viewLabels ? labelledViews : iconViews,
-            value: view,
-            showLabels: viewLabels,
-            segmentHeight: phone ? AppSize.control : AppSize.compact,
-            onChanged: (v) => gallery.setViewMode(switch (v) {
-              _View.sources => GalleryViewMode.all,
-              _View.results => GalleryViewMode.processed,
-              _View.workspace => GalleryViewMode.temp,
-            }),
+      if (!processing)
+        SizedBox(
+          width: viewWidth,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: GlassSegmented<_View>(
+              segments: viewLabels ? labelledViews : iconViews,
+              value: view,
+              showLabels: viewLabels,
+              segmentHeight: phone ? AppSize.control : AppSize.compact,
+              onChanged: (v) => gallery.setViewMode(switch (v) {
+                _View.sources => GalleryViewMode.all,
+                _View.results => GalleryViewMode.processed,
+                _View.workspace => GalleryViewMode.temp,
+              }),
+            ),
           ),
         ),
-      ),
       if (_Fold.values.any((f) => !folded.contains(f))) const GlassDivider(),
       if (!folded.contains(_Fold.sort)) const _GallerySortButton(),
       if (!folded.contains(_Fold.size)) const _ThumbnailSizeButton(),
@@ -588,7 +601,7 @@ class _GalleryRow extends StatelessWidget {
           tooltip: l10n.importFromGallery,
           onPressed: () => pickImagesIntoWorkspace(context, gallery),
         ),
-      _GalleryOverflowMenu(folded: folded, phone: phone, size: barIcon),
+      if (!processing) _GalleryOverflowMenu(folded: folded, phone: phone, size: barIcon),
       if (showTune)
         GlassIconButton(
           icon: Icons.tune,
