@@ -28,8 +28,8 @@
 | P1 | `LLMMessage` / `LLMResponse` / `LLMResponseChunk` 新增 `rawInteractionSteps` 回放载体，所有 `rawResponseItems` 触点同步处理 | ✅ 完成（llm_service、turn_continuation、助手三处改写、子代理、AI 重命名、网页抓取、prompt_optimizer 两处） |
 | P1 | vendors：`googleRest` / `officialGoogle` / `googleCloudVertex` 的 `chatMenu` 与 `imageMenu` 加入新 wire；`protocolBases` 推导 base（Vertex 只支持项目端点） | ✅ 完成（AI Studio 复用 `geminiImageBase`；Vertex `geminiInteractionsVertexBase` 全函数推导，Express 请求时拒） |
 | P1 | dispatcher：gemini 家族的 `generate` / `generateStream` / `streamSupportsTools` / 推理阶梯 / 描述符 / 生成 profile 都接上新 wire | ✅ 完成（`chatRequestUrl`/`chatConsumesReasoningEffort`/超时同步；图片面复用 `geminiImage` profile 与描述符） |
-| P1 | 标签和 l10n（四语）、Windows Store 安全文档行、`docs/api/gemini-interactions.md`、三层架构文档、`AGENTS.md` 项目地图 | ✅ 完成（线路/协议标签按 Gemini·Responses 先例用硬编码产品名，**无新增 l10n key**，故无需四语合并；安全矩阵补两行；三处文档已写） |
-| P1 | 测试（payload 逐字断言、路由、`chat_menu_wires` 等）；三道门；用 Vertex Express key 做线上冒烟 | ✅ 测试已补（payload/stream/routing 三个新文件）并修正受影响存量测试；三道门绿（format / analyze「No issues found!」/ 全套件 3939 过 11 _skip 0 败）；**线上冒烟未做**（Express 端点本就不服务 Interactions，项目端点需 OAuth，缺可用凭据） |
+| P1 | 标签和 l10n（四语）、Windows Store 安全文档行、`docs/api/gemini-interactions.md`、三层架构文档、`AGENTS.md` 项目地图 | ✅ 完成；复审补齐线路及协议的四语标签 |
+| P1 | 测试（payload 逐字断言、路由、`chat_menu_wires` 等）；三道门；Vertex 线上冒烟 | ✅ 三道门绿（format / analyze「No issues found!」/ 复审后 3943 通过、11 跳过）；**线上冒烟未做**，Express 不支持，项目端点鉴权待实测 |
 | 设计 | NB3 操作与服务端会话开关的 UI 设计稿（`docs/plans/` 下的 brief） | ✅ 设计稿已出：`docs/plans/2026-12-nb3-operations-ui.md`（仅设计，不实现；基线存 `2026-12-nb3-baseline/`；沿用 Seedream 任务控件与拆图层结果先例） |
 | P2–P4 | 服务端会话、NB3 操作实现、SVG/感知/续编辑等 | 不在本轮 |
 
@@ -43,7 +43,7 @@
   generateContent 仍 auto；中继（newApiGemini）不提供 Interactions。图片 auto 仍 `chatImage`。
   `wire_protocol_routing_test` / `route_resolution_test` 钉住未点单模型路由不变。
 - **Express 拒发**：`geminiInteractionsVertexBase` 对无 `/projects/` 的端点原样返回（读路径
-  全函数不抛），协议 `_guardExpressEndpoint` 在请求时抛 `LLMApiException` 提示改项目端点。
+  全函数不抛），dispatcher 在请求前检查项目路径及 `global` / `us` / `eu` 位置。
   `route_resolution_test` 对 Express 变体的 Interactions 面跳过「必发一请求」断言。
 - **受影响的存量测试已修正**：`chat_menu_wires`（加 geminiInteractions）、
   `wire_protocol_routing`（google 改双面 + 中继单面）、`route_resolution`（Express 跳过）、

@@ -120,6 +120,58 @@ void main() {
   });
   tearDownAll(() => rec.server.close(force: true));
 
+  test('Vertex Interactions rejects Express and single-region URLs before sending', () async {
+    for (final path in [
+      '/v1/publishers/google',
+      '/v1/projects/p/locations/us-central1/publishers/google',
+    ]) {
+      rec.seen.clear();
+      final config = legacyConfig(
+        Vendors.googleCloudVertex,
+        '${rec.host}$path',
+        'gemini-4-neon',
+        WireProtocol.geminiInteractions.id,
+      );
+      final history = [LLMMessage(role: LLMRole.user, content: 'hi')];
+      await expectLater(LLMDispatcher().generate(config, history), throwsA(isA<LLMApiException>()));
+      await expectLater(
+        LLMDispatcher().generateStream(config, history).toList(),
+        throwsA(isA<LLMApiException>()),
+      );
+      expect(rec.seen, isEmpty);
+    }
+  });
+
+  test('promoting Vertex Interactions preserves media and discovery endpoints', () async {
+    const classic = '/v1/projects/p/locations/global/publishers/google';
+    final routes = ChannelRoutes.legacy(
+      Vendors.googleCloudVertex,
+      '${rec.host}$classic',
+    ).withPrimary(RouteKind.geminiInteractions);
+    final channel = LLMChannel(
+      displayName: 'Vertex',
+      endpoint: routes.primaryAddress,
+      apiKey: 'k',
+      type: routes.primaryVendorId,
+      routes: routes.encode(),
+    );
+    final media = RoutedChannel.forModel(
+      channel,
+      LLMModel(modelId: 'gemini-nano-banana-3', modelName: 'NB3', tag: 'image'),
+    );
+    expect(media.endpoint, '${rec.host}$classic');
+    final request = await rec.discover(
+      LLMModelConfig(
+        modelId: 'discovery',
+        channelType: channel.type,
+        endpoint: channel.endpoint,
+        apiKey: channel.apiKey,
+        faceBases: routes.faceBases,
+      ),
+    );
+    expect(request.url, '$classic/models');
+  });
+
   group('every legacy (channel, pin) sends the same request through routes', () {
     test('each preset at its own path, each chat face', () async {
       var checked = 0;

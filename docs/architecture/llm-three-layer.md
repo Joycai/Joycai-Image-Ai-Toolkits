@@ -812,8 +812,9 @@ Interactions：第三方 Gemini 兼容层不代理 `/interactions`。图片 auto
 base 推导（`protocolBases`）：AI Studio 复用 `geminiImageBase`（`/v1` → `/v1beta`，
 Interactions 与 generateContent 同 base）；Vertex 用 `geminiInteractionsVertexBase`
 把项目端点的尾缀 `/publishers/google` 剥掉。**推导是全函数，绝不在读路径抛**：
-Express 端点（无 `/projects/`）原样返回，由协议在请求时抛 `LLMApiException` 提示
-改用项目端点。`ChannelRoutes.withRoute` 从 primaryAddress 经 serving vendor 的
+Express 端点（无 `/projects/`）无法推导。Dispatcher 在发请求前校验 Vertex 项目路径，
+只接受 `global`、`us`、`eu`；发现模型和经典媒体面继续使用 Gemini 线路的 base。
+`ChannelRoutes.withRoute` 从 primaryAddress 经 serving vendor 的
 `protocolBases` 推导新线路地址，与平台默认不同时存显式 path（Vertex 项目地址即
 此例；dashscope/minimax 的推导等于平台默认，行为不变）。
 
@@ -839,7 +840,8 @@ Express 端点（无 `/projects/`）原样返回，由协议在请求时抛 `LLM
    定稿——`function_call` 的 arguments 拼齐后一次 JSON 解码、整调用发出（与 ④ 同
    保证）。`interaction.completed` 发布 status+usage；`error` 事件 / `failed` /
    `cancelled` 抛 envelope；`requires_continuation` 记 token、finish 读 `length`
-   （本轮不续）。一个事件都没有 → 抛。
+   （本轮不续）。回放步骤按 index 排序。流无终止状态或仍有未结束步骤时，纯文本
+   标记截断；工具轮报错，避免执行不完整的一批调用。一个事件都没有 → 抛。
 6. **安全设置小写**：`safety_settings` 的 category 去 `HARM_CATEGORY_` 前缀转小写、
    threshold 转小写；`BLOCK_NONE` 与 `OFF` 都映 `off`（线上无 block_none）。
 7. **`Api-Revision: 2026-05-20` 头恒发**（官方 REST 示例都带；是否必需未实测）。

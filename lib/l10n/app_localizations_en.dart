@@ -3142,6 +3142,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get modelGroupByChannelHint => 'Off, every channel\'s models run as one list';
 
   @override
+  String get routeGeminiInteractions => 'Interactions';
+
+  @override
+  String get protocolGeminiInteractions => 'Gemini · Interactions';
+
+  @override
   String get routeDashScopeShort => 'DashScope';
 
   @override

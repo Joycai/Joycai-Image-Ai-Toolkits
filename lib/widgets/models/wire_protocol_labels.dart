@@ -28,12 +28,11 @@ String wireProtocolLabel(AppLocalizations l10n, WireProtocol protocol) {
       return l10n.protocolChatImage;
     case WireProtocol.geminiImage:
       return 'Gemini · generateContent';
-    case WireProtocol.geminiInteractionsImage:
-      return 'Gemini · Interactions';
     case WireProtocol.geminiChat:
       return 'Gemini';
     case WireProtocol.geminiInteractions:
-      return 'Gemini · Interactions';
+    case WireProtocol.geminiInteractionsImage:
+      return l10n.protocolGeminiInteractions;
     case WireProtocol.midjourney:
       return 'Midjourney';
     case WireProtocol.openaiImages:

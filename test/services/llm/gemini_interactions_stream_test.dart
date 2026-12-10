@@ -12,6 +12,55 @@ void main() {
       [for (final e in events) ...asm.feed(e)];
 
   group('InteractionsStreamAssembler', () {
+    test('EOF without a terminal status marks text incomplete and rejects a tool batch', () {
+      final text = InteractionsStreamAssembler();
+      run(text, [
+        {
+          'event_type': 'step.start',
+          'index': 0,
+          'step': {
+            'type': 'model_output',
+            'content': [
+              {'type': 'text', 'text': 'partial'},
+            ],
+          },
+        },
+      ]);
+      expect(text.finish()?.metadata, containsPair('stream_incomplete', true));
+
+      final tools = InteractionsStreamAssembler();
+      run(tools, [
+        {
+          'event_type': 'step.start',
+          'index': 0,
+          'step': {'type': 'function_call', 'id': 'call_1', 'name': 'lookup', 'arguments': {}},
+        },
+        {'event_type': 'step.stop', 'index': 0},
+      ]);
+      expect(tools.finish, throwsA(isA<LLMApiException>()));
+    });
+
+    test('replay uses step indexes, and status updates can end without a token', () {
+      final asm = InteractionsStreamAssembler();
+      run(asm, [
+        {
+          'event_type': 'step.start',
+          'index': 0,
+          'step': {'type': 'thought', 'signature': 'signed'},
+        },
+        {
+          'event_type': 'step.start',
+          'index': 1,
+          'step': {'type': 'function_call', 'id': 'call_1', 'name': 'lookup', 'arguments': {}},
+        },
+        {'event_type': 'step.stop', 'index': 1},
+        {'event_type': 'step.stop', 'index': 0},
+        {'event_type': 'interaction.status_update', 'status': 'requires_action'},
+      ]);
+      expect(asm.finish(), isNull);
+      expect(asm.toolTurnSteps?.map((step) => step['type']), ['thought', 'function_call']);
+    });
+
     test('text deltas accumulate; completed publishes usage and finish', () {
       final asm = InteractionsStreamAssembler();
       final chunks = run(asm, [

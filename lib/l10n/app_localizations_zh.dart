@@ -3027,6 +3027,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get modelGroupByChannelHint => '关掉后所有渠道的模型排成一列';
 
   @override
+  String get routeGeminiInteractions => '互动接口';
+
+  @override
+  String get protocolGeminiInteractions => 'Gemini · 互动接口';
+
+  @override
   String get routeDashScopeShort => '百炼';
 
   @override
@@ -10037,6 +10043,12 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get modelGroupByChannelHint => '關閉後所有通道的模型排成一列';
+
+  @override
+  String get routeGeminiInteractions => '互動介面';
+
+  @override
+  String get protocolGeminiInteractions => 'Gemini · 互動介面';
 
   @override
   String get routeDashScopeShort => '百煉';

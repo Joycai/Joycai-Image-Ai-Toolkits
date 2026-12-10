@@ -616,6 +616,8 @@
       }
     }
   },
+  "routeGeminiInteractions": "互动接口",
+  "protocolGeminiInteractions": "Gemini · 互动接口",
   "routeDashScopeShort": "百炼",
   "routeDashScopeFull": "百炼原生",
   "routeSectionTitle": "线路",

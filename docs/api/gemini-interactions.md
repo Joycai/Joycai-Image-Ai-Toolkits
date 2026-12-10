@@ -18,7 +18,7 @@ against a live endpoint.
 | Deployment | Address | Auth |
 | --- | --- | --- |
 | AI Studio (Developer API) | `POST https://generativelanguage.googleapis.com/v1beta/interactions` | `x-goog-api-key` |
-| Vertex AI (project) | `POST https://aiplatform.googleapis.com/v1/projects/{P}/locations/{global\|us\|eu}/interactions` | OAuth bearer or API key |
+| Vertex AI (project) | `POST https://aiplatform.googleapis.com/v1/projects/{P}/locations/{global\|us\|eu}/interactions` | Project credentials; API-key support unverified |
 | Vertex AI **Express** | **not supported** — no project to scope the address | — |
 
 - Streaming is the same address with `?alt=sse` and `"stream": true` in the

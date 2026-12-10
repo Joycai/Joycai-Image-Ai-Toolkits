@@ -24,22 +24,6 @@ class GeminiInteractionsProtocol implements ChatProtocol {
   /// without it the endpoint may answer in an older shape.
   static const String apiRevision = '2026-05-20';
 
-  /// Vertex Express (`…/v1/publishers/google`) cannot serve Interactions:
-  /// the API needs a project-scoped address
-  /// (`…/v1/projects/{project}/locations/{global|us|eu}`), which an Express
-  /// key has no project to build. The route derivation leaves an Express
-  /// endpoint unchanged rather than inventing one, so the refusal happens
-  /// here, at request time, with a message that says what to do instead.
-  void _guardExpressEndpoint(String endpoint) {
-    if (trimBaseUrl(endpoint).endsWith('/publishers/google')) {
-      throw LLMApiException(
-        'The Interactions API is not available on a Vertex Express endpoint. '
-        'Use a Vertex project endpoint (/v1/projects/{project}/locations/global) '
-        'or the Google AI Studio endpoint instead.',
-      );
-    }
-  }
-
   Map<String, dynamic> _payload(
     LLMTarget target,
     List<LLMMessage> history,
@@ -72,8 +56,7 @@ class GeminiInteractionsProtocol implements ChatProtocol {
     LLMLogger? logger,
   }) async {
     final config = target.config;
-    _guardExpressEndpoint(config.endpoint);
-    final url = target.decorateUrl(Uri.parse(geminiInteractionsUrl(trimBaseUrl(config.endpoint))));
+    final url = Uri.parse(geminiInteractionsUrl(config.endpoint));
     logger?.call('Preparing Gemini Interactions request to: ${url.host}', level: 'DEBUG');
     final headers = {...target.headers(), 'Api-Revision': apiRevision};
     final payload = _payload(target, history, options, tools: tools, logger: logger, stream: false);
@@ -84,8 +67,8 @@ class GeminiInteractionsProtocol implements ChatProtocol {
 
     logger?.call('Sending POST request...', level: 'DEBUG');
     final client = config.createClient();
+    LLMDebugLog? debugFile;
     try {
-      LLMDebugLog? debugFile;
       if (LLMDebugLogger.enabled) {
         debugFile = await LLMDebugLogger.startLog(config.modelId, 'Gemini Interactions', {
           'url': redactUrl(url),
@@ -107,7 +90,6 @@ class GeminiInteractionsProtocol implements ChatProtocol {
       if (debugFile != null) {
         await LLMDebugLogger.appendLine(debugFile, 'Status: ${response.statusCode}');
         await LLMDebugLogger.appendLine(debugFile, 'Body: ${response.body}');
-        await LLMDebugLogger.finish(debugFile);
       }
 
       final data = decodeJsonBody(response, apiName: 'Gemini Interactions');
@@ -158,6 +140,7 @@ class GeminiInteractionsProtocol implements ChatProtocol {
       );
     } finally {
       client.close();
+      await LLMDebugLogger.finish(debugFile);
     }
   }
 
@@ -177,9 +160,8 @@ class GeminiInteractionsProtocol implements ChatProtocol {
     LLMLogger? logger,
   }) async* {
     final config = target.config;
-    _guardExpressEndpoint(config.endpoint);
-    final baseUrl = trimBaseUrl(config.endpoint);
-    final url = target.decorateUrl(Uri.parse('$baseUrl/interactions?alt=sse'));
+    final url = Uri.parse(geminiInteractionsUrl(config.endpoint))
+        .replace(queryParameters: {'alt': 'sse'});
     logger?.call('Starting Gemini Interactions stream: ${url.host}', level: 'DEBUG');
     final headers = {...target.headers(), 'Api-Revision': apiRevision};
     final payload = _payload(target, history, options, tools: tools, logger: logger, stream: true);
@@ -198,55 +180,24 @@ class GeminiInteractionsProtocol implements ChatProtocol {
 
     final client = config.createClient();
     LLMDebugLog? debugFile;
-    if (LLMDebugLogger.enabled) {
-      debugFile = await LLMDebugLogger.startLog(config.modelId, 'Gemini Interactions (Stream)', {
-        'url': redactUrl(url),
-        'headers': headers,
-        'body': payload,
-      });
-    }
-
-    final http.StreamedResponse response;
-    try {
-      response = await client.send(request);
-    } catch (_) {
-      client.close();
-      rethrow;
-    }
-
-    if (response.statusCode != 200) {
-      final body = await response.stream.bytesToString();
-      if (debugFile != null) {
-        await LLMDebugLogger.appendLine(debugFile, 'Error Status: ${response.statusCode}');
-        await LLMDebugLogger.appendLine(debugFile, 'Error Body: $body');
-        await LLMDebugLogger.finish(debugFile);
-      }
-      client.close();
-      logger?.call('Stream request failed with status: ${response.statusCode}', level: 'ERROR');
-      // The shared decoder owns the message shape and always throws on
-      // non-2xx; headers ride along so a 429's Retry-After reaches the retry
-      // loop.
-      decodeJsonBody(
-        http.Response(
-          body,
-          response.statusCode,
-          request: response.request,
-          headers: response.headers,
-        ),
-        apiName: 'Gemini Interactions stream',
-      );
-      throw LLMApiException(
-        'Gemini Interactions stream request failed: ${response.statusCode}',
-        statusCode: response.statusCode,
-      );
-    }
-
-    logger?.call('Stream connection established, waiting for events...', level: 'DEBUG');
-
     final assembler = InteractionsStreamAssembler(logger: logger);
     var sawOutput = false;
-
     try {
+      if (LLMDebugLogger.enabled) {
+        debugFile = await LLMDebugLogger.startLog(config.modelId, 'Gemini Interactions (Stream)', {
+          'url': redactUrl(url),
+          'headers': headers,
+          'body': payload,
+        });
+      }
+      final response = await client.send(request);
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        final error = await http.Response.fromStream(response);
+        await LLMDebugLogger.appendLine(debugFile, 'Error Status: ${error.statusCode}');
+        await LLMDebugLogger.appendLine(debugFile, 'Error Body: ${error.body}');
+        decodeJsonBody(error, apiName: 'Gemini Interactions stream');
+      }
+
       if (debugFile != null) {
         await LLMDebugLogger.appendLine(debugFile, 'Status: ${response.statusCode}');
       }
@@ -289,9 +240,11 @@ class GeminiInteractionsProtocol implements ChatProtocol {
 
     final emptyEnd = interactionsEmptyEndFailure(assembler.lastMetadata, sawOutput: sawOutput);
     if (emptyEnd != null) throw emptyEnd;
+    final incomplete = assembler.finish();
+    if (incomplete != null) yield incomplete;
 
     // Once, whole, at the end — the same arrangement as ②'s raw items.
-    final rawSteps = assembler.toolTurnSteps;
+    final rawSteps = incomplete == null ? assembler.toolTurnSteps : null;
     if (rawSteps != null) {
       yield LLMResponseChunk(rawInteractionSteps: rawSteps);
     }

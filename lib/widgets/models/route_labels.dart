@@ -19,7 +19,7 @@ String routeLabel(AppLocalizations l10n, RouteKind kind, {bool short = false}) {
     case RouteKind.gemini:
       return 'Gemini';
     case RouteKind.geminiInteractions:
-      return short ? 'Interact' : 'Interactions';
+      return l10n.routeGeminiInteractions;
     case RouteKind.dashscope:
       return short ? l10n.routeDashScopeShort : l10n.routeDashScopeFull;
     case RouteKind.midjourney:

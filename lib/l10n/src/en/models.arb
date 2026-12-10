@@ -789,6 +789,8 @@
       }
     }
   },
+  "routeGeminiInteractions": "Interactions",
+  "protocolGeminiInteractions": "Gemini · Interactions",
   "routeDashScopeShort": "DashScope",
   "routeDashScopeFull": "DashScope native",
   "routeSectionTitle": "Routes",

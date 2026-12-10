@@ -212,12 +212,17 @@ class RoutedChannel {
   factory RoutedChannel.forModel(LLMChannel channel, LLMModel model) {
     final routes = routesOf(channel);
     if (!ModelRoutes.usesRoutes(model)) {
+      // Interactions is a chat route. The classic image/video surfaces still
+      // need the generateContent base, especially on project-scoped Vertex.
+      final base = routes.primary.kind == RouteKind.geminiInteractions
+          ? routes.addressOf(RouteKind.gemini) ?? routes.primaryAddress
+          : routes.primaryAddress;
       return RoutedChannel._(
         routes: routes,
         route: routes.primary.kind,
         missing: false,
         channelType: routes.primaryVendorId,
-        endpoint: routes.primaryAddress,
+        endpoint: base,
         wireProtocol: model.wireProtocol,
       );
     }

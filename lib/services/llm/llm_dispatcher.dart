@@ -680,6 +680,24 @@ class LLMDispatcher {
   WireProtocol _chatFace(LLMTarget target) =>
       _pinnedProtocol(target, Surface.chat) ?? target.vendor.menuFor(Surface.chat).first;
 
+  bool _usesGeminiInteractions(LLMTarget target) =>
+      _pinnedProtocol(target, Surface.imageGen) == WireProtocol.geminiInteractionsImage ||
+      _chatFace(target) == WireProtocol.geminiInteractions;
+
+  LLMTarget _interactionsTarget(LLMTarget target) {
+    final routed = _faceTarget(target, WireProtocol.geminiInteractions);
+    if (target.vendor.id == Vendors.googleCloudVertex) {
+      final path = Uri.tryParse(routed.config.endpoint)?.path ?? '';
+      if (!RegExp(r'^/v1/projects/[^/]+/locations/(global|us|eu)/?$').hasMatch(path)) {
+        throw LLMApiException(
+          'Gemini Interactions requires a Vertex project endpoint in global, us, or eu '
+          '(/v1/projects/{project}/locations/{location}).',
+        );
+      }
+    }
+    return routed;
+  }
+
   /// The implementation behind a chat wire. Every value that can reach here
   /// is one a multi-face vendor declared on its chat menu.
   ///
@@ -962,10 +980,9 @@ class LLMDispatcher {
         // The Interactions API — pinned as the chat face or as the image face
         // — rides its own protocol at the interactions route address. The
         // classic generateContent face below keeps its byte-identical call.
-        if (_pinnedProtocol(target, Surface.imageGen) == WireProtocol.geminiInteractionsImage ||
-            _chatFace(target) == WireProtocol.geminiInteractions) {
+        if (_usesGeminiInteractions(target)) {
           return _geminiInteractions.generate(
-            _faceTarget(target, WireProtocol.geminiInteractions),
+            _interactionsTarget(target),
             history,
             options: options,
             tools: tools,
@@ -1077,8 +1094,7 @@ class LLMDispatcher {
         // Imagen and Veo have no tools and no streaming surface of their own;
         // the chat route is the only one this question can be about.
         if (target.model.family == ModelFamily.geminiImagen) return false;
-        if (_pinnedProtocol(target, Surface.imageGen) == WireProtocol.geminiInteractionsImage ||
-            _chatFace(target) == WireProtocol.geminiInteractions) {
+        if (_usesGeminiInteractions(target)) {
           return _geminiInteractions.streamingDeclaresTools;
         }
         return _geminiChat.streamingDeclaresTools;
@@ -1339,10 +1355,9 @@ class LLMDispatcher {
           return;
         }
         // Interactions streams on its own surface, chat face or image face.
-        if (_pinnedProtocol(target, Surface.imageGen) == WireProtocol.geminiInteractionsImage ||
-            _chatFace(target) == WireProtocol.geminiInteractions) {
+        if (_usesGeminiInteractions(target)) {
           yield* _geminiInteractions.generateStream(
-            _faceTarget(target, WireProtocol.geminiInteractions),
+            _interactionsTarget(target),
             history,
             options: options,
             tools: tools,
@@ -1514,7 +1529,11 @@ class LLMDispatcher {
   /// single-image deadline instead.
   Duration? imageStreamChunkGap(LLMModelConfig config, {Map<String, dynamic>? options}) {
     final target = resolveTarget(config);
-    if (!_imageStreamIsLive(target) && !_openAIImageStreamIsLive(target)) return null;
+    if (!_imageStreamIsLive(target) &&
+        !_openAIImageStreamIsLive(target) &&
+        _pinnedProtocol(target, Surface.imageGen) != WireProtocol.geminiInteractionsImage) {
+      return null;
+    }
     return generateTimeout(config, options: options);
   }
 
@@ -1959,7 +1978,7 @@ class LLMDispatcher {
       case ProtocolFamily.anthropic:
         return _anthropicDiscovery.fetchModels(_faceTarget(target, WireProtocol.anthropicChat));
       case ProtocolFamily.gemini:
-        return _geminiDiscovery.fetchModels(target);
+        return _geminiDiscovery.fetchModels(_faceTarget(target, WireProtocol.geminiChat));
       case ProtocolFamily.openai:
       case ProtocolFamily.dashscope:
         // Both rewrite the base, for the same reason from opposite ends.

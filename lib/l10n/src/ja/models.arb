@@ -567,6 +567,8 @@
       }
     }
   },
+  "routeGeminiInteractions": "Interactions",
+  "protocolGeminiInteractions": "Gemini · Interactions",
   "routeDashScopeShort": "DashScope",
   "routeDashScopeFull": "DashScope ネイティブ",
   "routeSectionTitle": "ルート",
