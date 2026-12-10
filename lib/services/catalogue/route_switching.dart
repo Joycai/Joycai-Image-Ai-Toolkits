@@ -27,7 +27,7 @@ class RouteParamChange {
   String toString() => 'RouteParamChange($field: $from → $to)';
 }
 
-enum RouteParamField { reasoningEffort, thinking, maxOutputTokens }
+enum RouteParamField { reasoningEffort, thinking, maxOutputTokens, serverSession }
 
 /// Moving a model between its channel's routes, and the one rule that both
 /// switching and saving apply to per-route parameters (standard 03 §1–2,
@@ -60,6 +60,9 @@ class RouteSwitching {
   ///   always written it (on for any effort but Off), so the flag can never
   ///   outlive the effort it stood for.
   /// * The output cap is kept when positive: every chat face has one.
+  /// * The server-side session switch is kept as it is: only the Interactions
+  ///   wire reads it, and parking it on another route must not lose the value
+  ///   the user set for the one they come back to.
   static RouteParams forRoute(RouteParams params, List<ReasoningEffort?> ladder) {
     // The legacy flag alone means Medium — `effectiveReasoningEffort`.
     final effort =
@@ -71,6 +74,7 @@ class RouteSwitching {
       maxOutputTokens: cap != null && cap > 0 ? cap : null,
       reasoningEffort: kept?.name,
       enableThinking: kept != null && kept != ReasoningEffort.off,
+      serverSession: params.serverSession,
     );
   }
 
@@ -112,6 +116,7 @@ class RouteSwitching {
       maxOutputTokens: params.maxOutputTokens,
       enableThinking: params.enableThinking,
       reasoningEffort: params.reasoningEffort,
+      serverSession: params.serverSession,
     );
   }
 
@@ -135,6 +140,7 @@ class RouteSwitching {
       maxOutputTokens: loaded.maxOutputTokens,
       enableThinking: loaded.enableThinking,
       reasoningEffort: loaded.reasoningEffort,
+      serverSession: loaded.serverSession,
     );
   }
 
@@ -179,6 +185,8 @@ class RouteSwitching {
           before.maxOutputTokens,
           after.maxOutputTokens,
         ),
+      if (before.serverSession != after.serverSession)
+        RouteParamChange(RouteParamField.serverSession, before.serverSession, after.serverSession),
     ];
   }
 
@@ -208,6 +216,7 @@ class RouteSwitching {
             maxOutputTokens: m.maxOutputTokens,
             enableThinking: m.enableThinking,
             reasoningEffort: m.reasoningEffort,
+            serverSession: m.serverSession,
           ),
     ];
   }

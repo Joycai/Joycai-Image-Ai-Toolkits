@@ -14,7 +14,9 @@ import 'protocol.dart';
 /// same address with `?alt=sse` (streaming). Google's current interface
 /// beside the classic `:generateContent` (`GeminiChatProtocol`): text
 /// conversation, multimodal input and image output ride this one surface,
-/// stateless (`store: false`) with the conversation replayed as `input` steps.
+/// stateless (`store: false`) with the conversation replayed as `input` steps
+/// unless the model's server-side session switch is on (`store: true` +
+/// `previous_interaction_id`, [LLMMessage.interactionId]).
 ///
 /// Selected manually — a chat route of its own on the Google platforms, and
 /// an image-protocol choice beside ③'s native image surface. Nothing migrates
@@ -31,6 +33,7 @@ class GeminiInteractionsProtocol implements ChatProtocol {
     List<LLMTool>? tools,
     LLMLogger? logger,
     required bool stream,
+    bool resumeServerSession = true,
   }) {
     final config = target.config;
     return prepareInteractionsPayload(
@@ -44,8 +47,20 @@ class GeminiInteractionsProtocol implements ChatProtocol {
       reasoningEffort: config.effectiveReasoningEffort,
       outputCap: outputCapFor(target, options),
       stream: stream,
+      serverSession: config.serverSession,
+      resumeServerSession: resumeServerSession,
     );
   }
+
+  /// Whether [e] is the server rejecting the continuation id this [payload]
+  /// carried — a 400/404 on a request with `previous_interaction_id`. The id
+  /// is scoped to the project/key that stored it: a channel change or an
+  /// expired interaction meets exactly this, and the remedy is one full
+  /// replay under the same `store: true`, starting a new chain. Anything
+  /// else (auth, quota, a 400 on the body itself) is the request's own
+  /// failure and is never retried here.
+  static bool _rejectedContinuation(LLMApiException e, Map<String, dynamic> payload) =>
+      payload['previous_interaction_id'] != null && (e.statusCode == 400 || e.statusCode == 404);
 
   @override
   Future<LLMResponse> generate(
@@ -59,7 +74,7 @@ class GeminiInteractionsProtocol implements ChatProtocol {
     final url = Uri.parse(geminiInteractionsUrl(config.endpoint));
     logger?.call('Preparing Gemini Interactions request to: ${url.host}', level: 'DEBUG');
     final headers = {...target.headers(), 'Api-Revision': apiRevision};
-    final payload = _payload(target, history, options, tools: tools, logger: logger, stream: false);
+    var payload = _payload(target, history, options, tools: tools, logger: logger, stream: false);
     logger?.call(
       'Safety settings: ${SafetySettings.describe(options?[SafetySettings.paramKey])}',
       level: 'DEBUG',
@@ -78,21 +93,44 @@ class GeminiInteractionsProtocol implements ChatProtocol {
       }
 
       // Abortable: LLMService cancels or times out a non-streaming request
-      // through the options' trigger (sendJsonRequest).
-      final response = await sendJsonRequest(
-        client,
-        url,
-        headers: headers,
-        body: jsonEncode(payload),
-        options: options,
-      );
+      // through the options' trigger (sendJsonRequest). A rejected
+      // continuation id is retried once as a full replay ([_rejectedContinuation]).
+      Map<String, dynamic>? data;
+      for (var attempt = 0; data == null; attempt++) {
+        try {
+          final response = await sendJsonRequest(
+            client,
+            url,
+            headers: headers,
+            body: jsonEncode(payload),
+            options: options,
+          );
 
-      if (debugFile != null) {
-        await LLMDebugLogger.appendLine(debugFile, 'Status: ${response.statusCode}');
-        await LLMDebugLogger.appendLine(debugFile, 'Body: ${response.body}');
+          if (debugFile != null) {
+            await LLMDebugLogger.appendLine(debugFile, 'Status: ${response.statusCode}');
+            await LLMDebugLogger.appendLine(debugFile, 'Body: ${response.body}');
+          }
+
+          data = decodeJsonBody(response, apiName: 'Gemini Interactions');
+        } on LLMApiException catch (e) {
+          if (attempt > 0 || !_rejectedContinuation(e, payload)) rethrow;
+          logger?.call(
+            'The server rejected previous_interaction_id (${e.statusCode}); '
+            'replaying the history in full under store: true.',
+            level: 'WARN',
+          );
+          payload = _payload(
+            target,
+            history,
+            options,
+            tools: tools,
+            logger: logger,
+            stream: false,
+            resumeServerSession: false,
+          );
+          await LLMDebugLogger.appendLine(debugFile, 'Retry body: ${jsonEncode(payload)}');
+        }
       }
-
-      final data = decodeJsonBody(response, apiName: 'Gemini Interactions');
 
       logger?.call('Response received, parsing steps...', level: 'DEBUG');
 
@@ -126,6 +164,12 @@ class GeminiInteractionsProtocol implements ChatProtocol {
       // when it called tools ([LLMMessage.rawInteractionSteps]).
       final rawSteps = (InteractionsStepsCollector()..feedSteps(data['steps'])).toolTurnSteps;
 
+      // The server-side chain: only a stored turn's id may be continued.
+      final rawId = metadata['interaction_id'];
+      final interactionId = payload['store'] == true && rawId is String && rawId.isNotEmpty
+          ? rawId
+          : null;
+
       return LLMResponse(
         text: text,
         generatedImages: images,
@@ -134,8 +178,9 @@ class GeminiInteractionsProtocol implements ChatProtocol {
         // replay obligation is the raw steps and their signatures, not this.
         reasoningContent: reasoning.isEmpty ? null : reasoning,
         rawInteractionSteps: rawSteps,
+        interactionId: interactionId,
         // Replayed only to the model that produced the steps.
-        rawThinkingModelId: rawSteps != null ? config.modelId : null,
+        rawThinkingModelId: rawSteps != null || interactionId != null ? config.modelId : null,
         toolCalls: toolCalls,
       );
     } finally {
@@ -164,18 +209,10 @@ class GeminiInteractionsProtocol implements ChatProtocol {
         .replace(queryParameters: {'alt': 'sse'});
     logger?.call('Starting Gemini Interactions stream: ${url.host}', level: 'DEBUG');
     final headers = {...target.headers(), 'Api-Revision': apiRevision};
-    final payload = _payload(target, history, options, tools: tools, logger: logger, stream: true);
+    var payload = _payload(target, history, options, tools: tools, logger: logger, stream: true);
     logger?.call(
       'Safety settings: ${SafetySettings.describe(options?[SafetySettings.paramKey])}',
       level: 'DEBUG',
-    );
-
-    final request = buildJsonRequest(
-      'POST',
-      url,
-      headers: headers,
-      body: jsonEncode(payload),
-      options: options,
     );
 
     final client = config.createClient();
@@ -190,13 +227,47 @@ class GeminiInteractionsProtocol implements ChatProtocol {
           'body': payload,
         });
       }
-      final response = await client.send(request);
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        final error = await http.Response.fromStream(response);
-        await LLMDebugLogger.appendLine(debugFile, 'Error Status: ${error.statusCode}');
-        await LLMDebugLogger.appendLine(debugFile, 'Error Body: ${error.body}');
-        decodeJsonBody(error, apiName: 'Gemini Interactions stream');
+      // A rejected continuation id is retried once as a full replay before
+      // any event reaches the caller ([_rejectedContinuation]); a failure
+      // mid-stream is never retried — output may already be delivered.
+      http.StreamedResponse? opened;
+      for (var attempt = 0; opened == null; attempt++) {
+        try {
+          final request = buildJsonRequest(
+            'POST',
+            url,
+            headers: headers,
+            body: jsonEncode(payload),
+            options: options,
+          );
+          final response = await client.send(request);
+          if (response.statusCode < 200 || response.statusCode >= 300) {
+            final error = await http.Response.fromStream(response);
+            await LLMDebugLogger.appendLine(debugFile, 'Error Status: ${error.statusCode}');
+            await LLMDebugLogger.appendLine(debugFile, 'Error Body: ${error.body}');
+            decodeJsonBody(error, apiName: 'Gemini Interactions stream');
+          }
+          opened = response;
+        } on LLMApiException catch (e) {
+          if (attempt > 0 || !_rejectedContinuation(e, payload)) rethrow;
+          logger?.call(
+            'The server rejected previous_interaction_id (${e.statusCode}); '
+            'replaying the history in full under store: true.',
+            level: 'WARN',
+          );
+          payload = _payload(
+            target,
+            history,
+            options,
+            tools: tools,
+            logger: logger,
+            stream: true,
+            resumeServerSession: false,
+          );
+          await LLMDebugLogger.appendLine(debugFile, 'Retry body: ${jsonEncode(payload)}');
+        }
       }
+      final response = opened;
 
       if (debugFile != null) {
         await LLMDebugLogger.appendLine(debugFile, 'Status: ${response.statusCode}');
@@ -247,6 +318,13 @@ class GeminiInteractionsProtocol implements ChatProtocol {
     final rawSteps = incomplete == null ? assembler.toolTurnSteps : null;
     if (rawSteps != null) {
       yield LLMResponseChunk(rawInteractionSteps: rawSteps);
+    }
+
+    // The server-side chain's link, only for a stored turn that finished
+    // normally — an interrupted stream's interaction is not continued from.
+    final rawId = assembler.lastMetadata?['interaction_id'];
+    if (incomplete == null && payload['store'] == true && rawId is String && rawId.isNotEmpty) {
+      yield LLMResponseChunk(interactionId: rawId);
     }
 
     yield LLMResponseChunk(isDone: true);

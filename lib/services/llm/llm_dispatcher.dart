@@ -752,6 +752,25 @@ class LLMDispatcher {
     return _validPin(menu, wireProtocol) ?? menu.auto;
   }
 
+  /// Whether a request for this (channel, model, kind, pin) rides the
+  /// Interactions wire — the chat route, or the image-protocol pin. The same
+  /// resolution [_usesGeminiInteractions] applies at send time, for UI that
+  /// must say something about the wire itself (the editor's server-side
+  /// session switch, which only this wire reads).
+  static bool usesGeminiInteractions({
+    required String channelType,
+    required String modelId,
+    String? tag,
+    String? wireProtocol,
+  }) {
+    final menu = protocolMenu(channelType, modelId, tag: tag);
+    final pinned = _validPin(menu, wireProtocol);
+    if (menu.surface == Surface.chat) {
+      return (pinned ?? menu.auto) == WireProtocol.geminiInteractions;
+    }
+    return pinned == WireProtocol.geminiInteractionsImage;
+  }
+
   /// The native image protocol serving this target — the model's pinned
   /// choice, else what auto resolves to (the vendor's first entry serving
   /// that model's family).

@@ -256,6 +256,227 @@ void main() {
     });
   });
 
+  group('server-side sessions', () {
+    // A stored turn: the server kept it, the app recorded its id.
+    LLMMessage storedTurn({String model = 'gemini-4-neon', String id = 'int_1'}) => LLMMessage(
+      role: LLMRole.assistant,
+      content: 'hello',
+      interactionId: id,
+      rawThinkingModelId: model,
+    );
+
+    test('the first stored turn replays in full with store: true', () {
+      final payload = prepareInteractionsPayload(
+        [LLMMessage(role: LLMRole.user, content: 'hi')],
+        null,
+        modelId: 'gemini-4-neon',
+        serverSession: true,
+      );
+      expect(payload['store'], true);
+      expect(payload.containsKey('previous_interaction_id'), isFalse);
+      expect(payload['input'], [
+        {
+          'type': 'user_input',
+          'content': [
+            {'type': 'text', 'text': 'hi'},
+          ],
+        },
+      ]);
+    });
+
+    test('a clean tail continues the stored turn with only the new steps', () {
+      final payload = prepareInteractionsPayload(
+        [
+          LLMMessage(role: LLMRole.user, content: 'hi'),
+          storedTurn(),
+          LLMMessage(role: LLMRole.user, content: 'next'),
+        ],
+        null,
+        modelId: 'gemini-4-neon',
+        serverSession: true,
+      );
+      expect(payload['store'], true);
+      expect(payload['previous_interaction_id'], 'int_1');
+      expect(payload['input'], [
+        {
+          'type': 'user_input',
+          'content': [
+            {'type': 'text', 'text': 'next'},
+          ],
+        },
+      ]);
+    });
+
+    test('a tool loop continues with the results alone; names come from the anchor', () {
+      final payload = prepareInteractionsPayload(
+        [
+          LLMMessage(role: LLMRole.user, content: 'weather?'),
+          LLMMessage(
+            role: LLMRole.assistant,
+            content: '',
+            interactionId: 'int_1',
+            rawThinkingModelId: 'gemini-4-neon',
+            toolCalls: [
+              LLMToolCall(id: 'call_1', name: 'get_weather', arguments: {'city': 'Paris'}),
+            ],
+            rawInteractionSteps: [
+              {'type': 'thought', 'signature': 'SIG-1'},
+              {
+                'type': 'function_call',
+                'id': 'call_1',
+                'name': 'get_weather',
+                'arguments': {'city': 'Paris'},
+              },
+            ],
+          ),
+          // Persisted without a name: the anchor's call supplies it.
+          LLMMessage(role: LLMRole.tool, content: '{"temp": 20}', toolCallId: 'call_1'),
+        ],
+        null,
+        modelId: 'gemini-4-neon',
+        serverSession: true,
+      );
+      expect(payload['previous_interaction_id'], 'int_1');
+      // The stored steps are the server's now — never resent beside the id.
+      expect(payload['input'], [
+        {
+          'type': 'function_result',
+          'call_id': 'call_1',
+          'name': 'get_weather',
+          'result': [
+            {'type': 'text', 'text': '{"temp": 20}'},
+          ],
+        },
+      ]);
+    });
+
+    test('several client steps after the anchor all ride the delta', () {
+      final payload = prepareInteractionsPayload(
+        [
+          LLMMessage(role: LLMRole.user, content: 'hi'),
+          storedTurn(),
+          LLMMessage(role: LLMRole.tool, content: '{}', toolCallId: 'c', toolName: 'f'),
+          LLMMessage(role: LLMRole.user, content: 'looked at the image'),
+          LLMMessage(role: LLMRole.user, content: 'next'),
+        ],
+        null,
+        modelId: 'gemini-4-neon',
+        serverSession: true,
+      );
+      expect(payload['previous_interaction_id'], 'int_1');
+      expect((payload['input'] as List).length, 3);
+    });
+
+    test('a model switch replays in full under store: true, without the id', () {
+      final payload = prepareInteractionsPayload(
+        [
+          LLMMessage(role: LLMRole.user, content: 'hi'),
+          storedTurn(),
+          LLMMessage(role: LLMRole.user, content: 'next'),
+        ],
+        null,
+        modelId: 'gemini-4-carbon',
+        serverSession: true,
+      );
+      expect(payload['store'], true);
+      expect(payload.containsKey('previous_interaction_id'), isFalse);
+      expect((payload['input'] as List).length, 3);
+    });
+
+    test('a stateless or rewritten last turn breaks the chain', () {
+      for (final last in [
+        // A turn produced with store: false — its id was never kept.
+        LLMMessage(role: LLMRole.assistant, content: 'hello'),
+        // A rewritten turn: the repair dropped the id with the raw steps.
+        LLMMessage(role: LLMRole.assistant, content: 'hello', rawThinkingModelId: 'gemini-4-neon'),
+      ]) {
+        final payload = prepareInteractionsPayload(
+          [
+            LLMMessage(role: LLMRole.user, content: 'hi'),
+            storedTurn(),
+            last,
+            LLMMessage(role: LLMRole.user, content: 'next'),
+          ],
+          null,
+          modelId: 'gemini-4-neon',
+          serverSession: true,
+        );
+        expect(payload.containsKey('previous_interaction_id'), isFalse);
+        expect((payload['input'] as List).length, 4);
+      }
+    });
+
+    test('an empty tail replays in full — there is nothing new to say', () {
+      final payload = prepareInteractionsPayload(
+        [LLMMessage(role: LLMRole.user, content: 'hi'), storedTurn()],
+        null,
+        modelId: 'gemini-4-neon',
+        serverSession: true,
+      );
+      expect(payload.containsKey('previous_interaction_id'), isFalse);
+      expect((payload['input'] as List).length, 2);
+    });
+
+    test('the switch off stays stateless even with ids in history', () {
+      final payload = prepareInteractionsPayload(
+        [
+          LLMMessage(role: LLMRole.user, content: 'hi'),
+          storedTurn(),
+          LLMMessage(role: LLMRole.user, content: 'next'),
+        ],
+        null,
+        modelId: 'gemini-4-neon',
+      );
+      expect(payload['store'], false);
+      expect(payload.containsKey('previous_interaction_id'), isFalse);
+      expect((payload['input'] as List).length, 3);
+    });
+
+    test('the fallback replay keeps store: true and drops only the id', () {
+      final payload = prepareInteractionsPayload(
+        [
+          LLMMessage(role: LLMRole.user, content: 'hi'),
+          storedTurn(),
+          LLMMessage(role: LLMRole.user, content: 'next'),
+        ],
+        null,
+        modelId: 'gemini-4-neon',
+        serverSession: true,
+        resumeServerSession: false,
+      );
+      expect(payload['store'], true);
+      expect(payload.containsKey('previous_interaction_id'), isFalse);
+      expect((payload['input'] as List).length, 3);
+    });
+  });
+
+  group('the stored interaction id', () {
+    test('survives persistence and the model-link rewrite', () {
+      final m = LLMMessage(
+        role: LLMRole.assistant,
+        content: 'hello',
+        interactionId: 'int_1',
+        rawThinkingModelId: 'gemini-4-neon',
+      );
+      final back = LLMMessage.fromJson(m.toJson());
+      expect(back.interactionId, 'int_1');
+      expect(back.rawThinkingModelId, 'gemini-4-neon');
+      expect(back.withModelDbId(7).interactionId, 'int_1');
+    });
+
+    test('an absent or empty id reads as null', () {
+      expect(
+        LLMMessage.fromJson(const {'role': 'assistant', 'content': 'x'}).interactionId,
+        isNull,
+      );
+      expect(
+        LLMMessage.fromJson(const {'role': 'assistant', 'content': 'x', 'interactionId': ''})
+            .interactionId,
+        isNull,
+      );
+    });
+  });
+
   group('interactionsThinkingLevel', () {
     String? level(GeminiThinkingGeneration g, ReasoningEffort? e) =>
         interactionsThinkingLevel(g, e);

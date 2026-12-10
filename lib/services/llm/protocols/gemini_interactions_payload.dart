@@ -11,13 +11,20 @@ import 'protocol.dart' show trimBaseUrl, upstreamUsage;
 /// network orchestration so the logic can be unit-tested directly.
 ///
 /// The Interactions wire is Google's current interface beside the classic
-/// `:generateContent` ([gemini_payload.dart]). It is **stateless** here
+/// `:generateContent` ([gemini_payload.dart]). By default it is **stateless**
 /// (`store: false`): the client owns the conversation and replays it as a
 /// `steps` array in `input`, the way the Responses API replays `input` items
 /// under `store: false`. The body (`model` + `input` steps), the typed SSE
 /// events and the replay carrier ([LLMMessage.rawInteractionSteps]) are all
 /// different from `generateContent`, which is why it is a protocol of its own
 /// rather than a flag on the ③ one.
+///
+/// The opt-in **server-side session** (`store: true`, the model editor's
+/// switch) lets the server keep each turn. The next request then carries
+/// `previous_interaction_id` and only the steps produced *since* that turn —
+/// the anchor rule is [_serverAnchor]. A session that cannot continue (model
+/// switch, rewritten history, a stateless turn in between) replays in full
+/// under `store: true` and starts a new chain; it never sends a stale id.
 ///
 /// Every structural key is spelled **snake_case** — the Interactions API's own
 /// convention (`system_instruction`, `generation_config`, `response_format`,
@@ -99,7 +106,32 @@ List<Map<String, String>> interactionsSafetySettings(dynamic raw) {
 /// future declaration may produce) passes through unchanged.
 bool interactionsModelStep(String? type) => type != 'user_input' && type != 'function_result';
 
-/// The Interactions request body for one stateless turn.
+/// The continuation anchor of a server-side session: the last assistant turn
+/// when it recorded an [LLMMessage.interactionId], the request goes to the
+/// model that produced it, and everything after it is client-owned steps
+/// (tool results and user input) — the only shape whose delta the server can
+/// append to the stored turn. `start` is the first conversation index to
+/// replay. Null when the session must be replayed in full: a stateless or
+/// rewritten last turn breaks the chain, and so does an empty tail (there is
+/// nothing new to say).
+({String id, int start})? _serverAnchor(List<LLMMessage> conversation, String? modelId) {
+  for (var i = conversation.length - 1; i >= 0; i--) {
+    final m = conversation[i];
+    if (m.role != LLMRole.assistant) continue;
+    final id = m.interactionId;
+    if (id == null) return null;
+    if (modelId != null && m.rawThinkingModelId != modelId) return null;
+    if (i + 1 >= conversation.length) return null;
+    for (var j = i + 1; j < conversation.length; j++) {
+      final role = conversation[j].role;
+      if (role != LLMRole.tool && role != LLMRole.user) return null;
+    }
+    return (id: id, start: i + 1);
+  }
+  return null;
+}
+
+/// The Interactions request body for one turn.
 ///
 /// [history] is the whole conversation; [modelId] is the model the request goes
 /// to (a replayed turn's carrier is echoed only to the model that produced it,
@@ -107,6 +139,11 @@ bool interactionsModelStep(String? type) => type != 'user_input' && type != 'fun
 /// `response_format: {type: "image"}` — it comes from the model descriptor's
 /// capabilities, never from the id. [stream] adds `stream: true` and asks for
 /// streamed function arguments so the assembler receives `arguments_delta`.
+///
+/// [serverSession] sends `store: true` and continues the stored chain when
+/// [_serverAnchor] finds one. [resumeServerSession] (default true) allows the
+/// continuation; the protocol's one-shot fallback after a rejected id passes
+/// false to replay in full under the same `store: true`.
 Map<String, dynamic> prepareInteractionsPayload(
   List<LLMMessage> history,
   Map<String, dynamic>? options, {
@@ -117,20 +154,27 @@ Map<String, dynamic> prepareInteractionsPayload(
   ReasoningEffort? reasoningEffort,
   int? outputCap,
   bool stream = false,
+  bool serverSession = false,
+  bool resumeServerSession = true,
 }) {
   final systemMessages = history.where((m) => m.role == LLMRole.system).toList();
   final conversation = history.where((m) => m.role != LLMRole.system).toList();
 
   // The tool name behind each call id, for a result persisted without one.
+  // Built over the whole conversation: a continued turn's results answer
+  // calls that live in the anchor turn, which is not replayed.
   final callNames = <String, String>{
     for (final m in conversation)
       for (final tc in m.toolCalls)
         if (tc.name.isNotEmpty) tc.id: tc.name,
   };
 
+  final anchor = serverSession && resumeServerSession ? _serverAnchor(conversation, modelId) : null;
+  final replayed = anchor == null ? conversation : conversation.sublist(anchor.start);
+
   final upscale = emitsImages && options?['imageTask'] == 'upscale';
   final input = <Map<String, dynamic>>[];
-  for (final msg in conversation) {
+  for (final msg in replayed) {
     if (msg.role == LLMRole.tool) {
       // A tool result → a `function_result` step. The official stateless
       // example sends the result as a text content array holding the JSON
@@ -296,9 +340,10 @@ Map<String, dynamic> prepareInteractionsPayload(
     if (generationConfig.isNotEmpty) 'generation_config': generationConfig,
     'response_format': ?responseFormat,
     'safety_settings': interactionsSafetySettings(options?[SafetySettings.paramKey]),
-    // Stateless: the client owns the history. Server-side sessions
-    // (`store: true` + `previous_interaction_id`) are a later round.
-    'store': false,
+    // Stateless by default: the client owns the history. The opt-in
+    // server-side session stores each turn and continues the last one.
+    'store': serverSession,
+    if (anchor != null) 'previous_interaction_id': anchor.id,
     if (stream) 'stream': true,
   };
 }

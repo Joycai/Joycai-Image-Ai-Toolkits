@@ -59,6 +59,7 @@ List<({LLMMessage message, int? origin})> _repairPairingWithOrigins(List<LLMMess
             rawModelParts: null,
             rawResponseItems: null,
             rawInteractionSteps: null,
+            interactionId: null,
             toolCalls: calls,
           );
     out.add((message: assistant, origin: i));
@@ -161,6 +162,7 @@ void _pairDanglingAskUser(
       rawModelParts: null,
       rawResponseItems: null,
       rawInteractionSteps: null,
+      interactionId: null,
       toolCalls: [
         for (final c in owning.toolCalls)
           if (c.id != callId) c,

@@ -210,6 +210,19 @@ class LLMMessage {
   /// are never in it — they are rebuilt from history on every request.
   final List<Map<String, dynamic>>? rawInteractionSteps;
 
+  /// The server-side interaction this assistant turn produced, when the
+  /// request went out with `store: true` on the Interactions wire — the
+  /// server keeps the turn and the next request continues it with
+  /// `previous_interaction_id` instead of replaying the history. Null on
+  /// every stateless turn (`store: false`): that interaction was not kept
+  /// and its id must never be continued from.
+  ///
+  /// Scoped by [rawThinkingModelId] like the verbatim carriers, and dropped
+  /// wherever history rewrites a turn ([rawInteractionSteps] goes for the
+  /// same reason): a rewritten turn is no longer the one the server stored.
+  /// Persisted so a restored session continues the server-side chain.
+  final String? interactionId;
+
   /// Tool calls carried by an assistant message (echoed back into history
   /// during an agent loop).
   final List<LLMToolCall> toolCalls;
@@ -249,6 +262,7 @@ class LLMMessage {
     this.rawModelParts,
     this.rawResponseItems,
     this.rawInteractionSteps,
+    this.interactionId,
     this.toolCalls = const [],
     this.toolCallId,
     this.toolName,
@@ -272,6 +286,7 @@ class LLMMessage {
     rawModelParts: rawModelParts,
     rawResponseItems: rawResponseItems,
     rawInteractionSteps: rawInteractionSteps,
+    interactionId: interactionId,
     toolCalls: toolCalls,
     toolCallId: toolCallId,
     toolName: toolName,
@@ -301,6 +316,9 @@ class LLMMessage {
     // Interactions' thought signatures must survive restarts like ③'s do.
     if (rawInteractionSteps != null && rawInteractionSteps!.isNotEmpty)
       'rawInteractionSteps': rawInteractionSteps,
+    // The server-side session chain survives restarts too — that is the
+    // point of the server owning the history.
+    if (interactionId != null) 'interactionId': interactionId,
     if (attachments.isNotEmpty)
       'attachments': attachments.map((a) => a.toJson()).whereType<Map<String, dynamic>>().toList(),
     if (toolCalls.isNotEmpty) 'toolCalls': toolCalls.map((c) => c.toJson()).toList(),
@@ -351,6 +369,9 @@ class LLMMessage {
             for (final step in json['rawInteractionSteps'] as List)
               if (step is Map) step.cast<String, dynamic>(),
           ]
+        : null,
+    interactionId: json['interactionId'] is String && (json['interactionId'] as String).isNotEmpty
+        ? json['interactionId'] as String
         : null,
     attachments: [
       for (final a in (json['attachments'] as List? ?? []))

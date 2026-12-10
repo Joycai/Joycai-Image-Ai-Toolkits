@@ -896,8 +896,8 @@ void main() {
       },
     );
 
-    test('this build writes schema 54 for Windows credential envelopes', () {
-      expect(DatabaseService.dbVersion, 54);
+    test('this build writes schema 55 for the Interactions session switch', () {
+      expect(DatabaseService.dbVersion, 55);
     });
   });
 }

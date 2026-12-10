@@ -360,6 +360,9 @@ LLMMessage _elide(LLMMessage m, {required bool bulk, required bool attachments})
       rawModelParts: null,
       rawResponseItems: null,
       rawInteractionSteps: null,
+      // The stored interaction holds the full file body too — a continued
+      // session would keep serving what this elision exists to drop.
+      interactionId: null,
       toolCalls: [
         for (final c in m.toolCalls)
           if (c.name == 'write_knowledge_file' &&

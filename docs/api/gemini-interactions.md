@@ -106,6 +106,23 @@ breaks the signature the backend validates. Built-in-tool steps
 unchanged. When switching models mid-session, the previous model's thought
 blocks are still resent (the backend manages compatibility).
 
+### Server-side sessions (`store: true`)
+
+`store: true` asks the server to keep the interaction. The next request sets
+`previous_interaction_id` to the stored interaction's `id` and sends only the
+steps produced since it (new `user_input` / `function_result`); the server
+appends them to the stored conversation. `system_instruction` and `tools` are
+still sent on every request. The app's anchor rule, the rewrite-drop invariant
+and the one-shot 400/404 fallback are in
+[`../architecture/llm-three-layer.md`](../architecture/llm-three-layer.md) §③′
+item 9.
+
+**Unverified** (no live key): whether an interaction stored under one API
+key/project can be continued under another (the app assumes not — a rejected
+id falls back to a full replay); how long stored interactions live; whether a
+`requires_action` interaction (stopped to call tools) continues with
+`function_result` steps the same way a `completed` one does.
+
 ## 4. SSE events
 
 Each event is a JSON object with an `event_type`:
@@ -170,3 +187,5 @@ model pages say to use background execution or set HTTP client timeouts to
 - `response_modalities` alongside a single image `response_format`.
 - AI Studio `generationConfig.responseFormat.image.mimeType` (the
   `generateContent`-side image MIME control) — needs an AI Studio key.
+- Server-side sessions: id scope across keys/projects, stored-interaction
+  lifetime, and continuing a `requires_action` interaction (§3).

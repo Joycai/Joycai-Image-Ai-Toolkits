@@ -2240,6 +2240,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get enableWebSearchDesc => '允许服务商在作答过程中自行搜索网页。按额外 token 计费，并会代你抓取网页。';
 
   @override
+  String get serverSession => '服务端会话';
+
+  @override
+  String get serverSessionDesc => '让 Google 在其服务器上保存并续接这段对话的历史。关闭时由应用自存历史，每次请求完整重放。';
+
+  @override
   String get enableWebSearchTracelessHint => '此协议下搜索是无痕的：不返回来源或角标，也无从判断是否真的搜索过。';
 
   @override
@@ -9265,6 +9271,12 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get enableWebSearchDesc => '允許服務商在作答過程中自行搜尋網頁。按額外 token 計費，並會代你抓取網頁。';
+
+  @override
+  String get serverSession => '伺服器端工作階段';
+
+  @override
+  String get serverSessionDesc => '讓 Google 在其伺服器上儲存並續接這段對話的歷史。關閉時由應用程式自存歷史，每次請求完整重放。';
 
   @override
   String get enableWebSearchTracelessHint => '此協議下搜尋是無痕的：不回傳來源或角標，也無從判斷是否真的搜尋過。';

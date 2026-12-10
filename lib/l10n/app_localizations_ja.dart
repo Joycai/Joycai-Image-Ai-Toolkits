@@ -2251,6 +2251,13 @@ class AppLocalizationsJa extends AppLocalizations {
   String get enableWebSearchDesc => '回答中にプロバイダー自身がウェブ検索を実行します。追加トークンとして課金され、代理でページを取得します。';
 
   @override
+  String get serverSession => 'サーバー側セッション';
+
+  @override
+  String get serverSessionDesc =>
+      'Google のサーバーにこの会話の履歴を保存し、続きをサーバー側で引き継ぎます。オフの場合はアプリが履歴を保存し、毎リクエストで再送します。';
+
+  @override
   String get enableWebSearchTracelessHint => 'このプロトコルでは検索の痕跡が残りません。出典や引用は返されず、実際に検索が行われたかも確認できません。';
 
   @override

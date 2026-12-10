@@ -79,6 +79,7 @@ extension _RouteSections on _ModelEditDialogState {
       wireProtocol = moved.wireProtocol;
       _parked = ModelRoutes.parked(moved);
       reasoningEffort = moved.reasoningEffort;
+      serverSession = moved.serverSession;
       final cap = moved.maxOutputTokens;
       outputCapSpecified = cap != null && cap > 0;
       outputCapCtrl.text = outputCapSpecified ? '$cap' : '';
@@ -207,6 +208,7 @@ extension _RouteSections on _ModelEditDialogState {
       RouteParamField.reasoningEffort => l10n.reasoningEffort,
       RouteParamField.thinking => l10n.enableThinking,
       RouteParamField.maxOutputTokens => l10n.outputCap,
+      RouteParamField.serverSession => l10n.serverSession,
     };
     String? valueText(RouteParamField f, Object? v, {required bool onOff}) {
       if (v == null || v == false) return null;
@@ -218,6 +220,7 @@ extension _RouteSections on _ModelEditDialogState {
         ),
         RouteParamField.thinking => l10n.reasoningEffortOn,
         RouteParamField.maxOutputTokens => formatGroupedTokens(v as int),
+        RouteParamField.serverSession => l10n.reasoningEffortOn,
       };
     }
 
