@@ -37,7 +37,9 @@ enum ModelTag {
 class AppConstants {
   // UI Defaults
   static const int maxConcurrency = 8;
-  static const int workbenchTabCount = 6;
+  static const int workbenchTabCount = 7;
+  // New tabs append persisted IDs; the toolbar controls their visual order.
+  static const int workbenchImageProcessingTab = 6;
 
   // Padding, radius, opacity and font-size constants used to live here and
   // had no call sites at all — the app measured itself in literals instead.

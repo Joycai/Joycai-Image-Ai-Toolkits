@@ -34,7 +34,8 @@
 | 设计 | NB3 操作与服务端会话开关的 UI 设计稿（`docs/plans/` 下的 brief） | ✅ 设计稿已出：`docs/plans/2026-12-nb3-operations-ui.md`（仅设计，不实现；基线存 `2026-12-nb3-baseline/`；沿用 Seedream 任务控件与拆图层结果先例） |
 | P2 | 服务端会话：`server_session` 列（v55）+ RouteParams 停放 + 编辑器开关（仅 Interactions 面）+ 锚点续接 + 改写丢 id + 400/404 一次性全量重试 | ✅ 完成（分支 `codex/gemini-interactions-sessions`；不变量记入三层架构文档 §③′ 第 1/9 条，协议事实与未实测项记入 api 文档 §3/§8） |
 | P3 首片 | NB3 放大：`imageTask` 下拉（generate/upscale）、2K/4K/8K、无提示词、快照兼容、协议编码与 MCP schema | 实现于 `codex/nb3-upscale`；线上未实测 |
-| P3 余–P4 | 抠图/分割、图层拆分、蒙版、SVG、感知/续编辑 | 不在本轮；掩膜来源决策仍待用户定；任务主控件已按推荐下拉实现待确认 |
+| P3 余 | 抠图/分割、图层拆分 | 独立工作台已接入；Vertex global `generateContent` 合成图冒烟通过，Interactions 图像线路未实测，详见 [NB3 API](../api/nano-banana-3.md#cutout-segmentation-and-layer-workspace) |
+| P4 | 蒙版、SVG、感知/续编辑 | 不在本轮；掩膜来源决策仍待用户定 |
 
 ## 落地备注（2026-12-10）
 

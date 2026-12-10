@@ -129,6 +129,15 @@ Future<void> showImageCardContextMenu(
           },
         ),
       ]),
+    if (!isVideo && !multi)
+      AppGlassMenuItem(
+        icon: Icons.layers_outlined,
+        label: l10n.wbImageProcessing,
+        onSelected: () {
+          appState.setWorkbenchTab(AppConstants.workbenchImageProcessingTab);
+          appState.imageProcessingState.addSource(imageFile.path);
+        },
+      ),
     if (isVideo && !multi) ...[
       AppGlassMenuItem(
         icon: Icons.edit_outlined,

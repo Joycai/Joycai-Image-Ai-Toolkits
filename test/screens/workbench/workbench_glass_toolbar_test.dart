@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:joycai_image_ai_toolkits/core/constants.dart';
 import 'package:joycai_image_ai_toolkits/l10n/app_localizations.dart';
 import 'package:joycai_image_ai_toolkits/l10n/localizations_delegates.dart';
 import 'package:joycai_image_ai_toolkits/models/app_image.dart';
@@ -63,7 +64,7 @@ void main() {
     double controlsWidth = 0,
     bool hasLeftPanel = true,
   }) async {
-    tester.view.physicalSize = const Size(1800, 900);
+    tester.view.physicalSize = const Size(2100, 900);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
@@ -77,7 +78,11 @@ void main() {
       appState.galleryState.setViewMode(GalleryViewMode.temp);
     }
 
-    final tabController = TabController(length: 6, vsync: const TestVSync(), initialIndex: tab);
+    final tabController = TabController(
+      length: AppConstants.workbenchTabCount,
+      vsync: const TestVSync(),
+      initialIndex: tab,
+    );
     addTearDown(tabController.dispose);
     lastController = tabController;
 
@@ -128,9 +133,13 @@ void main() {
       find.text('Tools').evaluate().isNotEmpty ||
       find.byIcon(Icons.handyman_outlined).evaluate().isNotEmpty;
 
-  /// The view switch (全部来源 / 全部结果 / 工作区): the one three-item
-  /// segmented control, found by shape because it may be showing icons.
-  final viewSwitch = find.byWidgetPredicate((w) => w is GlassSegmented && w.segments.length == 3);
+  /// The gallery view switch uses enum values; both navigation strips use ints.
+  final viewSwitch = find.byWidgetPredicate(
+    (w) => w is GlassSegmented && w is! GlassSegmented<int>,
+  );
+  final modeSwitch = find.byWidgetPredicate(
+    (w) => w is GlassSegmented<int> && w.segments.any((s) => s.value == WorkbenchTab.video),
+  );
   bool viewLabelsShown(WidgetTester tester) => tester.widget<GlassSegmented>(viewSwitch).showLabels;
 
   Future<void> openMore(WidgetTester tester) async {
@@ -139,7 +148,7 @@ void main() {
   }
 
   testWidgets('a roomy bar lays everything out inline, labels and all', (tester) async {
-    await pumpAtWidth(tester, 1750);
+    await pumpAtWidth(tester, 2000);
 
     expect(tester.takeException(), isNull);
     expect(toolLabelsShown(), isTrue);
@@ -148,6 +157,21 @@ void main() {
     expect(findTooltip('Thumbnail Size'), findsOneWidget);
     expect(findTooltip('Import from Gallery'), findsOneWidget);
     expect(toolsCollapsed(), isFalse);
+  });
+
+  testWidgets('processing is between image and video without moving persisted IDs', (tester) async {
+    await pumpAtWidth(tester, 390, phone: true);
+    final switcher = tester.widget<GlassSegmented<int>>(modeSwitch);
+    expect(switcher.segments.map((s) => s.value), [0, 6, 5]);
+    await tester.tap(find.byIcon(Icons.layers_outlined));
+    await tester.pumpAndSettle();
+    expect(lastController.index, WorkbenchTab.imageProcessing);
+    expect(viewSwitch, findsNothing);
+    await tester.tap(find.byIcon(Icons.movie_outlined));
+    await tester.pumpAndSettle();
+    expect(lastController.index, WorkbenchTab.video);
+    expect(viewSwitch, findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a squeezed bar collapses to its floor without overflowing', (tester) async {
@@ -440,7 +464,7 @@ void main() {
   });
 
   testWidgets("the strip's gallery item returns a tool tab to the gallery", (tester) async {
-    await pumpAtWidth(tester, 1700, tab: WorkbenchTab.crop);
+    await pumpAtWidth(tester, 2000, tab: WorkbenchTab.crop);
 
     await tester.tap(find.text('Gallery'));
     await tester.pump();
@@ -456,9 +480,10 @@ void main() {
       WorkbenchTab.crop,
       WorkbenchTab.assistant,
       WorkbenchTab.video,
+      WorkbenchTab.imageProcessing,
     ];
     var comparedLabelled = false;
-    for (final width in [900.0, 1200.0, 1500.0, 1700.0]) {
+    for (final width in [900.0, 1200.0, 1500.0, 1700.0, 2000.0]) {
       final rects = <Rect>[];
       bool labelled = true;
       for (final tab in allTabs) {
@@ -474,7 +499,7 @@ void main() {
       }
       comparedLabelled |= labelled;
     }
-    expect(comparedLabelled, isTrue, reason: 'no width kept the labelled strip on all six tabs');
+    expect(comparedLabelled, isTrue, reason: 'no width kept the labelled strip on all tabs');
   });
 
   group('the tool-controls slot', () {
@@ -484,7 +509,7 @@ void main() {
     testWidgets('a tool tab hands the rest of the bar to its controls', (tester) async {
       await pumpAtWidth(
         tester,
-        1750,
+        2000,
         tab: WorkbenchTab.crop,
         controls: const Text('TOOL CONTROLS'),
         controlsWidth: 200,

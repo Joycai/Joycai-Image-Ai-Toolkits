@@ -7081,4 +7081,154 @@ class AppLocalizationsJa extends AppLocalizations {
   String gallerySortTooltip(String field, String direction) {
     return '並べ替え：$field（$direction）';
   }
+
+  @override
+  String get wbImageProcessing => '切り抜き・分解';
+
+  @override
+  String get ipCutout => '切り抜き';
+
+  @override
+  String get ipSegment => '分割';
+
+  @override
+  String get ipLayers => 'レイヤー分解';
+
+  @override
+  String get ipSources => '元画像一覧';
+
+  @override
+  String get ipPickSource => '元画像を選択';
+
+  @override
+  String get ipOriginal => '元画像';
+
+  @override
+  String get ipResult => '結果';
+
+  @override
+  String get ipBoth => '並べて表示';
+
+  @override
+  String get ipConfig => '処理設定';
+
+  @override
+  String get ipJumpConfig => '処理設定 ↓';
+
+  @override
+  String get ipSubject => '残す被写体';
+
+  @override
+  String get ipSubjectHint => '残したいものを説明';
+
+  @override
+  String get ipTargetCount => '対象の数';
+
+  @override
+  String get ipLayerCount => '前景レイヤー数';
+
+  @override
+  String ipTargetNumber(int number) {
+    return '対象 $number';
+  }
+
+  @override
+  String ipLayerNumber(int number) {
+    return 'レイヤー $number';
+  }
+
+  @override
+  String get ipBackground => '補完した背景';
+
+  @override
+  String get ipBottomToTop => '前景レイヤーを下から順に指定します。';
+
+  @override
+  String get ipMark => '被写体に印を付ける';
+
+  @override
+  String get ipMarkHint => '元画像をクリックして被写体に印を付けます（最大8点）。';
+
+  @override
+  String get ipNoModel => '対応モデルなし';
+
+  @override
+  String get ipChooseModel => '対応モデルを選択';
+
+  @override
+  String get ipEmptySource => 'まず元画像を選択してください。';
+
+  @override
+  String get ipEmptyResult => '処理するとここで結果を表示・保存できます。';
+
+  @override
+  String get ipMissingTargets => 'すべての処理対象を記入してください。';
+
+  @override
+  String get ipLoadingSource => '元画像を開いています…';
+
+  @override
+  String get ipRun => '処理を開始';
+
+  @override
+  String ipRunProgress(int done, int total) {
+    return '処理済み $done / $total';
+  }
+
+  @override
+  String get ipCostHint => '出力ごとにモデルを1回呼び出します。位置や大きさは近似です。採用前に確認してください。';
+
+  @override
+  String get ipComposite => '合成プレビュー';
+
+  @override
+  String get ipSavePng => 'PNG を保存';
+
+  @override
+  String get ipSaved => 'PNG を保存しました';
+
+  @override
+  String get ipRerun => 'この項目を再処理';
+
+  @override
+  String get ipRerunAll => 'すべて再処理';
+
+  @override
+  String get ipReview => 'バージョンを比較';
+
+  @override
+  String get ipCurrent => '現在の版';
+
+  @override
+  String get ipCandidate => '候補版';
+
+  @override
+  String get ipNoCandidate => '候補を生成すると比較できます。';
+
+  @override
+  String get ipCorrection => '修正指示（任意）';
+
+  @override
+  String get ipGenerateCandidate => '候補を生成';
+
+  @override
+  String get ipAdopt => '候補を採用';
+
+  @override
+  String get ipReviewScope => '候補を採用した場合のみ現在の結果が置き換わります。';
+
+  @override
+  String get ipBadSource => '画像を開けません。2400万画素以下の静止画を選択してください。';
+
+  @override
+  String get ipBadOutput => 'モデルから利用可能な画像が返りませんでした。';
+
+  @override
+  String get ipBadAlpha => '返された画像が透過条件を満たしません。';
+
+  @override
+  String get ipBadAlignment => '返されたキャンバスの比率が元画像と異なります。';
+
+  @override
+  String get ipFailed => '処理に失敗しました。モデル設定を確認するか、再試行してください。';
 }

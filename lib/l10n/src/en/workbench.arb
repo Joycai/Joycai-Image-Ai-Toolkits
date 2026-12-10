@@ -1512,5 +1512,77 @@
         "type": "String"
       }
     }
-  }
+  },
+  "wbImageProcessing": "Cutout / Split",
+  "ipCutout": "Cutout",
+  "ipSegment": "Segment",
+  "ipLayers": "Layers",
+  "ipSources": "Source images",
+  "ipPickSource": "Choose image",
+  "ipOriginal": "Original",
+  "ipResult": "Result",
+  "ipBoth": "Both",
+  "ipConfig": "Processing settings",
+  "ipJumpConfig": "Processing settings ↓",
+  "ipSubject": "Subject to keep",
+  "ipSubjectHint": "Describe what to keep",
+  "ipTargetCount": "Number of targets",
+  "ipLayerCount": "Foreground layers",
+  "ipTargetNumber": "Target {number}",
+  "@ipTargetNumber": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "ipLayerNumber": "Layer {number}",
+  "@ipLayerNumber": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "ipBackground": "Reconstructed background",
+  "ipBottomToTop": "Name foreground layers from bottom to top.",
+  "ipMark": "Mark subject",
+  "ipMarkHint": "Click the original to mark the subject. Up to eight points.",
+  "ipNoModel": "No compatible model",
+  "ipChooseModel": "Choose a compatible model",
+  "ipEmptySource": "Choose a source image to get started.",
+  "ipEmptyResult": "Run processing to preview and save results here.",
+  "ipMissingTargets": "Describe each target before running.",
+  "ipLoadingSource": "Opening image…",
+  "ipRun": "Start processing",
+  "ipRunProgress": "Processed {done} / {total}",
+  "@ipRunProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "ipCostHint": "Each output uses one model request. Position and scale are approximate; review before adopting.",
+  "ipComposite": "Composite",
+  "ipSavePng": "Save PNG",
+  "ipSaved": "PNG saved",
+  "ipRerun": "Rerun item",
+  "ipRerunAll": "Rerun all",
+  "ipReview": "Compare versions",
+  "ipCurrent": "Current",
+  "ipCandidate": "Candidate",
+  "ipNoCandidate": "Generate a candidate to compare.",
+  "ipCorrection": "Optional correction",
+  "ipGenerateCandidate": "Generate candidate",
+  "ipAdopt": "Adopt candidate",
+  "ipReviewScope": "The current result changes only when you adopt a candidate.",
+  "ipBadSource": "This image could not be opened. Choose a still image under 24 megapixels.",
+  "ipBadOutput": "The model did not return a usable image.",
+  "ipBadAlpha": "The returned image does not have the required transparency.",
+  "ipBadAlignment": "The returned canvas does not match the original proportions.",
+  "ipFailed": "Processing failed. Check the model or try again."
 }

@@ -11,6 +11,7 @@ import '../core/thumbnail_fit.dart';
 import '../l10n/app_localizations.dart';
 import '../models/app_image.dart';
 import '../models/image_output_config.dart';
+import '../models/image_processing.dart';
 import '../models/llm_channel.dart';
 import '../models/llm_model.dart';
 import '../models/pricing_group.dart';
@@ -37,6 +38,7 @@ import '../services/llm/model_family.dart';
 import '../services/llm/model_routes.dart';
 import '../services/llm/param_spec.dart';
 import '../services/llm/protocols/dashscope_upload.dart';
+import '../services/media/image_processing_workspace_service.dart';
 import '../services/media/video_source_probe.dart';
 import '../services/system/font_service.dart';
 import '../services/system/notification_service.dart';
@@ -46,6 +48,7 @@ import 'downloader_state.dart';
 import 'file_browser_state.dart';
 import 'file_staging_state.dart';
 import 'gallery_state.dart';
+import 'image_processing_state.dart';
 import 'log_state.dart';
 import 'mcp_server_state.dart';
 import 'model_list_state.dart';
@@ -81,6 +84,7 @@ class AppState extends ChangeNotifier {
   /// survives those is the entire feature.
   final FileStagingState fileStagingState;
   final WorkbenchUIState workbenchUIState;
+  final ImageProcessingState imageProcessingState;
   final TaskListState taskListState;
   final ModelListState modelListState;
 
@@ -115,6 +119,7 @@ class AppState extends ChangeNotifier {
       fileBrowserState = FileBrowserState(database: database),
       fileStagingState = FileStagingState(database: database),
       workbenchUIState = WorkbenchUIState(database: database),
+      imageProcessingState = ImageProcessingState(ImageProcessingService(database: database)),
       taskListState = TaskListState(database: database),
       modelListState = ModelListState(database: database),
       uiPrefs = UiPrefs(database: database) {
@@ -479,6 +484,42 @@ class AppState extends ChangeNotifier {
     );
   }
 
+  /// Exact configured routes, not catalogue names or editable profile labels.
+  List<ImageProcessingModel> get imageProcessingModels {
+    final options = <ImageProcessingModel>[];
+    final dispatcher = LLMDispatcher();
+    for (final model in _imageModels) {
+      final id = model.id;
+      final channel = _channels.where((c) => c.id == model.channelId).firstOrNull;
+      if (id == null || channel == null) continue;
+      final route = RoutedChannel.forModel(channel, model);
+      if (route.missing) continue;
+      final modes = dispatcher.imageProcessingModes(
+        LLMModelConfig(
+          modelId: model.modelId,
+          channelType: route.channelType,
+          endpoint: route.endpoint,
+          apiKey: channel.apiKey,
+          tag: model.tag,
+          wireProtocol: route.wireProtocol,
+          faceBases: route.faceBases,
+          generationProfile: generationProfileFor(id),
+        ),
+      );
+      if (modes.isNotEmpty) {
+        options.add(
+          ImageProcessingModel(
+            id: id,
+            model: model.modelName.isEmpty ? model.modelId : model.modelName,
+            channel: channel.displayName,
+            modes: modes,
+          ),
+        );
+      }
+    }
+    return options;
+  }
+
   bool isVideoCompatibleModel(int? modelDbId) {
     if (modelDbId == null) return false;
     final model = _models.cast<LLMModel?>().firstWhere(
@@ -511,6 +552,7 @@ class AppState extends ChangeNotifier {
     unawaited(mcpServer.shutdown());
     mcpServer.dispose();
     galleryState.dispose();
+    imageProcessingState.dispose();
     fileBrowserState.dispose();
     fileStagingState.dispose();
     logState.dispose();
@@ -844,6 +886,10 @@ class AppState extends ChangeNotifier {
   /// [systemTemplateType] asks the prompt library to open on its system
   /// templates filtered to that type; it means nothing to another screen.
   void navigateToScreen(int index, {String? systemTemplateType}) {
+    if (index != activeScreenIndex &&
+        workbenchTabIndex == AppConstants.workbenchImageProcessingTab) {
+      imageProcessingState.leave();
+    }
     activeScreenIndex = index;
     _pendingSystemTemplateType = systemTemplateType;
     notifyListeners();
@@ -857,6 +903,10 @@ class AppState extends ChangeNotifier {
   }
 
   void setWorkbenchTab(int index) {
+    if (workbenchTabIndex == AppConstants.workbenchImageProcessingTab &&
+        index != workbenchTabIndex) {
+      imageProcessingState.leave();
+    }
     workbenchTabIndex = index.clamp(0, AppConstants.workbenchTabCount - 1);
     _db.saveSetting('workbench_tab_index', workbenchTabIndex.toString());
     notifyListeners();

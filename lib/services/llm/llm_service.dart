@@ -146,6 +146,7 @@ class LLMService {
     List<LLMTool>? tools,
     bool useStream = true,
     bool Function()? isCancelled,
+    bool requireImageProcessing = false,
     // Called with [LLMResponseChunk.toolArgumentChars] as a streamed call
     // grows. Progress for display only; restarts from zero on a retry.
     void Function(int chars)? onToolArgumentChars,
@@ -155,6 +156,9 @@ class LLMService {
       logger: (msg, {level = 'INFO'}) => _emitLog(msg, level: level, contextId: contextId),
       options: options,
     );
+    if (requireImageProcessing && !_dispatcher.canProcessImage(config)) {
+      throw LLMApiException('The selected route no longer supports image processing.');
+    }
     options = await _imageTimeoutOptions(config, options);
     // Tool calling reaches the streaming surface only where the protocol
     // assembles calls out of deltas — every chat family does now, but

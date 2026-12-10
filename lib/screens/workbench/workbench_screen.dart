@@ -47,6 +47,7 @@ import 'assistant/optimizer_left_panel.dart';
 import 'assistant/prompt_optimizer_toolbar.dart';
 import 'assistant/prompt_optimizer_view.dart';
 import 'gallery.dart';
+import 'image_processing/image_processing_workspace.dart';
 import 'unified_sidebar.dart';
 import 'widgets/compare/comparator_toolbar.dart';
 import 'widgets/compare/comparator_view.dart';
@@ -646,6 +647,13 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> with SingleTickerProv
         centerContent = const VideoGalleryArea();
         showRightPanel = !isNarrow;
         showLeftPanel = appState.isSidebarExpanded;
+      case WorkbenchTab.imageProcessing:
+        centerContent = ImageProcessingWorkspace(
+          state: appState.imageProcessingState,
+          models: appState.imageProcessingModels,
+        );
+        showRightPanel = false;
+        showLeftPanel = false;
       default:
         centerContent = Center(child: Text(AppLocalizations.of(context)!.comingSoon));
         showRightPanel = false;
@@ -694,7 +702,10 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> with SingleTickerProv
       centerScrollsUnderToolbar: isGalleryTab,
       hasLeftPanel:
           tab == WorkbenchTab.image || tab == WorkbenchTab.video || tab == WorkbenchTab.assistant,
-      hasRightPanel: tab != WorkbenchTab.mask && tab != WorkbenchTab.crop,
+      hasRightPanel:
+          tab != WorkbenchTab.mask &&
+          tab != WorkbenchTab.crop &&
+          tab != WorkbenchTab.imageProcessing,
       rightPanelTitle: isGalleryTab ? l10n.wbGenerationConfig : null,
       leftPanel: leftPanel,
       centerContent: centerContent,

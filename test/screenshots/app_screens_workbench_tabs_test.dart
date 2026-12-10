@@ -11,6 +11,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:joycai_image_ai_toolkits/core/constants.dart';
 import 'package:joycai_image_ai_toolkits/state/app_state.dart';
 import 'package:joycai_image_ai_toolkits/state/workbench_ui_state.dart';
 import 'package:material_ui/material_ui.dart';
@@ -60,6 +61,23 @@ void main() {
         );
       });
     }
+  }
+
+  for (final size in [kShotSizes.first, kShotSizes.last]) {
+    testWidgets('workbench · imageProcessing native toolbar @ ${size.label}', (tester) async {
+      await shoot(
+        tester,
+        env: env,
+        screen: AppScreen.workbench,
+        size: size,
+        suffix: 'imageProcessing',
+        before: (_) async {
+          final state = AppState();
+          state.setWorkbenchTab(AppConstants.workbenchImageProcessingTab);
+          await state.imageProcessingState.addSource(env.fixtureImagePaths.first);
+        },
+      );
+    });
   }
 
   // The prompt assistant at iPad width. It is the only tab that keeps both side
