@@ -2096,6 +2096,17 @@ class AppLocalizationsEn extends AppLocalizations {
       'Stored unencrypted in this app\'s database on this device, protected only by your account\'s file permissions. Never written to backups; sent only to this provider.';
 
   @override
+  String get serviceAccountImport => 'Import service account JSON';
+
+  @override
+  String serviceAccountLoaded(String email, String project) {
+    return 'Service account $email · project $project. Access tokens are issued automatically.';
+  }
+
+  @override
+  String get serviceAccountInvalid => 'This file is not a Google Cloud service account key.';
+
+  @override
   String get nameHint => 'e.g. My Production API';
 
   @override

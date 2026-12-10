@@ -1183,6 +1183,19 @@
   "anthropicV1Hint": "提示：Anthropic 端點通常以「/v1」結尾",
   "dashscopeApiV1Hint": "提示：DashScope 原生端點以「/api/v1」結尾",
   "apiKeyStorageNotice": "金鑰以明文儲存在本機的應用程式資料庫中，只受系統帳戶的檔案權限保護；不會寫入備份，只會傳送給該服務商。",
+  "serviceAccountImport": "匯入服務帳戶 JSON",
+  "serviceAccountLoaded": "服務帳戶 {email} · 專案 {project}，存取權杖自動簽發。",
+  "@serviceAccountLoaded": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      },
+      "project": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceAccountInvalid": "此檔案不是 Google Cloud 服務帳戶金鑰。",
   "nameHint": "例如：我的正式版 API",
   "enableDiscoveryDesc": "從此端點自動列出可用的模型",
   "tagHint": "例如：GPT4、Local 等。",

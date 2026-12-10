@@ -19,6 +19,14 @@ git show 59e392c:docs/plans/2026-09-large-file-split.md          # 大文件拆�
 留在这份文件里的，是**不随代码走的那部分**：哪一轮做了什么、结论现在住在哪、
 以及还欠什么。
 
+## 2026-12-11 · Vertex AI 服务账号 JSON 认证
+
+- Google Cloud（Vertex）渠道的 API Key 位置可导入服务账号 JSON，压缩成单行存入原有 `apiKey` 列，无迁移。
+  请求前由 `GoogleServiceAccountAuth` 换取 `ya29.*` token（内存缓存、到期前 5 分钟刷新，不落盘），
+  接在 `LLMService._resolveConfig`、`LLMDispatcher.discoverModels` 与 `ChannelProbeService.probe`。
+  协议细节见 [Vertex API](../api/google-cloud-vertex.md)。
+- **仍欠**：用真实服务账号做线上冒烟；首次运行向导（`setup_wizard.dart`）暂不提供导入按钮。
+
 ## 2026-12-10 · Nano Banana 3 抠图 / 拆分
 
 - 工作台新增独立模式（图像 → 抠图 / 拆分 → 视频）；保留原有工具的索引与快捷键。

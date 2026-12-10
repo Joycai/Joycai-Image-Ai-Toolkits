@@ -2033,6 +2033,17 @@ class AppLocalizationsJa extends AppLocalizations {
       'キーは暗号化されずにこの端末のアプリのデータベースに保存され、アカウントのファイル権限でのみ保護されます。バックアップには含まれず、このプロバイダーにのみ送信されます。';
 
   @override
+  String get serviceAccountImport => 'サービスアカウント JSON をインポート';
+
+  @override
+  String serviceAccountLoaded(String email, String project) {
+    return 'サービスアカウント $email・プロジェクト $project。アクセストークンは自動で発行されます。';
+  }
+
+  @override
+  String get serviceAccountInvalid => 'このファイルは Google Cloud のサービスアカウントキーではありません。';
+
+  @override
   String get nameHint => '例：本番API';
 
   @override

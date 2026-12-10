@@ -14,6 +14,8 @@
 /// by the dispatcher, or in a declarative flag on this profile.
 library;
 
+import 'google_service_account_key.dart';
+
 /// The wire-protocol family a vendor serves (**layer 1** identity).
 ///
 /// * [openai] — OpenAI-style REST: `/chat/completions` (+ the sibling
@@ -205,7 +207,8 @@ enum AuthScheme {
   /// Google Cloud Vertex AI / Gemini Enterprise Agent Platform auth: sends an
   /// OAuth2 access token (`ya29.*`) as `Authorization: Bearer <token>`, or a
   /// Google Cloud API key as `x-goog-api-key` — never both, and never `?key=`
-  /// in the query string.
+  /// in the query string. A service-account JSON key is exchanged for such a
+  /// token before the request (`GoogleServiceAccountAuth`).
   googleCloud,
 
   /// Anthropic's `x-api-key` plus the mandatory `anthropic-version` header,
@@ -640,6 +643,12 @@ class VendorProfile {
       case AuthScheme.googleApiKey:
         return {'Content-Type': 'application/json', if (keyed) 'x-goog-api-key': apiKey};
       case AuthScheme.googleCloud:
+        // A service-account document is exchanged for a token before the
+        // request (GoogleServiceAccountAuth); if one still arrives here,
+        // sending its private key as a credential would be a leak.
+        if (GoogleServiceAccountKey.looks(apiKey)) {
+          return {'Content-Type': 'application/json'};
+        }
         return {
           'Content-Type': 'application/json',
           if (keyed)
@@ -686,6 +695,7 @@ class VendorProfile {
       case AuthScheme.googleApiKeyWithBearerFallback:
         return {'x-goog-api-key': apiKey};
       case AuthScheme.googleCloud:
+        if (GoogleServiceAccountKey.looks(apiKey)) return const {};
         return _isGoogleOAuthToken(apiKey)
             ? {'Authorization': 'Bearer $apiKey'}
             : {'x-goog-api-key': apiKey};

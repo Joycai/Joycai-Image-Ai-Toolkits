@@ -1183,6 +1183,19 @@
   "anthropicV1Hint": "ヒント：Anthropic のエンドポイントは通常「/v1」で終わります",
   "dashscopeApiV1Hint": "ヒント：DashScope ネイティブのエンドポイントは「/api/v1」で終わります",
   "apiKeyStorageNotice": "キーは暗号化されずにこの端末のアプリのデータベースに保存され、アカウントのファイル権限でのみ保護されます。バックアップには含まれず、このプロバイダーにのみ送信されます。",
+  "serviceAccountImport": "サービスアカウント JSON をインポート",
+  "serviceAccountLoaded": "サービスアカウント {email}・プロジェクト {project}。アクセストークンは自動で発行されます。",
+  "@serviceAccountLoaded": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      },
+      "project": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceAccountInvalid": "このファイルは Google Cloud のサービスアカウントキーではありません。",
   "nameHint": "例：本番API",
   "enableDiscoveryDesc": "このエンドポイントから利用可能なモデルを自動的にリストアップする",
   "tagHint": "例：GPT4, Local, など",

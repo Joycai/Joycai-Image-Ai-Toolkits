@@ -20,6 +20,7 @@ All native Gemini calls append `/models/{MODEL_ID}:generateContent` or `/models/
 
 - **API Key**: Sent in header `x-goog-api-key: <API_KEY>`. Do **not** send `Authorization: Bearer` with an API key, and avoid leaking keys in query strings (`?key=`).
 - **OAuth 2.0 Access Token (ADC / IAM)**: Short-lived `ya29.*` tokens (for example from `gcloud auth print-access-token`) are sent in `Authorization: Bearer <ACCESS_TOKEN>` without `x-goog-api-key`. Supported on Project + Location endpoints (Express Mode uses API keys).
+- **Service account JSON**: the channel's API key field may hold a complete service-account key document (the IAM-downloaded JSON, `type: "service_account"`, imported with the file button and stored compacted on one line in the existing `apiKey` column). Before each request the app signs a JWT with the private key and exchanges it at `oauth2.googleapis.com` (scope `https://www.googleapis.com/auth/cloud-platform`, through the channel's proxy), then sends the resulting `ya29.*` token as above. Tokens are cached in memory per `client_email|private_key_id` and renewed five minutes before expiry; they are never persisted. The first exchange also triggers the app's AI-consent prompt for `oauth2.googleapis.com`. A document is never sent as a credential header. Project endpoints only; Express Mode still needs an API key.
 
 ## 3. Schema Differences vs AI Studio (`generativelanguage.googleapis.com`)
 

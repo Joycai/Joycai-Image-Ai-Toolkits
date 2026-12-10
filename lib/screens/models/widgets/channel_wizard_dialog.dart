@@ -21,6 +21,7 @@ import '../../../widgets/models/route_labels.dart';
 import '../../../widgets/ui/app_button.dart';
 import '../../../widgets/ui/app_dialog.dart';
 import 'channel_probe_result_card.dart';
+import 'service_account_key_import.dart';
 
 part 'channel_wizard/wizard_chrome.dart';
 part 'channel_wizard/wizard_form_steps.dart';

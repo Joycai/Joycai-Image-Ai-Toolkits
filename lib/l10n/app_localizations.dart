@@ -3658,6 +3658,24 @@ abstract class AppLocalizations {
   /// **'Stored unencrypted in this app\'s database on this device, protected only by your account\'s file permissions. Never written to backups; sent only to this provider.'**
   String get apiKeyStorageNotice;
 
+  /// No description provided for @serviceAccountImport.
+  ///
+  /// In en, this message translates to:
+  /// **'Import service account JSON'**
+  String get serviceAccountImport;
+
+  /// No description provided for @serviceAccountLoaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Service account {email} · project {project}. Access tokens are issued automatically.'**
+  String serviceAccountLoaded(String email, String project);
+
+  /// No description provided for @serviceAccountInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'This file is not a Google Cloud service account key.'**
+  String get serviceAccountInvalid;
+
   /// No description provided for @nameHint.
   ///
   /// In en, this message translates to:

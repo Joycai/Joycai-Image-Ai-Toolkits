@@ -237,41 +237,49 @@ class LLMModelConfig {
   /// ([wireProtocol], [faceBases]) included, carried over.
   LLMModelConfig withModelId(String newModelId) => _copy(modelId: newModelId);
 
-  LLMModelConfig _copy({String? modelId, String? endpoint, bool? enableWebSearch}) =>
-      LLMModelConfig(
-        generationProfile: generationProfile,
-        channelId: channelId,
-        id: id,
-        modelId: modelId ?? this.modelId,
-        channelType: channelType,
-        endpoint: endpoint ?? this.endpoint,
-        apiKey: apiKey,
-        uploadConfig: uploadConfig,
-        enableThinking: enableThinking,
-        reasoningEffort: reasoningEffort,
-        enableWebSearch: enableWebSearch ?? this.enableWebSearch,
-        serverSession: serverSession,
-        wireProtocol: wireProtocol,
-        faceBases: faceBases,
-        tag: tag,
-        contextWindow: contextWindow,
-        maxOutputTokens: maxOutputTokens,
-        pricingKnown: pricingKnown,
-        mediaPricing: mediaPricing,
-        inputFee: inputFee,
-        cacheInputFee: cacheInputFee,
-        outputFee: outputFee,
-        billingMode: billingMode,
-        requestFee: requestFee,
-        outputUnit: outputUnit,
-        outputRates: outputRates,
-        inputUnitFee: inputUnitFee,
-        inputFreeUnits: inputFreeUnits,
-        proxyEnabled: proxyEnabled,
-        proxyUrl: proxyUrl,
-        proxyUsername: proxyUsername,
-        proxyPassword: proxyPassword,
-      );
+  /// This config carrying [newApiKey] instead — used to swap a service-account
+  /// document for the access token minted from it, for one call only.
+  LLMModelConfig withApiKey(String newApiKey) => _copy(apiKey: newApiKey);
+
+  LLMModelConfig _copy({
+    String? modelId,
+    String? endpoint,
+    bool? enableWebSearch,
+    String? apiKey,
+  }) => LLMModelConfig(
+    generationProfile: generationProfile,
+    channelId: channelId,
+    id: id,
+    modelId: modelId ?? this.modelId,
+    channelType: channelType,
+    endpoint: endpoint ?? this.endpoint,
+    apiKey: apiKey ?? this.apiKey,
+    uploadConfig: uploadConfig,
+    enableThinking: enableThinking,
+    reasoningEffort: reasoningEffort,
+    enableWebSearch: enableWebSearch ?? this.enableWebSearch,
+    serverSession: serverSession,
+    wireProtocol: wireProtocol,
+    faceBases: faceBases,
+    tag: tag,
+    contextWindow: contextWindow,
+    maxOutputTokens: maxOutputTokens,
+    pricingKnown: pricingKnown,
+    mediaPricing: mediaPricing,
+    inputFee: inputFee,
+    cacheInputFee: cacheInputFee,
+    outputFee: outputFee,
+    billingMode: billingMode,
+    requestFee: requestFee,
+    outputUnit: outputUnit,
+    outputRates: outputRates,
+    inputUnitFee: inputUnitFee,
+    inputFreeUnits: inputFreeUnits,
+    proxyEnabled: proxyEnabled,
+    proxyUrl: proxyUrl,
+    proxyUsername: proxyUsername,
+    proxyPassword: proxyPassword,
+  );
 
   /// Strips surrounding whitespace and trailing slashes from a base URL.
   /// See [endpoint].

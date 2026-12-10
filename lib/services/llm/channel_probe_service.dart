@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'google_service_account_auth.dart';
+import 'llm_config_resolver.dart';
 import 'llm_dispatcher.dart';
 import 'llm_types.dart';
 
@@ -92,7 +94,19 @@ class ChannelProbeService {
   /// model, and that one then generates. One token caps that surprise.
   static const int _probeMaxTokens = 1;
 
-  Future<ChannelProbeResult> probe(LLMModelConfig config) async {
+  Future<ChannelProbeResult> probe(LLMModelConfig rawConfig) async {
+    final LLMModelConfig config;
+    try {
+      // Both steps below call the dispatcher directly, past the service's
+      // config resolution, so a service-account key is exchanged here.
+      config = await GoogleServiceAccountAuth.instance.authorize(rawConfig);
+    } on LLMApiException catch (e) {
+      return ChannelProbeResult(ChannelProbeStatus.authFailed, detail: e.message);
+    } on LLMConfigException catch (e) {
+      return ChannelProbeResult(ChannelProbeStatus.authFailed, detail: e.message);
+    } catch (e) {
+      return ChannelProbeResult(ChannelProbeStatus.unreachable, detail: '$e');
+    }
     if (!_dispatcher.discoveryUsesNetwork(config)) {
       return const ChannelProbeResult(ChannelProbeStatus.notSupported);
     }

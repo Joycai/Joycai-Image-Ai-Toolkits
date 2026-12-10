@@ -30,6 +30,10 @@ enum LLMConfigErrorKind {
   /// were set for the route it chose, and on another wire they are a
   /// cross-protocol request (standard 02 §2).
   routeNotFound,
+
+  /// The channel's key is a credential document that cannot be used (an
+  /// incomplete Google service-account JSON).
+  invalidCredentials,
 }
 
 /// A request that cannot be sent as configured. Thrown before any network

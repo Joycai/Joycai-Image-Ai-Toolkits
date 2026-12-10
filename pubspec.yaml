@@ -52,6 +52,7 @@ dependencies:
   # core/theme_accent.dart can import it. Pinned to the version the SDK pins.
   material_color_utilities: ^0.13.0
   mcp_dart: ^2.4.4
+  googleapis_auth: ^2.4.0
 
 dev_dependencies:
   flutter_test:

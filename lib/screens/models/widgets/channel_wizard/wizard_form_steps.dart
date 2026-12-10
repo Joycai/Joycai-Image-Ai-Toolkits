@@ -19,9 +19,10 @@ extension _FormSteps on _ChannelWizardDialogState {
           label: _keyOptional ? '${l10n.apiKey} · ${l10n.apiKeyOptional}' : l10n.apiKey,
           helper: _keyOptional
               ? l10n.apiKeyLocalNote
-              : multi
-              ? '${l10n.routeKeyShared} · ${l10n.apiKeyStorageNotice}'
-              : l10n.apiKeyStorageNotice,
+              : (ServiceAccountKeyImport.helperFor(l10n, _apiKeyCtrl.text) ??
+                    (multi
+                        ? '${l10n.routeKeyShared} · ${l10n.apiKeyStorageNotice}'
+                        : l10n.apiKeyStorageNotice)),
           child: ChannelField(
             controller: _apiKeyCtrl,
             mono: true,
@@ -31,6 +32,19 @@ extension _FormSteps on _ChannelWizardDialogState {
             onChanged: (_) => _rebuild(_clearProbe),
           ),
         ),
+        if (ServiceAccountKeyImport.appliesTo(_resolvedChannelType())) ...[
+          const SizedBox(height: AppSpace.s10),
+          ServiceAccountKeyImport(
+            channelType: _resolvedChannelType(),
+            onImported: (key) => _rebuild(() {
+              _apiKeyCtrl.text = key.compactJson;
+              if (key.projectId.isNotEmpty && _endpointCtrl.text.contains('PROJECT_ID')) {
+                _endpointCtrl.text = _endpointCtrl.text.replaceAll('PROJECT_ID', key.projectId);
+              }
+              _clearProbe();
+            }),
+          ),
+        ],
         if (multi && !_endpointMissing) ...[
           const SizedBox(height: AppSpace.s16),
           _buildPlannedRoutes(l10n, routes),
