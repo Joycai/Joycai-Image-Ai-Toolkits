@@ -2322,6 +2322,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'Let the provider run its own web searches mid-answer. Billed as extra tokens and fetches pages on your behalf.';
 
   @override
+  String get serverSession => 'Server-side sessions';
+
+  @override
+  String get serverSessionDesc =>
+      'Let Google keep this conversation\'s history and continue it on their servers. Off: the app stores the history and replays it with every request.';
+
+  @override
   String get enableWebSearchTracelessHint =>
       'On this protocol the search is silent: no sources or citations come back, and nothing shows whether a search actually ran.';
 

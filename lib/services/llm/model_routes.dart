@@ -10,18 +10,28 @@ import 'vendors/vendors.dart';
 /// The parameters that belong to a (model, route) pair rather than to the
 /// model — the one list switching and saving both act on (standard 03 §1–2).
 ///
-/// Only three, each with evidence that the same model on the same channel
-/// needs a different value per wire: the reasoning ladder differs per face
+/// Each has evidence that the same model on the same channel needs a
+/// different value per wire: the reasoning ladder differs per face
 /// (`LLMDispatcher.reasoningLadder`), the thinking switch is read by ④ alone
-/// in a per-face dialect, and the output cap is required on ④ but optional
-/// elsewhere, under a per-vendor field name. Web search is *not* here: it is
+/// in a per-face dialect, the output cap is required on ④ but optional
+/// elsewhere, under a per-vendor field name, and the server-side session
+/// exists only on the Interactions wire. Web search is *not* here: it is
 /// the user's grant, kept on the model and checked per route at send time.
 class RouteParams {
   final int? maxOutputTokens;
   final bool enableThinking;
   final String? reasoningEffort;
 
-  const RouteParams({this.maxOutputTokens, this.enableThinking = false, this.reasoningEffort});
+  /// The Interactions server-side session switch ([LLMModel.serverSession]).
+  /// Inert on every other wire — parked, never sent.
+  final bool serverSession;
+
+  const RouteParams({
+    this.maxOutputTokens,
+    this.enableThinking = false,
+    this.reasoningEffort,
+    this.serverSession = false,
+  });
 
   /// Never configured: nothing is sent.
   static const RouteParams empty = RouteParams();
@@ -30,14 +40,17 @@ class RouteParams {
     maxOutputTokens: model.maxOutputTokens,
     enableThinking: model.enableThinking,
     reasoningEffort: model.reasoningEffort,
+    serverSession: model.serverSession,
   );
 
-  bool get isEmpty => maxOutputTokens == null && !enableThinking && reasoningEffort == null;
+  bool get isEmpty =>
+      maxOutputTokens == null && !enableThinking && reasoningEffort == null && !serverSession;
 
   Map<String, Object> toJson() => {
     'max_output_tokens': ?maxOutputTokens,
     if (enableThinking) 'enable_thinking': true,
     'reasoning_effort': ?reasoningEffort,
+    if (serverSession) 'server_session': true,
   };
 
   /// Field by field; a malformed value reads as unset, never as something
@@ -50,6 +63,7 @@ class RouteParams {
       maxOutputTokens: cap is int && cap > 0 ? cap : null,
       enableThinking: json['enable_thinking'] == true,
       reasoningEffort: effort is String && effort.isNotEmpty ? effort : null,
+      serverSession: json['server_session'] == true,
     );
   }
 
@@ -58,14 +72,16 @@ class RouteParams {
       other is RouteParams &&
       other.maxOutputTokens == maxOutputTokens &&
       other.enableThinking == enableThinking &&
-      other.reasoningEffort == reasoningEffort;
+      other.reasoningEffort == reasoningEffort &&
+      other.serverSession == serverSession;
 
   @override
-  int get hashCode => Object.hash(maxOutputTokens, enableThinking, reasoningEffort);
+  int get hashCode => Object.hash(maxOutputTokens, enableThinking, reasoningEffort, serverSession);
 
   @override
   String toString() =>
-      'RouteParams(cap: $maxOutputTokens, thinking: $enableThinking, effort: $reasoningEffort)';
+      'RouteParams(cap: $maxOutputTokens, thinking: $enableThinking, '
+      'effort: $reasoningEffort, serverSession: $serverSession)';
 }
 
 /// How a stored model sits on its channel's routes. Pure; reads the raw

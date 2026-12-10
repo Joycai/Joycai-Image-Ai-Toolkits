@@ -160,6 +160,8 @@ LLMResponse mergeTurnParts(List<LLMResponse> parts) {
     rawResponseItems: last.rawResponseItems,
     // Interactions' steps likewise: they contain the calls, so they follow them.
     rawInteractionSteps: last.rawInteractionSteps,
+    // The stored interaction of the part that finished the turn.
+    interactionId: last.interactionId,
     toolCalls: last.toolCalls,
   );
 }

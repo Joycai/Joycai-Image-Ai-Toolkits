@@ -175,6 +175,7 @@ extension _CapabilitySections on _ModelEditDialogState {
       enableThinking: reasoningEffort != null && reasoningEffort != 'off',
       reasoningEffort: reasoningEffort,
       enableWebSearch: enableWebSearch,
+      serverSession: serverSession,
       wireProtocol: wireProtocol,
       activeRoute: activeRoute,
       routeParams: ModelRoutes.encodeParked(_parked),
@@ -273,8 +274,49 @@ extension _CapabilitySections on _ModelEditDialogState {
                 ),
                 if (_routeMode) ...[const SizedBox(height: AppSpace.s6), _webSearchMatrix(context)],
               ],
+              // Only the Interactions wire reads this switch; on any other
+              // face the row is absent, and the parked value is kept for the
+              // route the user set it on.
+              if (_onInteractionsFace) ...[
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: AppSpace.s6),
+                  child: Divider(height: 1),
+                ),
+                _sessionToggleRow(context),
+              ],
             ],
           ),
+        ),
+      ],
+    );
+  }
+
+  /// The server-side session switch — one row, two homes: the chat behavior
+  /// card, and a card of its own for a media model on the Interactions image
+  /// pin (the media column has no behavior card).
+  Widget _sessionToggleRow(BuildContext context) {
+    final l10n = widget.l10n;
+    return ModelEditToggleRow(
+      title: l10n.serverSession,
+      description: l10n.serverSessionDesc,
+      value: serverSession,
+      onChanged: (v) => _rebuild(() => serverSession = v),
+    );
+  }
+
+  /// The media column's session card: the behavior section is chat-only, so
+  /// an image model on the Interactions pin gets the switch on its own.
+  Widget _sessionSwitchCard(BuildContext context) {
+    final l10n = widget.l10n;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _caption(l10n.behaviorAndExtensions),
+        const SizedBox(height: AppSpace.s6),
+        ModelEditCard(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpace.s10, vertical: AppSpace.s6),
+          child: _sessionToggleRow(context),
         ),
       ],
     );
@@ -396,6 +438,20 @@ extension _CapabilitySections on _ModelEditDialogState {
   /// wire consumes it (the dispatcher's answer, not a copy), and the kind
   /// sends the model down that chat wire at all.
   bool get _reasoningSupported => _reasoningLadder.isNotEmpty;
+
+  /// Whether the model's requests ride the Interactions wire — the
+  /// dispatcher's resolution, not a copy of it. The only wire that reads the
+  /// server-side session switch.
+  bool get _onInteractionsFace {
+    final routed = _routed;
+    if (routed == null) return false;
+    return LLMDispatcher.usesGeminiInteractions(
+      channelType: routed.channelType,
+      modelId: idCtrl.text.trim(),
+      tag: tag,
+      wireProtocol: _dispatchPin,
+    );
+  }
 
   /// Whether the model's requests take the Responses face — the dispatcher's
   /// resolution, not a copy of it.

@@ -58,6 +58,7 @@ void main() {
       maxOutputTokens: 8000,
       enableThinking: true,
       reasoningEffort: 'low',
+      serverSession: false,
     );
     final back = RouteSwitching.switchRoute(configured, routes, RouteKind.chat);
     expect(back.id, original.id);
@@ -167,6 +168,65 @@ void main() {
       changes,
       contains(const RouteParamChange(RouteParamField.reasoningEffort, 'high', null)),
     );
+  });
+
+  group('the server-side session switch', () {
+    final googleRoutes = ChannelRoutes.create(
+      Platforms.byId(Platforms.google),
+      'https://generativelanguage.googleapis.com/v1beta',
+      [RouteKind.gemini, RouteKind.geminiInteractions],
+    );
+    LLMModel geminiModel({bool session = false, String? activeRoute, String? routeParams}) =>
+        LLMModel(
+          id: 42,
+          modelId: 'gemini-4-neon',
+          modelName: 'Neon',
+          tag: 'chat',
+          channelId: 7,
+          serverSession: session,
+          activeRoute: activeRoute,
+          routeParams: routeParams,
+        );
+
+    test('RouteParams round-trips it; a malformed value reads as off', () {
+      const params = RouteParams(serverSession: true);
+      expect(params.toJson(), {'server_session': true});
+      expect(RouteParams.fromJson(params.toJson()), params);
+      expect(RouteParams.fromJson({'server_session': 'yes'}).serverSession, isFalse);
+      expect(const RouteParams(serverSession: true).isEmpty, isFalse);
+    });
+
+    test('switching away parks it; switching back restores it', () {
+      final onInteractions = geminiModel(session: true, activeRoute: 'gemini-interactions');
+      final toGemini = RouteSwitching.switchRoute(onInteractions, googleRoutes, RouteKind.gemini);
+      expect(toGemini.serverSession, isFalse);
+      expect(ModelRoutes.parked(toGemini)[RouteKind.geminiInteractions]?.serverSession, isTrue);
+      final back = RouteSwitching.switchRoute(toGemini, googleRoutes, RouteKind.geminiInteractions);
+      expect(back.serverSession, isTrue);
+    });
+
+    test('saving keeps it on the Interactions route', () {
+      final saved = RouteSwitching.normalizedForSave(
+        geminiModel(session: true, activeRoute: 'gemini-interactions'),
+        googleRoutes,
+      );
+      expect(saved.serverSession, isTrue);
+    });
+
+    test('forRoute keeps it whatever the ladder — only the wire reads it', () {
+      const params = RouteParams(serverSession: true);
+      expect(RouteSwitching.forRoute(params, const []).serverSession, isTrue);
+      expect(RouteSwitching.forRoute(params, const [null]).serverSession, isTrue);
+    });
+
+    test('the switch preview names the change', () {
+      final changes = RouteSwitching.preview(
+        geminiModel(session: true, activeRoute: 'gemini-interactions'),
+        googleRoutes,
+        RouteKind.gemini,
+      );
+      expect(changes, contains(const RouteParamChange(RouteParamField.serverSession, true, false)));
+    });
   });
 
   group('changing the primary', () {

@@ -56,6 +56,13 @@ class LLMModel {
   /// it never turns itself on.
   final bool enableWebSearch;
 
+  /// Let the server keep the conversation's history on the Interactions wire
+  /// (`store: true` + `previous_interaction_id`), off by default. Only read
+  /// by that wire — every other protocol ignores it — and parked per route
+  /// like the other route parameters. Off means the app stores and replays
+  /// the history itself (`store: false`).
+  final bool serverSession;
+
   /// Explicit wire-protocol selection (`WireProtocol.id` string), or null for
   /// auto — the overwhelmingly common state. Raw string here for the same
   /// reason as [reasoningEffort]: the LLM layer parses and validates it, so
@@ -74,9 +81,10 @@ class LLMModel {
 
   /// The per-route parameters parked for this model's *other* routes, as a
   /// JSON object keyed by route id (v45). The flat [maxOutputTokens],
-  /// [enableThinking] and [reasoningEffort] are always the active route's;
-  /// switching routes parks them here and loads the target's. A key with an
-  /// empty object is a route the model has enabled but never configured.
+  /// [enableThinking], [reasoningEffort] and [serverSession] are always the
+  /// active route's; switching routes parks them here and loads the target's.
+  /// A key with an empty object is a route the model has enabled but never
+  /// configured.
   final String? routeParams;
 
   // Performance metrics
@@ -101,6 +109,7 @@ class LLMModel {
     this.enableThinking = false,
     this.reasoningEffort,
     this.enableWebSearch = false,
+    this.serverSession = false,
     this.wireProtocol,
     this.activeRoute,
     this.routeParams,
@@ -127,6 +136,7 @@ class LLMModel {
       enableThinking: (map['enable_thinking'] ?? 0) == 1,
       reasoningEffort: map['reasoning_effort'] as String?,
       enableWebSearch: (map['enable_web_search'] ?? 0) == 1,
+      serverSession: (map['server_session'] ?? 0) == 1,
       wireProtocol: map['wire_protocol'] as String?,
       activeRoute: map['active_route'] as String?,
       routeParams: map['route_params'] as String?,
@@ -147,6 +157,7 @@ class LLMModel {
     required int? maxOutputTokens,
     required bool enableThinking,
     required String? reasoningEffort,
+    required bool serverSession,
   }) => LLMModel(
     id: id,
     modelId: modelId,
@@ -164,6 +175,7 @@ class LLMModel {
     enableThinking: enableThinking,
     reasoningEffort: reasoningEffort,
     enableWebSearch: enableWebSearch,
+    serverSession: serverSession,
     wireProtocol: wireProtocol,
     activeRoute: activeRoute,
     routeParams: routeParams,
@@ -191,6 +203,7 @@ class LLMModel {
     enableThinking: enableThinking,
     reasoningEffort: reasoningEffort,
     enableWebSearch: enableWebSearch,
+    serverSession: serverSession,
     wireProtocol: wireProtocol,
     activeRoute: activeRoute,
     routeParams: routeParams,
@@ -216,6 +229,7 @@ class LLMModel {
       'enable_thinking': enableThinking ? 1 : 0,
       'reasoning_effort': reasoningEffort,
       'enable_web_search': enableWebSearch ? 1 : 0,
+      'server_session': serverSession ? 1 : 0,
       'wire_protocol': wireProtocol,
       'active_route': activeRoute,
       'route_params': routeParams,

@@ -194,6 +194,7 @@ void main() {
       maxOutputTokens: model.maxOutputTokens,
       enableThinking: model.enableThinking,
       reasoningEffort: model.reasoningEffort,
+      serverSession: model.serverSession,
     );
     await pump(tester, state, parkedOnResponses);
 

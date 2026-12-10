@@ -210,6 +210,7 @@ class LLMConfigResolver {
       enableThinking: modelData.enableThinking,
       reasoningEffort: ReasoningEffort.tryParse(modelData.reasoningEffort),
       enableWebSearch: modelData.enableWebSearch,
+      serverSession: modelData.serverSession,
       wireProtocol: routed.wireProtocol,
       faceBases: routed.faceBases,
       tag: modelData.tag,

@@ -195,7 +195,7 @@ class DatabaseService {
 
   /// Schema version of this build. Also stamped into full backups so a file
   /// from a newer app can be rejected instead of failing mid-restore.
-  static const int dbVersion = 54;
+  static const int dbVersion = 55;
 
   /// A separate durable spool, alongside this database. Injected in-memory
   /// databases never touch the user's filesystem.

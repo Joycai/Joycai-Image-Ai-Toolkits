@@ -90,6 +90,42 @@ void main() {
       expect(config.effectiveCacheInputFee, 0.5);
     });
 
+    test('the server-side session switch reaches the config on the Interactions route', () async {
+      final channelId = await db.addChannel(
+        LLMChannel(
+          displayName: 'Google',
+          type: Vendors.googleRest,
+          endpoint: 'https://generativelanguage.googleapis.com/v1beta',
+          apiKey: 'k',
+        ),
+      );
+      final modelPk = await db.addModel(
+        LLMModel(
+          modelId: 'gemini-4-neon',
+          modelName: 'Neon',
+          tag: 'chat',
+          channelId: channelId,
+          activeRoute: 'gemini-interactions',
+          serverSession: true,
+        ),
+      );
+      final config = await LLMConfigResolver(database: db).resolveConfig(modelPk);
+      expect(config.wireProtocol, WireProtocol.geminiInteractions.id);
+      expect(config.serverSession, isTrue);
+
+      // Off is the default every other row keeps.
+      final plainPk = await db.addModel(
+        LLMModel(
+          modelId: 'gemini-4-carbon',
+          modelName: 'Carbon',
+          tag: 'chat',
+          channelId: channelId,
+        ),
+      );
+      final plain = await LLMConfigResolver(database: db).resolveConfig(plainPk);
+      expect(plain.serverSession, isFalse);
+    });
+
     test('resolves a configured cache rate, keeping 0.0 distinct from unset', () async {
       final channelId = await db.addChannel(
         LLMChannel(

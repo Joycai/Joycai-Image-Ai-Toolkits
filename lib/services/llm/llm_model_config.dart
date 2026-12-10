@@ -89,6 +89,12 @@ class LLMModelConfig {
   /// Per-model opt-in: let the host run its own web searches during a turn.
   final bool enableWebSearch;
 
+  /// Per-model opt-in: the Interactions wire lets the server keep the
+  /// conversation (`store: true` + `previous_interaction_id`). Read by that
+  /// wire alone; every other protocol ignores it. Resolved from the model
+  /// row's active-route value like [enableThinking].
+  final bool serverSession;
+
   /// The model's explicit wire-protocol selection (`llm_models.wire_protocol`
   /// verbatim), or null for "auto". Stored as the raw string — the dispatcher
   /// parses and validates it against the vendor's menu, so a value written by
@@ -193,6 +199,7 @@ class LLMModelConfig {
     this.enableThinking = false,
     this.reasoningEffort,
     this.enableWebSearch = false,
+    this.serverSession = false,
     this.wireProtocol,
     this.faceBases = const {},
     this.tag,
@@ -243,6 +250,7 @@ class LLMModelConfig {
         enableThinking: enableThinking,
         reasoningEffort: reasoningEffort,
         enableWebSearch: enableWebSearch ?? this.enableWebSearch,
+        serverSession: serverSession,
         wireProtocol: wireProtocol,
         faceBases: faceBases,
         tag: tag,

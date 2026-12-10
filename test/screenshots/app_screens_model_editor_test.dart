@@ -107,6 +107,70 @@ void main() {
     });
   }
 
+  // P2: the server-side session switch exists only on the Interactions wire.
+  // Open the Google chat model, move it to the Interactions route (the strip
+  // previews, then confirms), and photograph the behavior card carrying the
+  // switch — desktop both brightnesses, mobile for the narrow column.
+  for (final (String sizeLabel, Brightness brightness) in const <(String, Brightness)>[
+    ('desktop', Brightness.light),
+    ('desktop', Brightness.dark),
+    ('mobile', Brightness.light),
+  ]) {
+    testWidgets('modelEditor session @ $sizeLabel ${brightness.name}', (WidgetTester tester) async {
+      await shoot(
+        tester,
+        env: env,
+        screen: AppScreen.models,
+        size: kShotSizes.firstWhere((ShotSize s) => s.label == sizeLabel),
+        brightness: brightness,
+        suffix: 'editorSession',
+        after: (WidgetTester tester) async {
+          Future<bool> tapText(String label) async {
+            final Finder finder = find.text(label);
+            if (finder.evaluate().isEmpty) return false;
+            await tester.tap(finder.first, warnIfMissed: false);
+            for (int i = 0; i < 5; i++) {
+              await tester.pump(const Duration(milliseconds: 100));
+            }
+            return true;
+          }
+
+          // The route badge label also rides the channel rail behind the
+          // dialog; a tap there lands on the modal barrier and dismisses the
+          // editor. Scope the in-dialog taps to the dialog itself.
+          Future<bool> tapInDialog(String label) async {
+            final Finder finder = find.descendant(
+              of: find.byType(ModelEditDialog),
+              matching: find.text(label),
+            );
+            if (finder.evaluate().isEmpty) return false;
+            await tester.tap(finder.first, warnIfMissed: false);
+            for (int i = 0; i < 5; i++) {
+              await tester.pump(const Duration(milliseconds: 100));
+            }
+            return true;
+          }
+
+          if (sizeLabel != 'mobile') await tapText('渠道管理');
+          await tapText('Google AI Studio');
+          await tapText('Gemini 2.5 Flash');
+          await tapInDialog('互动接口');
+          await tapInDialog('切换');
+          final Finder row = find.descendant(
+            of: find.byType(ModelEditDialog),
+            matching: find.text('服务端会话'),
+          );
+          if (row.evaluate().isNotEmpty) {
+            await tester.ensureVisible(row.first);
+            for (int i = 0; i < 5; i++) {
+              await tester.pump(const Duration(milliseconds: 100));
+            }
+          }
+        },
+      );
+    });
+  }
+
   // Spec D2a: the relay states of the same editor. Each shot opens one seeded
   // model — see fixture_seed for why each exists — and photographs it at the
   // sizes and brightnesses its frame is about.

@@ -820,8 +820,11 @@ Express 端点（无 `/projects/`）无法推导。Dispatcher 在发请求前校
 
 以下几条改动时逐条对照：
 
-1. **`store: false` 恒发**（无状态，应用自己存历史）；服务端会话
-   （`store:true` + `previous_interaction_id`）属 P2，本轮不做。
+1. **默认无状态（`store: false`），服务端会话是模型级开关（P2，2026-12-10）。**
+   `llm_models.server_session`（v55）随线路停放（`RouteParams.serverSession`），
+   经 resolver 进 `LLMModelConfig.serverSession`，**只有 Interactions 协议读它**；
+   编辑器「行为与扩展」卡仅在 Interactions 面显示开关（媒体面没有行为卡，图片
+   pin 时单独成卡，`_sessionSwitchCard`）。开启后 `store:true`，续接规则见第 9 条。
 2. **回放载体是整组 model steps，原样、按模型限定、替代而非并列。**
    `LLMMessage.rawInteractionSteps`（与 `rawResponseItems` 同一套转发点：只挂在
    带工具调用的轮上、随会话持久化、`rawThinkingModelId` 记产出者、要求匹配才原样
@@ -847,12 +850,26 @@ Express 端点（无 `/projects/`）无法推导。Dispatcher 在发请求前校
 7. **`Api-Revision: 2026-05-20` 头恒发**（官方 REST 示例都带；是否必需未实测）。
 8. **Gemini 4 非流式超时 ≥15 分钟**（`ModelDescriptor.isGemini4`，模型属性，两条
    wire 通用；dispatcher 把下限提到 15min、上限 20min）。
+9. **服务端会话的续接锚点规则（`_serverAnchor`，纯函数）。** 开启时每个正常结束
+   的轮把 `interaction_id` 记进 `LLMMessage.interactionId`（随消息持久化，
+   `rawThinkingModelId` 记产出者；`store:false` 的轮**不记**——那个 id 服务端没存，
+   绝不能续）。下一请求只认**最后一条助手消息**：它带 id、模型匹配、其后非空且
+   全是 tool/user 消息，才发 `previous_interaction_id` + 仅增量 input；否则全量
+   重放但仍 `store:true`（开新链，绝不发陈旧 id）。历史改写处（elide/repair）
+   与 `rawInteractionSteps` 一样把 id 置空——改写过的轮不再是服务端存的那轮。
+   带 id 的请求收到 400/404 时**一次性**全量重放重试（换渠道/会话过期自愈，
+   `_rejectedContinuation`）；流中途失败不重试。工具结果的名字从锚点轮的
+   toolCalls 解析（callNames 扫全历史，不只增量）。
 
 未实测（缺 key，记在 api 文档 §8）：`Api-Revision` 必要性、Vertex 鉴权与 model
 拼写、`response_modalities` 与单图 `response_format` 并存、AI Studio
-`generationConfig.responseFormat.image.mimeType`。测试：
+`generationConfig.responseFormat.image.mimeType`、服务端会话的 id 作用域/过期与
+`requires_action` 轮的续接。测试：
 `test/services/llm/gemini_interactions_payload_test.dart`（逐字 payload）、
-`gemini_interactions_stream_test.dart`、`gemini_interactions_routing_test.dart`。
+`gemini_interactions_stream_test.dart`、`gemini_interactions_routing_test.dart`、
+`gemini_interactions_session_test.dart`（线级续接与自愈重试）、
+`test/services/assistant/optimizer_session_carrier_test.dart`（改写丢锚点）、
+`test/widgets/models/model_edit_session_test.dart`（开关可见性与停放）。
 
 ## 输出上限（2026-09-16）
 

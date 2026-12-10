@@ -171,6 +171,10 @@ class LLMResponse {
   /// [LLMMessage.rawInteractionSteps]. Scoped by [rawThinkingModelId].
   final List<Map<String, dynamic>>? rawInteractionSteps;
 
+  /// The server-side interaction this turn produced under `store: true` —
+  /// see [LLMMessage.interactionId]. Null on a stateless turn.
+  final String? interactionId;
+
   /// Tool calls requested by the model (empty when it answered directly).
   final List<LLMToolCall> toolCalls;
 
@@ -190,6 +194,7 @@ class LLMResponse {
     this.rawModelParts,
     this.rawResponseItems,
     this.rawInteractionSteps,
+    this.interactionId,
     this.toolCalls = const [],
   });
 }
@@ -264,6 +269,11 @@ class LLMResponseChunk {
   /// called a tool — see [LLMMessage.rawInteractionSteps].
   final List<Map<String, dynamic>>? rawInteractionSteps;
 
+  /// The server-side interaction id, emitted once at stream end when the
+  /// request went out with `store: true` and the stream finished normally —
+  /// see [LLMMessage.interactionId].
+  final String? interactionId;
+
   /// How many characters of tool-call arguments this response has streamed
   /// so far — a running total, not the size of this fragment.
   ///
@@ -292,6 +302,7 @@ class LLMResponseChunk {
     this.rawModelParts,
     this.rawResponseItems,
     this.rawInteractionSteps,
+    this.interactionId,
     this.toolArgumentChars,
     this.isDone = false,
   });

@@ -89,6 +89,7 @@ class DatabaseMigration {
     // format stamp enables explicit downgrade refusal in readers that enforce
     // it. Older readers without a downgrade handler must never receive this DB.
     // Bootstrap migration/validation remains in DatabaseService.
+    if (oldVersion < 55) await _createV55Columns(db);
   }
 
   static Future<void> onCreate(Database db) async {
@@ -146,7 +147,19 @@ class DatabaseMigration {
     await _createV52Columns(db);
     // v53 credential protection runs in DatabaseService before use (no SQL change).
     // v54 Windows envelopes use the same bootstrap boundary (no SQL change).
+    await _createV55Columns(db);
     // Presets are synchronized in DatabaseService
+  }
+
+  /// The Interactions server-side session switch (`llm_models.server_session`,
+  /// v55): the model lets Google keep the conversation (`store: true` +
+  /// `previous_interaction_id`) instead of the app replaying it. Off (0) for
+  /// every existing row — the stateless request stays the default, and a
+  /// route switch parks the value like the other per-route parameters.
+  static Future<void> _createV55Columns(Database db) async {
+    if (await _tableExists(db, 'llm_models')) {
+      await _addColumnIfNotExists(db, 'llm_models', 'server_session', 'INTEGER DEFAULT 0');
+    }
   }
 
   static Future<void> _createV52Columns(Database db) async {

@@ -4036,6 +4036,18 @@ abstract class AppLocalizations {
   /// **'Let the provider run its own web searches mid-answer. Billed as extra tokens and fetches pages on your behalf.'**
   String get enableWebSearchDesc;
 
+  /// No description provided for @serverSession.
+  ///
+  /// In en, this message translates to:
+  /// **'Server-side sessions'**
+  String get serverSession;
+
+  /// No description provided for @serverSessionDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Let Google keep this conversation\'s history and continue it on their servers. Off: the app stores the history and replays it with every request.'**
+  String get serverSessionDesc;
+
   /// No description provided for @enableWebSearchTracelessHint.
   ///
   /// In en, this message translates to:

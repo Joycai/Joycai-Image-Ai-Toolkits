@@ -327,6 +327,7 @@ class AiRenameAgent {
           rawModelParts: response.rawModelParts,
           rawResponseItems: response.rawResponseItems,
           rawInteractionSteps: response.rawInteractionSteps,
+          interactionId: response.interactionId,
           toolCalls: response.toolCalls,
         ),
       );

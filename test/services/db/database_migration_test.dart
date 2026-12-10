@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:joycai_image_ai_toolkits/models/llm_model.dart';
 import 'package:joycai_image_ai_toolkits/models/pricing_group.dart';
 import 'package:joycai_image_ai_toolkits/models/prompt.dart';
 import 'package:joycai_image_ai_toolkits/models/spec_rate.dart';
@@ -839,6 +840,65 @@ void main() {
       addTearDown(db.close);
       await DatabaseMigration.onCreate(db);
       expect(await columnsOf(db, 'llm_models'), contains('max_output_tokens'));
+    });
+  });
+
+  group('v55 gives models the server-side session switch', () {
+    /// `llm_models` with only the columns the step touches.
+    Future<Database> v54ModelsDb() async {
+      final db = await factory.openDatabase(inMemoryDatabasePath);
+      await db.execute('''
+        CREATE TABLE llm_models (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          model_id TEXT NOT NULL,
+          model_name TEXT NOT NULL,
+          tag TEXT NOT NULL,
+          wire_protocol TEXT
+        )
+      ''');
+      return db;
+    }
+
+    test('an existing model gains the switch off, and keeps its row', () async {
+      final db = await v54ModelsDb();
+      addTearDown(db.close);
+      await db.insert('llm_models', {
+        'model_id': 'gemini-4-neon',
+        'model_name': 'Neon',
+        'tag': 'chat',
+        'wire_protocol': 'gemini-interactions',
+      });
+
+      await DatabaseMigration.migrate(db, 54, 55);
+
+      expect(await columnsOf(db, 'llm_models'), contains('server_session'));
+      final row = (await db.query('llm_models')).single;
+      expect(row['model_id'], 'gemini-4-neon');
+      // Off for every existing row — the stateless request stays the default.
+      expect(LLMModel.fromMap(row).serverSession, isFalse);
+    });
+
+    test('the step is idempotent and keeps a value already stored', () async {
+      final db = await v54ModelsDb();
+      addTearDown(db.close);
+      await DatabaseMigration.migrate(db, 54, 55);
+      await db.insert('llm_models', {
+        'model_id': 'gemini-4-neon',
+        'model_name': 'Neon',
+        'tag': 'chat',
+        'server_session': 1,
+      });
+
+      await DatabaseMigration.migrate(db, 54, 55);
+
+      expect(LLMModel.fromMap((await db.query('llm_models')).single).serverSession, isTrue);
+    });
+
+    test('a fresh database is created with the column', () async {
+      final db = await factory.openDatabase(inMemoryDatabasePath);
+      addTearDown(db.close);
+      await DatabaseMigration.onCreate(db);
+      expect(await columnsOf(db, 'llm_models'), contains('server_session'));
     });
   });
 

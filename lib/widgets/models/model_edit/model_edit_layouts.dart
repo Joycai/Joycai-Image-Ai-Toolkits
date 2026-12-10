@@ -456,6 +456,7 @@ extension _Layouts on _ModelEditDialogState {
       return [
         if (_showProtocolSection) _protocolSection(context),
         if (_showGenerationProfile) _generationProfileSection(context),
+        if (_onInteractionsFace) _sessionSwitchCard(context),
         ModelEditHelperText(widget.l10n.mediaModelChatControlsHiddenNote),
         _transportSection(context),
       ];

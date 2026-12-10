@@ -254,6 +254,7 @@ class ChannelMerge {
       maxOutputTokens: k.maxOutputTokens,
       enableThinking: k.enableThinking,
       reasoningEffort: k.reasoningEffort,
+      serverSession: k.serverSession,
     );
   }
 
@@ -293,6 +294,7 @@ class ChannelMerge {
       maxOutputTokens: into.maxOutputTokens,
       enableThinking: into.enableThinking,
       reasoningEffort: into.reasoningEffort,
+      serverSession: into.serverSession,
     );
   }
 
@@ -311,6 +313,7 @@ class ChannelMerge {
       maxOutputTokens: m.maxOutputTokens,
       enableThinking: m.enableThinking,
       reasoningEffort: m.reasoningEffort,
+      serverSession: m.serverSession,
     );
   }
 
