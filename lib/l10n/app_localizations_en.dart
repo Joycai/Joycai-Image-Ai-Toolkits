@@ -2107,6 +2107,172 @@ class AppLocalizationsEn extends AppLocalizations {
   String get serviceAccountInvalid => 'This file is not a Google Cloud service account key.';
 
   @override
+  String get vertexAuthTitle => 'Authentication';
+
+  @override
+  String get vertexAuthExpress => 'Express · API key';
+
+  @override
+  String get vertexAuthExpressDesc => 'One key, no project needed. Good for a quick trial.';
+
+  @override
+  String get vertexAuthSa => 'Service account · OAuth';
+
+  @override
+  String get vertexAuthSaDesc =>
+      'Import a service account JSON; short-lived tokens are issued automatically.';
+
+  @override
+  String get vertexFactNoProject => 'No project ID';
+
+  @override
+  String get vertexFactRegionByKey => 'Region set by the key';
+
+  @override
+  String get vertexFactNoInteractions => 'No Interactions';
+
+  @override
+  String get vertexFactProjectEndpoint => 'Project endpoint';
+
+  @override
+  String get vertexFactGlobalRegional => 'global / regional';
+
+  @override
+  String get vertexFactInteractions => 'Interactions supported';
+
+  @override
+  String get vertexExpressSection => 'Express credential';
+
+  @override
+  String get vertexKeyFormatExpress => 'Express key (AQ.)';
+
+  @override
+  String get vertexKeyFormatGcp => 'GCP API key (AIza…)';
+
+  @override
+  String get vertexKeyFormatJson => 'This is JSON — switch to Service account';
+
+  @override
+  String get vertexKeyFormatOther => 'Unusual format';
+
+  @override
+  String vertexKeyChars(int n) {
+    return '$n characters';
+  }
+
+  @override
+  String get vertexKeyHeader => 'Header x-goog-api-key';
+
+  @override
+  String get vertexExpressRegionWarning =>
+      'Express routes requests to the key\'s default region (e.g. asia-southeast1). Models served only on global, such as gemini-nano-banana-3, return 404 — use a service account for those.';
+
+  @override
+  String get vertexSaSection => 'Service account credential';
+
+  @override
+  String get vertexSaDropTitle => 'Choose the service account JSON file';
+
+  @override
+  String get vertexSaDropNote =>
+      'Parsed on this device. The private key is used only for signing; it is never shown or uploaded.';
+
+  @override
+  String get vertexSaPick => 'Choose JSON file…';
+
+  @override
+  String get vertexSaPaste => 'Paste JSON';
+
+  @override
+  String get vertexSaParse => 'Parse';
+
+  @override
+  String get vertexSaImported => 'Imported credential';
+
+  @override
+  String get vertexSaReimport => 'Re-import';
+
+  @override
+  String get vertexSaRemove => 'Remove';
+
+  @override
+  String get vertexSaShow => 'Show';
+
+  @override
+  String get vertexSaHide => 'Hide';
+
+  @override
+  String get vertexSaType => 'Type';
+
+  @override
+  String get vertexSaProject => 'Project ID';
+
+  @override
+  String get vertexSaEmail => 'Service account e-mail';
+
+  @override
+  String get vertexSaKeyId => 'Private key ID';
+
+  @override
+  String get vertexSaPrivateKey => 'Private key';
+
+  @override
+  String get vertexSaTokenUri => 'Token URI';
+
+  @override
+  String get vertexSaUniverse => 'Universe';
+
+  @override
+  String get vertexSaScope => 'Scope';
+
+  @override
+  String vertexSaPrivateKeySummary(int n) {
+    return 'RSA · about $n bytes';
+  }
+
+  @override
+  String get vertexSaCheckFields => 'Required fields present';
+
+  @override
+  String get vertexSaCheckPem => 'Private key PEM structure valid';
+
+  @override
+  String get vertexSaCheckPemBad => 'Private key PEM structure invalid';
+
+  @override
+  String get vertexSaCheckEmail => 'E-mail is an IAM service account';
+
+  @override
+  String get vertexSaCheckEmailWarn => 'E-mail is not *.iam.gserviceaccount.com';
+
+  @override
+  String get vertexSaCheckTokenUri => 'Token URI is Google\'s';
+
+  @override
+  String get vertexSaCheckTokenUriWarn => 'Token URI is not a Google domain';
+
+  @override
+  String get vertexSaCheckExchange => 'Token exchange';
+
+  @override
+  String get vertexSaCheckExchangeHint =>
+      'Use Test connection to sign locally and exchange a token with oauth2.googleapis.com.';
+
+  @override
+  String get vertexSaPrivacy =>
+      'The preview hides secrets. The full JSON is stored compacted in this device\'s database (the API key field).';
+
+  @override
+  String get vertexSaWrongType =>
+      '\"type\" should be service_account — this may be an OAuth client or user credential file.';
+
+  @override
+  String get vertexSaTest => 'Test connection';
+
+  @override
+  String get vertexSaNotVerified => 'Not verified yet';
+
+  @override
   String get nameHint => 'e.g. My Production API';
 
   @override

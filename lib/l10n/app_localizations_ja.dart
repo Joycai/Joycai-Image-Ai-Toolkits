@@ -2044,6 +2044,168 @@ class AppLocalizationsJa extends AppLocalizations {
   String get serviceAccountInvalid => 'このファイルは Google Cloud のサービスアカウントキーではありません。';
 
   @override
+  String get vertexAuthTitle => '認証方式';
+
+  @override
+  String get vertexAuthExpress => 'Express · API キー';
+
+  @override
+  String get vertexAuthExpressDesc => 'キー 1 つで利用でき、プロジェクトは不要。お試しに向いています。';
+
+  @override
+  String get vertexAuthSa => 'サービスアカウント · OAuth';
+
+  @override
+  String get vertexAuthSaDesc => 'サービスアカウント JSON をインポートすると、短期トークンが自動で発行されます。';
+
+  @override
+  String get vertexFactNoProject => 'プロジェクト ID 不要';
+
+  @override
+  String get vertexFactRegionByKey => 'リージョンはキーで決定';
+
+  @override
+  String get vertexFactNoInteractions => 'Interactions 非対応';
+
+  @override
+  String get vertexFactProjectEndpoint => 'プロジェクトエンドポイント';
+
+  @override
+  String get vertexFactGlobalRegional => 'global / リージョン';
+
+  @override
+  String get vertexFactInteractions => 'Interactions 対応';
+
+  @override
+  String get vertexExpressSection => 'Express の認証情報';
+
+  @override
+  String get vertexKeyFormatExpress => 'Express キー(AQ.)';
+
+  @override
+  String get vertexKeyFormatGcp => 'GCP API キー(AIza…)';
+
+  @override
+  String get vertexKeyFormatJson => 'JSON です。サービスアカウントに切り替えてください';
+
+  @override
+  String get vertexKeyFormatOther => '一般的でない形式';
+
+  @override
+  String vertexKeyChars(int n) {
+    return '$n 文字';
+  }
+
+  @override
+  String get vertexKeyHeader => 'ヘッダー x-goog-api-key';
+
+  @override
+  String get vertexExpressRegionWarning =>
+      'Express はリクエストをキーの既定リージョン(例: asia-southeast1)へ送ります。gemini-nano-banana-3 など global のみのモデルは 404 になるため、サービスアカウントを使用してください。';
+
+  @override
+  String get vertexSaSection => 'サービスアカウントの認証情報';
+
+  @override
+  String get vertexSaDropTitle => 'サービスアカウント JSON ファイルを選択';
+
+  @override
+  String get vertexSaDropNote => '解析はこの端末上で行われます。秘密鍵は署名にのみ使用され、表示もアップロードもされません。';
+
+  @override
+  String get vertexSaPick => 'JSON ファイルを選択…';
+
+  @override
+  String get vertexSaPaste => 'JSON を貼り付け';
+
+  @override
+  String get vertexSaParse => '解析';
+
+  @override
+  String get vertexSaImported => 'インポート済みの認証情報';
+
+  @override
+  String get vertexSaReimport => '再インポート';
+
+  @override
+  String get vertexSaRemove => '削除';
+
+  @override
+  String get vertexSaShow => '表示';
+
+  @override
+  String get vertexSaHide => '非表示';
+
+  @override
+  String get vertexSaType => 'タイプ';
+
+  @override
+  String get vertexSaProject => 'プロジェクト ID';
+
+  @override
+  String get vertexSaEmail => 'サービスアカウントのメール';
+
+  @override
+  String get vertexSaKeyId => '秘密鍵 ID';
+
+  @override
+  String get vertexSaPrivateKey => '秘密鍵';
+
+  @override
+  String get vertexSaTokenUri => 'トークン URI';
+
+  @override
+  String get vertexSaUniverse => 'Universe';
+
+  @override
+  String get vertexSaScope => 'スコープ';
+
+  @override
+  String vertexSaPrivateKeySummary(int n) {
+    return 'RSA · 約 $n バイト';
+  }
+
+  @override
+  String get vertexSaCheckFields => '必須フィールドが揃っています';
+
+  @override
+  String get vertexSaCheckPem => '秘密鍵の PEM 構造が有効';
+
+  @override
+  String get vertexSaCheckPemBad => '秘密鍵の PEM 構造が無効';
+
+  @override
+  String get vertexSaCheckEmail => 'メールは IAM サービスアカウント';
+
+  @override
+  String get vertexSaCheckEmailWarn => 'メールが *.iam.gserviceaccount.com ではありません';
+
+  @override
+  String get vertexSaCheckTokenUri => 'トークン URI は Google 公式';
+
+  @override
+  String get vertexSaCheckTokenUriWarn => 'トークン URI が Google のドメインではありません';
+
+  @override
+  String get vertexSaCheckExchange => 'トークン交換';
+
+  @override
+  String get vertexSaCheckExchangeHint => '「接続テスト」で、端末上で署名し oauth2.googleapis.com とトークンを交換します。';
+
+  @override
+  String get vertexSaPrivacy => 'プレビューでは機密情報を伏せています。完全な JSON は圧縮してこの端末のデータベース(API キー欄)に保存されます。';
+
+  @override
+  String get vertexSaWrongType =>
+      '「type」は service_account であるべきです。OAuth クライアントやユーザー認証情報のファイルかもしれません。';
+
+  @override
+  String get vertexSaTest => '接続テスト';
+
+  @override
+  String get vertexSaNotVerified => '未検証';
+
+  @override
   String get nameHint => '例：本番API';
 
   @override

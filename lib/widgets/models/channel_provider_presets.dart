@@ -423,17 +423,17 @@ const kChannelProviderPresets = <ChannelProviderPreset>[
     id: 'google-cloud',
     channelType: Vendors.googleCloudVertex,
     group: ChannelProviderGroup.vendor,
-    defaultEndpoint: 'https://aiplatform.googleapis.com/v1/publishers/google',
+    defaultEndpoint: 'https://aiplatform.googleapis.com/v1beta1/publishers/google',
     variants: [
       ChannelProviderVariant(
         id: 'express',
         channelType: Vendors.googleCloudVertex,
-        defaultEndpoint: 'https://aiplatform.googleapis.com/v1/publishers/google',
+        defaultEndpoint: 'https://aiplatform.googleapis.com/v1beta1/publishers/google',
       ),
       ChannelProviderVariant(
         id: 'project',
         channelType: Vendors.googleCloudVertex,
-        defaultEndpoint: 'https://aiplatform.googleapis.com/v1/projects/PROJECT_ID/locations/global/publishers/google',
+        defaultEndpoint: 'https://aiplatform.googleapis.com/v1beta1/projects/PROJECT_ID/locations/global/publishers/google',
       ),
     ],
     searchAliases: [

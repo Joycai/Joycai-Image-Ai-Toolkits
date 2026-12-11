@@ -166,6 +166,72 @@
     }
   },
   "serviceAccountInvalid": "This file is not a Google Cloud service account key.",
+  "vertexAuthTitle": "Authentication",
+  "vertexAuthExpress": "Express · API key",
+  "vertexAuthExpressDesc": "One key, no project needed. Good for a quick trial.",
+  "vertexAuthSa": "Service account · OAuth",
+  "vertexAuthSaDesc": "Import a service account JSON; short-lived tokens are issued automatically.",
+  "vertexFactNoProject": "No project ID",
+  "vertexFactRegionByKey": "Region set by the key",
+  "vertexFactNoInteractions": "No Interactions",
+  "vertexFactProjectEndpoint": "Project endpoint",
+  "vertexFactGlobalRegional": "global / regional",
+  "vertexFactInteractions": "Interactions supported",
+  "vertexExpressSection": "Express credential",
+  "vertexKeyFormatExpress": "Express key (AQ.)",
+  "vertexKeyFormatGcp": "GCP API key (AIza…)",
+  "vertexKeyFormatJson": "This is JSON — switch to Service account",
+  "vertexKeyFormatOther": "Unusual format",
+  "vertexKeyChars": "{n} characters",
+  "@vertexKeyChars": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "vertexKeyHeader": "Header x-goog-api-key",
+  "vertexExpressRegionWarning": "Express routes requests to the key's default region (e.g. asia-southeast1). Models served only on global, such as gemini-nano-banana-3, return 404 — use a service account for those.",
+  "vertexSaSection": "Service account credential",
+  "vertexSaDropTitle": "Choose the service account JSON file",
+  "vertexSaDropNote": "Parsed on this device. The private key is used only for signing; it is never shown or uploaded.",
+  "vertexSaPick": "Choose JSON file…",
+  "vertexSaPaste": "Paste JSON",
+  "vertexSaParse": "Parse",
+  "vertexSaImported": "Imported credential",
+  "vertexSaReimport": "Re-import",
+  "vertexSaRemove": "Remove",
+  "vertexSaShow": "Show",
+  "vertexSaHide": "Hide",
+  "vertexSaType": "Type",
+  "vertexSaProject": "Project ID",
+  "vertexSaEmail": "Service account e-mail",
+  "vertexSaKeyId": "Private key ID",
+  "vertexSaPrivateKey": "Private key",
+  "vertexSaTokenUri": "Token URI",
+  "vertexSaUniverse": "Universe",
+  "vertexSaScope": "Scope",
+  "vertexSaPrivateKeySummary": "RSA · about {n} bytes",
+  "@vertexSaPrivateKeySummary": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "vertexSaCheckFields": "Required fields present",
+  "vertexSaCheckPem": "Private key PEM structure valid",
+  "vertexSaCheckPemBad": "Private key PEM structure invalid",
+  "vertexSaCheckEmail": "E-mail is an IAM service account",
+  "vertexSaCheckEmailWarn": "E-mail is not *.iam.gserviceaccount.com",
+  "vertexSaCheckTokenUri": "Token URI is Google's",
+  "vertexSaCheckTokenUriWarn": "Token URI is not a Google domain",
+  "vertexSaCheckExchange": "Token exchange",
+  "vertexSaCheckExchangeHint": "Use Test connection to sign locally and exchange a token with oauth2.googleapis.com.",
+  "vertexSaPrivacy": "The preview hides secrets. The full JSON is stored compacted in this device's database (the API key field).",
+  "vertexSaWrongType": "\"type\" should be service_account — this may be an OAuth client or user credential file.",
+  "vertexSaTest": "Test connection",
+  "vertexSaNotVerified": "Not verified yet",
   "nameHint": "e.g. My Production API",
   "enableDiscoveryDesc": "Automatically list available models from this endpoint",
   "tagHint": "e.g. GPT4, Local, etc.",

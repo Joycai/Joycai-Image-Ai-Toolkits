@@ -1322,6 +1322,72 @@
     }
   },
   "serviceAccountInvalid": "该文件不是 Google Cloud 服务账号密钥。",
+  "vertexAuthTitle": "认证方式",
+  "vertexAuthExpress": "Express · API 密钥",
+  "vertexAuthExpressDesc": "一把密钥即可使用,无需项目,适合快速试用。",
+  "vertexAuthSa": "服务账号 · OAuth",
+  "vertexAuthSaDesc": "导入服务账号 JSON,自动签发短期令牌。",
+  "vertexFactNoProject": "无需项目 ID",
+  "vertexFactRegionByKey": "区域由密钥决定",
+  "vertexFactNoInteractions": "不支持 Interactions",
+  "vertexFactProjectEndpoint": "项目端点",
+  "vertexFactGlobalRegional": "global / 区域",
+  "vertexFactInteractions": "支持 Interactions",
+  "vertexExpressSection": "Express 凭据",
+  "vertexKeyFormatExpress": "Express 密钥(AQ.)",
+  "vertexKeyFormatGcp": "GCP API 密钥(AIza…)",
+  "vertexKeyFormatJson": "这是 JSON,请改用「服务账号」",
+  "vertexKeyFormatOther": "格式不常见",
+  "vertexKeyChars": "{n} 个字符",
+  "@vertexKeyChars": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "vertexKeyHeader": "请求头 x-goog-api-key",
+  "vertexExpressRegionWarning": "Express 会把请求路由到密钥的默认区域(如 asia-southeast1)。仅在 global 提供的模型(如 gemini-nano-banana-3)会返回 404,需要这些模型请改用服务账号。",
+  "vertexSaSection": "服务账号凭据",
+  "vertexSaDropTitle": "选择服务账号 JSON 文件",
+  "vertexSaDropNote": "仅在本机解析。私钥只用于签名,不会显示,也不会上传。",
+  "vertexSaPick": "选择 JSON 文件…",
+  "vertexSaPaste": "粘贴 JSON",
+  "vertexSaParse": "解析",
+  "vertexSaImported": "已导入的凭据",
+  "vertexSaReimport": "重新导入",
+  "vertexSaRemove": "移除",
+  "vertexSaShow": "显示",
+  "vertexSaHide": "隐藏",
+  "vertexSaType": "类型",
+  "vertexSaProject": "项目 ID",
+  "vertexSaEmail": "服务账号邮箱",
+  "vertexSaKeyId": "私钥 ID",
+  "vertexSaPrivateKey": "私钥",
+  "vertexSaTokenUri": "令牌地址",
+  "vertexSaUniverse": "Universe",
+  "vertexSaScope": "授权范围",
+  "vertexSaPrivateKeySummary": "RSA · 约 {n} 字节",
+  "@vertexSaPrivateKeySummary": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "vertexSaCheckFields": "必需字段齐全",
+  "vertexSaCheckPem": "私钥 PEM 结构有效",
+  "vertexSaCheckPemBad": "私钥 PEM 结构无效",
+  "vertexSaCheckEmail": "邮箱属于 IAM 服务账号",
+  "vertexSaCheckEmailWarn": "邮箱不是 *.iam.gserviceaccount.com",
+  "vertexSaCheckTokenUri": "令牌地址为 Google 官方",
+  "vertexSaCheckTokenUriWarn": "令牌地址不是 Google 域名",
+  "vertexSaCheckExchange": "令牌交换",
+  "vertexSaCheckExchangeHint": "点击「测试连接」,在本机签名并向 oauth2.googleapis.com 换取令牌。",
+  "vertexSaPrivacy": "预览已隐去敏感信息。完整 JSON 压缩后保存在本机数据库(API 密钥字段)。",
+  "vertexSaWrongType": "「type」应为 service_account,这可能是 OAuth 客户端或用户凭据文件。",
+  "vertexSaTest": "测试连接",
+  "vertexSaNotVerified": "尚未验证",
   "nameHint": "例如：生产环境 API",
   "enableDiscoveryDesc": "自动从端点获取可用模型列表",
   "tagHint": "例如：GPT4, 核心, 等",

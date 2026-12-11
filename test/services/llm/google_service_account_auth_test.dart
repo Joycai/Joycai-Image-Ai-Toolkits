@@ -10,7 +10,8 @@ import 'google_service_account_key_test.dart' show serviceAccountJson;
 LLMModelConfig _config(String channelType, String apiKey) => LLMModelConfig(
   modelId: 'gemini-nano-banana-3',
   channelType: channelType,
-  endpoint: 'https://aiplatform.googleapis.com/v1/projects/p/locations/global/publishers/google',
+  endpoint:
+      'https://aiplatform.googleapis.com/v1beta1/projects/p/locations/global/publishers/google',
   apiKey: apiKey,
 );
 

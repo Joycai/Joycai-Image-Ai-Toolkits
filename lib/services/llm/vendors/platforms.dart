@@ -263,15 +263,15 @@ class Platforms {
       officialHost: 'https://aiplatform.googleapis.com',
       hosts: ['aiplatform.googleapis.com', '-aiplatform.googleapis.com'],
       routes: [
-        PlatformRoute(RouteKind.gemini, '/v1/publishers/google', Vendors.googleCloudVertex),
+        PlatformRoute(RouteKind.gemini, '/v1beta1/publishers/google', Vendors.googleCloudVertex),
         // Interactions on Vertex lives at the project address with
-        // `/publishers/google` stripped (`…/v1/projects/{p}/locations/{l}`);
+        // `/publishers/google` stripped (`…/v1beta1/projects/{p}/locations/{l}`);
         // the default here is only the offered row's placeholder —
         // `ChannelRoutes.withRoute` derives the real path from the primary
         // address, and an Express endpoint is refused at request time.
         PlatformRoute(
           RouteKind.geminiInteractions,
-          '/v1/publishers/google',
+          '/v1beta1/publishers/google',
           Vendors.googleCloudVertex,
         ),
       ],

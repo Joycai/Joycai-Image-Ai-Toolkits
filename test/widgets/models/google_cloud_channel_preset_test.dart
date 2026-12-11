@@ -5,11 +5,11 @@ import 'package:joycai_image_ai_toolkits/widgets/models/channel_provider_presets
 import 'package:joycai_image_ai_toolkits/widgets/models/channel_provider_row.dart';
 
 void main() {
-  const express = 'https://aiplatform.googleapis.com/v1/publishers/google';
+  const express = 'https://aiplatform.googleapis.com/v1beta1/publishers/google';
   const projectGlobal =
-      'https://aiplatform.googleapis.com/v1/projects/PROJECT_ID/locations/global/publishers/google';
+      'https://aiplatform.googleapis.com/v1beta1/projects/PROJECT_ID/locations/global/publishers/google';
   const projectRegional =
-      'https://us-central1-aiplatform.googleapis.com/v1/projects/my-proj/locations/us-central1/publishers/google';
+      'https://us-central1-aiplatform.googleapis.com/v1beta1/projects/my-proj/locations/us-central1/publishers/google';
 
   test('appended last after volcengine-ark, preserving existing palette indices', () {
     expect(kChannelProviderPresets.last.id, 'google-cloud');

@@ -125,14 +125,14 @@ void main() {
     test('a project endpoint strips /publishers/google', () {
       expect(
         geminiInteractionsVertexBase(
-          'https://aiplatform.googleapis.com/v1/projects/p/locations/global/publishers/google',
+          'https://aiplatform.googleapis.com/v1beta1/projects/p/locations/global/publishers/google',
         ),
-        'https://aiplatform.googleapis.com/v1/projects/p/locations/global',
+        'https://aiplatform.googleapis.com/v1beta1/projects/p/locations/global',
       );
     });
 
     test('an Express endpoint is returned unchanged (refused at request time)', () {
-      const express = 'https://aiplatform.googleapis.com/v1/publishers/google';
+      const express = 'https://aiplatform.googleapis.com/v1beta1/publishers/google';
       expect(geminiInteractionsVertexBase(express), express);
     });
 

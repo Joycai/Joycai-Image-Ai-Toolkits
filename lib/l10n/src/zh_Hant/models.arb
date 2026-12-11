@@ -117,6 +117,72 @@
     }
   },
   "serviceAccountInvalid": "此檔案不是 Google Cloud 服務帳戶金鑰。",
+  "vertexAuthTitle": "認證方式",
+  "vertexAuthExpress": "Express · API 金鑰",
+  "vertexAuthExpressDesc": "一把金鑰即可使用,無需專案,適合快速試用。",
+  "vertexAuthSa": "服務帳戶 · OAuth",
+  "vertexAuthSaDesc": "匯入服務帳戶 JSON,自動簽發短期權杖。",
+  "vertexFactNoProject": "無需專案 ID",
+  "vertexFactRegionByKey": "區域由金鑰決定",
+  "vertexFactNoInteractions": "不支援 Interactions",
+  "vertexFactProjectEndpoint": "專案端點",
+  "vertexFactGlobalRegional": "global / 區域",
+  "vertexFactInteractions": "支援 Interactions",
+  "vertexExpressSection": "Express 憑證",
+  "vertexKeyFormatExpress": "Express 金鑰(AQ.)",
+  "vertexKeyFormatGcp": "GCP API 金鑰(AIza…)",
+  "vertexKeyFormatJson": "這是 JSON,請改用「服務帳戶」",
+  "vertexKeyFormatOther": "格式不常見",
+  "vertexKeyChars": "{n} 個字元",
+  "@vertexKeyChars": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "vertexKeyHeader": "請求標頭 x-goog-api-key",
+  "vertexExpressRegionWarning": "Express 會把請求路由到金鑰的預設區域(如 asia-southeast1)。僅在 global 提供的模型(如 gemini-nano-banana-3)會回傳 404,需要這些模型請改用服務帳戶。",
+  "vertexSaSection": "服務帳戶憑證",
+  "vertexSaDropTitle": "選擇服務帳戶 JSON 檔案",
+  "vertexSaDropNote": "僅在本機解析。私密金鑰只用於簽章,不會顯示,也不會上傳。",
+  "vertexSaPick": "選擇 JSON 檔案…",
+  "vertexSaPaste": "貼上 JSON",
+  "vertexSaParse": "解析",
+  "vertexSaImported": "已匯入的憑證",
+  "vertexSaReimport": "重新匯入",
+  "vertexSaRemove": "移除",
+  "vertexSaShow": "顯示",
+  "vertexSaHide": "隱藏",
+  "vertexSaType": "類型",
+  "vertexSaProject": "專案 ID",
+  "vertexSaEmail": "服務帳戶電子郵件",
+  "vertexSaKeyId": "私密金鑰 ID",
+  "vertexSaPrivateKey": "私密金鑰",
+  "vertexSaTokenUri": "權杖位址",
+  "vertexSaUniverse": "Universe",
+  "vertexSaScope": "授權範圍",
+  "vertexSaPrivateKeySummary": "RSA · 約 {n} 位元組",
+  "@vertexSaPrivateKeySummary": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "vertexSaCheckFields": "必要欄位齊全",
+  "vertexSaCheckPem": "私密金鑰 PEM 結構有效",
+  "vertexSaCheckPemBad": "私密金鑰 PEM 結構無效",
+  "vertexSaCheckEmail": "電子郵件屬於 IAM 服務帳戶",
+  "vertexSaCheckEmailWarn": "電子郵件不是 *.iam.gserviceaccount.com",
+  "vertexSaCheckTokenUri": "權杖位址為 Google 官方",
+  "vertexSaCheckTokenUriWarn": "權杖位址不是 Google 網域",
+  "vertexSaCheckExchange": "權杖交換",
+  "vertexSaCheckExchangeHint": "點擊「測試連線」,在本機簽章並向 oauth2.googleapis.com 換取權杖。",
+  "vertexSaPrivacy": "預覽已隱去敏感資訊。完整 JSON 壓縮後儲存在本機資料庫(API 金鑰欄位)。",
+  "vertexSaWrongType": "「type」應為 service_account,這可能是 OAuth 用戶端或使用者憑證檔案。",
+  "vertexSaTest": "測試連線",
+  "vertexSaNotVerified": "尚未驗證",
   "nameHint": "例如：我的正式版 API",
   "enableDiscoveryDesc": "從此端點自動列出可用的模型",
   "tagHint": "例如：GPT4、Local 等。",

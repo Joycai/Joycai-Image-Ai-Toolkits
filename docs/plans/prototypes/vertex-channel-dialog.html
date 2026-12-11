@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vertex 渠道窗口 · 原型</title>
+<style>
+  :root{
+    --canvas:#e9e6df; --panel:#fbfaf7; --card:#f3f1ec; --track:#e6e3dc; --line:#dcd8cf;
+    --ink:#1c1b18; --ink2:#5d5a52; --ink3:#8d8a81;
+    --accent:#4d5f70; --accent-tint:rgba(77,95,112,.12); --accent-ring:rgba(77,95,112,.32); --on-accent:#fff;
+    --ok:#2f7d4f; --ok-tint:rgba(47,125,79,.12);
+    --warn:#a8621a; --warn-tint:rgba(214,140,40,.16);
+    --err:#c4443f; --err-tint:rgba(196,68,63,.12);
+    --r4:4px; --r6:6px; --r10:10px; --r16:16px; --r22:22px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--canvas);font:13px/1.5 -apple-system,"PingFang SC","Helvetica Neue",sans-serif;color:var(--ink);
+    display:flex;flex-direction:column;align-items:center;padding:20px 12px 40px;min-height:100vh}
+  .demo{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:14px;font-size:12px;color:var(--ink2)}
+  .demo b{margin-right:4px}
+  .demo button{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:3px 11px;cursor:pointer;color:var(--ink2);font:inherit}
+  .demo button.on{background:var(--ink);color:#f2f0ea;border-color:var(--ink)}
+
+  .dialog{width:760px;max-width:100%;background:var(--panel);border-radius:var(--r22);box-shadow:0 24px 70px rgba(28,27,24,.28),0 0 0 1px rgba(28,27,24,.06);
+    display:flex;flex-direction:column;overflow:hidden}
+  header.dh{display:flex;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid var(--line)}
+  .avatar{width:40px;height:40px;border-radius:var(--r10);background:#14b8c4;color:#fff;display:grid;place-items:center;font-weight:700;font-size:18px}
+  .dh h1{font-size:15px;margin:0}
+  .dh .sub{font-size:11px;color:var(--ink3);font-family:ui-monospace,Menlo,monospace}
+  .x{margin-left:auto;width:28px;height:28px;border-radius:var(--r10);border:1px solid var(--line);background:none;cursor:pointer;color:var(--ink2)}
+  .body{padding:16px 20px 8px;overflow:auto;max-height:calc(100vh - 170px);display:flex;flex-direction:column;gap:18px}
+  .sec>h2{font-size:11px;letter-spacing:.06em;color:var(--ink3);margin:0 0 8px;text-transform:none;font-weight:600}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--ink2)}
+  input[type=text],input[type=password],textarea,select{
+    font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:var(--r10);padding:7px 10px;height:32px;outline:none;width:100%}
+  textarea{height:auto;font-family:ui-monospace,Menlo,monospace;font-size:11px;resize:vertical}
+  input:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-tint)}
+  .hint{font-size:11px;color:var(--ink3)}
+  .mono{font-family:ui-monospace,Menlo,monospace}
+
+  .preset{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:var(--r10);padding:8px 10px}
+  .preset .g{width:30px;height:30px;border-radius:var(--r6);background:#d9453b;color:#fff;display:grid;place-items:center;font-weight:700}
+  .preset .t{font-weight:600}.preset .d{font-size:11px;color:var(--ink3)}
+  .btn{border:1px solid var(--line);background:var(--panel);border-radius:var(--r10);padding:5px 11px;cursor:pointer;font:inherit;color:var(--ink);height:30px}
+  .btn:hover{border-color:var(--accent-ring)}
+  .btn.pri{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+  .btn.ghost{background:none}
+  .btn.danger{color:var(--err);border-color:transparent;background:none}
+  .btn.sm{height:24px;padding:2px 9px;font-size:11px;border-radius:var(--r6)}
+  .pill{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;padding:1px 8px;border-radius:999px;background:var(--track);color:var(--ink2);white-space:nowrap}
+  .pill.ok{background:var(--ok-tint);color:var(--ok)} .pill.warn{background:var(--warn-tint);color:var(--warn)}
+  .pill.err{background:var(--err-tint);color:var(--err)} .pill.acc{background:var(--accent-tint);color:var(--accent)}
+
+  /* credential mode switch */
+  .modes{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .mode{border:1.5px solid var(--line);border-radius:var(--r16);padding:12px 14px;cursor:pointer;background:var(--card);position:relative;transition:border-color .15s,background .15s}
+  .mode:hover{border-color:var(--accent-ring)}
+  .mode.sel{border-color:var(--accent);background:var(--accent-tint)}
+  .mode .mh{display:flex;align-items:center;gap:8px;font-weight:600}
+  .mode .radio{width:14px;height:14px;border-radius:50%;border:1.5px solid var(--ink3);margin-left:auto;display:grid;place-items:center}
+  .mode.sel .radio{border-color:var(--accent)} .mode.sel .radio::after{content:"";width:7px;height:7px;border-radius:50%;background:var(--accent)}
+  .mode .md{font-size:11.5px;color:var(--ink2);margin:4px 0 8px}
+  .facts{display:flex;flex-wrap:wrap;gap:4px}
+  .ico{width:22px;height:22px;border-radius:var(--r6);display:grid;place-items:center;font-size:12px;background:var(--track)}
+
+  /* key input */
+  .keybox{display:flex;gap:6px}
+  .keybox input{flex:1}
+  .iconbtn{width:32px;height:32px;border:1px solid var(--line);background:var(--card);border-radius:var(--r10);cursor:pointer;color:var(--ink2)}
+
+  /* service account */
+  .drop{border:1.5px dashed var(--line);border-radius:var(--r16);padding:18px;text-align:center;background:var(--card);color:var(--ink2)}
+  .drop.over{border-color:var(--accent);background:var(--accent-tint)}
+  .drop .big{font-size:22px}
+  .drop .acts{display:flex;gap:8px;justify-content:center;margin-top:10px}
+  details.paste{margin-top:8px;font-size:12px;color:var(--ink2)}
+  details.paste summary{cursor:pointer}
+
+  .cred{border:1px solid var(--line);border-radius:var(--r16);background:var(--card);overflow:hidden}
+  .cred .ch{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--panel)}
+  .cred .ch .ti{font-weight:600}
+  .cred .ch .sp{margin-left:auto;display:flex;gap:6px}
+  .kv{display:grid;grid-template-columns:130px 1fr auto;gap:6px 12px;padding:10px 14px;align-items:center}
+  .kv .k{color:var(--ink3);font-size:12px}
+  .kv .v{font-family:ui-monospace,Menlo,monospace;font-size:12px;word-break:break-all}
+  .kv .v .m{color:var(--ink3);letter-spacing:.05em}
+  .kv .eye{font-size:11px;color:var(--accent);cursor:pointer;background:none;border:none;padding:0}
+  .checks{border-top:1px solid var(--line);padding:10px 14px;display:flex;flex-direction:column;gap:5px}
+  .check{display:flex;gap:8px;align-items:flex-start;font-size:12px}
+  .check .dot{width:16px;height:16px;border-radius:50%;display:grid;place-items:center;font-size:10px;color:#fff;flex:none;margin-top:1px}
+  .check.ok .dot{background:var(--ok)} .check.err .dot{background:var(--err)} .check.warn .dot{background:var(--warn)} .check.idle .dot{background:var(--ink3)}
+  .check .s{color:var(--ink3);font-size:11px}
+  .cred .cf{display:flex;align-items:center;gap:8px;padding:9px 14px;border-top:1px solid var(--line);background:var(--panel);font-size:12px;color:var(--ink2)}
+  .cred .cf .sp{margin-left:auto;display:flex;gap:6px}
+  .privacy{display:flex;gap:6px;align-items:center;font-size:11px;color:var(--ink3);padding:0 2px}
+
+  .banner{border-radius:var(--r10);padding:8px 12px;font-size:12px;display:flex;gap:8px;align-items:flex-start}
+  .banner.warn{background:var(--warn-tint);color:var(--warn)} .banner.err{background:var(--err-tint);color:var(--err)} .banner.info{background:var(--accent-tint);color:var(--accent)}
+
+  /* endpoint */
+  .seg{display:inline-flex;background:var(--track);border-radius:var(--r10);padding:2px}
+  .seg button{border:none;background:none;padding:4px 12px;border-radius:8px;cursor:pointer;font:inherit;color:var(--ink2)}
+  .seg button.on{background:var(--panel);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+  .preview-url{background:var(--card);border-radius:var(--r10);padding:8px 10px;font:11px/1.5 ui-monospace,Menlo,monospace;color:var(--ink2);word-break:break-all;margin-top:8px}
+  .preview-url b{color:var(--accent);font-weight:600}
+  .route{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+  .route:first-of-type{border-top:none}
+
+  footer.df{display:flex;align-items:center;gap:8px;padding:12px 20px;border-top:1px solid var(--line);background:var(--panel)}
+  footer.df .sp{margin-left:auto;display:flex;gap:8px}
+  .hidden{display:none!important}
+  .note{width:760px;max-width:100%;margin-top:18px;font-size:12px;color:var(--ink2);background:var(--panel);border-radius:var(--r16);padding:14px 18px;border:1px solid var(--line)}
+  .note h3{margin:0 0 6px;font-size:12px}.note li{margin:2px 0}
+  @media(max-width:620px){.modes,.row{grid-template-columns:1fr}.kv{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<div class="demo">
+  <b>演示状态</b>
+  <button data-demo="express" class="on">Express · API Key</button>
+  <button data-demo="sa-empty">服务账号 · 未导入</button>
+  <button data-demo="sa-ok">服务账号 · 已导入</button>
+  <button data-demo="sa-bad">服务账号 · JSON 无效</button>
+</div>
+
+<div class="dialog">
+  <header class="dh">
+    <div class="avatar">G</div>
+    <div><h1>编辑渠道</h1><div class="sub">Google(Vertex) · 3 个模型</div></div>
+    <button class="x">✕</button>
+  </header>
+
+  <div class="body">
+
+    <!-- 1 preset -->
+    <section class="sec">
+      <h2>供应商预设</h2>
+      <div class="preset">
+        <div class="g">G</div>
+        <div><div class="t">Google Cloud (Vertex AI)</div><div class="d" id="presetDesc">一键填充端点与协议</div></div>
+        <button class="btn sm" style="margin-left:auto">更换预设</button>
+      </div>
+    </section>
+
+    <!-- 2 basics -->
+    <section class="sec">
+      <h2>基本信息</h2>
+      <div class="row">
+        <label class="f">显示名称<input type="text" value="Google(Vertex)"></label>
+        <label class="f">标签<input type="text" value="Google"></label>
+      </div>
+    </section>
+
+    <!-- 3 credential type -->
+    <section class="sec">
+      <h2>认证方式</h2>
+      <div class="modes">
+        <div class="mode sel" data-mode="express">
+          <div class="mh"><span class="ico">🔑</span>Express · API Key<span class="radio"></span></div>
+          <div class="md">一把密钥即可使用,无需项目。适合快速试用。</div>
+          <div class="facts"><span class="pill">无需 Project ID</span><span class="pill warn">区域由密钥决定</span><span class="pill">不支持 Interactions</span></div>
+        </div>
+        <div class="mode" data-mode="sa">
+          <div class="mh"><span class="ico">🛡️</span>服务账号 · OAuth<span class="radio"></span></div>
+          <div class="md">导入服务账号 JSON,应用自动换取短期令牌。</div>
+          <div class="facts"><span class="pill ok">项目端点</span><span class="pill ok">global / 区域</span><span class="pill ok">支持 Interactions</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3a express -->
+    <section class="sec" id="expressPane">
+      <h2>Express 凭据</h2>
+      <label class="f">API 密钥
+        <div class="keybox">
+          <input type="password" id="expKey" value="AQ.Ab8RN6K3xZtP0demoDEMOkeyV9" placeholder="AQ.… 或 AIza…">
+          <button class="iconbtn" id="expEye" title="显示/隐藏">👁</button>
+        </div>
+      </label>
+      <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap" id="expFacts"></div>
+      <div class="banner warn" style="margin-top:10px">⚠ <div>Express 会把请求路由到密钥所属项目的<b>默认区域</b>(例如 asia-southeast1)。仅在 global 提供的模型(如 gemini-nano-banana-3)会返回 404 —— 需要这些模型请改用「服务账号」。</div></div>
+    </section>
+
+    <!-- 3b service account -->
+    <section class="sec hidden" id="saPane">
+      <h2>服务账号凭据</h2>
+
+      <div class="drop" id="drop">
+        <div class="big">📄</div>
+        <div id="dropTitle">拖入服务账号 JSON,或选择文件</div>
+        <div class="hint">文件只在本机解析;私钥仅用于签名,不会显示、不会上传。</div>
+        <div class="acts">
+          <button class="btn pri" id="pickBtn">选择 JSON 文件…</button>
+          <button class="btn" id="pasteBtn">粘贴 JSON</button>
+        </div>
+        <input type="file" id="file" accept=".json,application/json" hidden>
+      </div>
+      <div id="pasteBox" class="hidden" style="margin-top:8px">
+        <textarea id="pasteArea" rows="6" placeholder='{"type":"service_account","project_id":"…","private_key_id":"…","private_key":"-----BEGIN PRIVATE KEY-----…","client_email":"…"}'></textarea>
+        <div style="display:flex;gap:6px;margin-top:6px;justify-content:flex-end">
+          <button class="btn sm ghost" id="pasteCancel">取消</button>
+          <button class="btn sm pri" id="pasteApply">解析</button>
+        </div>
+      </div>
+
+      <div id="saError" class="banner err hidden" style="margin-top:10px"></div>
+
+      <!-- preview -->
+      <div id="saPreview" class="hidden" style="margin-top:12px">
+        <div class="cred">
+          <div class="ch">
+            <span class="ico">🛡️</span><span class="ti">已导入的凭据</span>
+            <span class="pill acc">service_account</span>
+            <div class="sp">
+              <button class="btn sm" id="reimport">重新导入</button>
+              <button class="btn sm danger" id="clearCred">移除</button>
+            </div>
+          </div>
+          <div class="kv" id="kv"></div>
+          <div class="checks" id="checks"></div>
+          <div class="cf">
+            <span id="testState">尚未验证令牌交换</span>
+            <div class="sp"><button class="btn sm" id="testBtn">测试授权</button></div>
+          </div>
+        </div>
+        <div class="privacy" style="margin-top:6px">🔒 预览已隐去敏感信息;完整 JSON 压缩后仅保存在本机数据库的 API 密钥字段。</div>
+      </div>
+    </section>
+
+    <!-- 4 endpoint -->
+    <section class="sec">
+      <h2>端点</h2>
+      <div id="epExpress">
+        <div class="preview-url">POST https://aiplatform.googleapis.com/<b>v1beta1/publishers/google</b>/models/{model}:generateContent</div>
+        <div class="hint" style="margin-top:6px">Express 端点固定,无需配置项目。</div>
+      </div>
+      <div id="epProject" class="hidden">
+        <div class="row">
+          <label class="f">项目 ID <input type="text" id="projId" value="gen-lang-client-0758577997"></label>
+          <label class="f">位置
+            <select id="loc"><option value="global">global(推荐)</option><option value="us-central1">us-central1</option><option value="europe-west4">europe-west4</option><option value="asia-southeast1">asia-southeast1</option></select>
+          </label>
+        </div>
+        <div class="hint" id="projHint" style="margin-top:6px"></div>
+        <div class="preview-url" id="projUrl"></div>
+      </div>
+    </section>
+
+    <!-- 5 routes -->
+    <section class="sec">
+      <h2>线路 <span class="hint" style="font-weight:400">· 每个协议至少一条,第一条为主线路</span></h2>
+      <div class="cred" style="background:var(--panel);padding:2px 14px">
+        <div class="route"><span class="pill acc">互动接口 · 主线路</span><span class="mono" id="rt1" style="font-size:11px;color:var(--ink2)"></span><button class="btn sm ghost">恢复默认</button></div>
+        <div class="route"><span class="pill">Gemini</span><span class="mono" id="rt2" style="font-size:11px;color:var(--ink2)"></span><button class="btn sm ghost">恢复默认</button></div>
+      </div>
+      <div class="hint" style="margin-top:6px">获取模型时,两条线路统一读取 <span class="mono">v1beta1/publishers/google/models</span>。</div>
+    </section>
+  </div>
+
+  <footer class="df">
+    <button class="btn danger">🗑 删除渠道</button>
+    <div class="sp"><button class="btn ghost">取消</button><button class="btn pri" id="save">保存</button></div>
+  </footer>
+</div>
+
+<div class="note">
+  <h3>设计说明</h3>
+  <ul>
+    <li><b>先选认证方式,再显示对应表单</b>:原窗口把「API 密钥」和「导入服务账号 JSON」放在同一处,用户分不清二者的限制。现在用两张对比卡片说明能力差异(项目 / 区域 / Interactions)。</li>
+    <li><b>服务账号预览</b>:project_id、client_email、private_key_id 部分遮罩(可点「显示」临时查看头尾),私钥永不显示,只展示算法 / 长度 / 校验结果;并列出本地校验项与「测试授权」结果。</li>
+    <li><b>项目 ID 自动带入</b>:导入后项目 ID 来自 JSON,端点区实时拼出最终请求地址。</li>
+    <li>此原型可直接在「粘贴 JSON」里粘入真实文件试解析 —— 全部在浏览器本地运行,没有网络请求。</li>
+  </ul>
+</div>
+
+<script>
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+let mode='express', cred=null, revealed={};
+
+const SAMPLE={
+  type:"service_account", project_id:"gen-lang-client-0758577997",
+  private_key_id:"3fcfed08a77c9b1d2e4f5a6b7c8d9e0f1a2b3c4d",
+  private_key:"-----BEGIN PRIVATE KEY-----\n"+"MIIEvQIBADANBgkqhkiG9w0BAQEFAASC".padEnd(1600,"A")+"\n-----END PRIVATE KEY-----\n",
+  client_email:"vertex-runner@gen-lang-client-0758577997.iam.gserviceaccount.com",
+  client_id:"108234567890123456789",
+  token_uri:"https://oauth2.googleapis.com/token",
+  universe_domain:"googleapis.com"
+};
+
+const maskMid=(s,h=4,t=4)=>s.length<=h+t?'•'.repeat(s.length):s.slice(0,h)+'••••••••'+s.slice(-t);
+function maskEmail(e){const [u,d]=e.split('@');return (u.slice(0,3)+'•••••')+'@'+(d||'');}
+function maskProject(p){return p.length<=8?p:p.slice(0,8)+'••••'+p.slice(-4);}
+
+function analyse(raw){
+  let o; try{o=JSON.parse(raw)}catch(e){return {error:'不是有效的 JSON:'+e.message}}
+  if(typeof o!=='object'||!o) return {error:'JSON 顶层必须是对象'};
+  if(o.type!=='service_account') return {error:`type 应为 "service_account",实际为 "${o.type??'缺失'}"。看起来这不是服务账号密钥(可能是 OAuth 客户端或 ADC 用户凭据)。`};
+  const miss=['project_id','private_key','client_email','private_key_id'].filter(k=>!o[k]);
+  if(miss.length) return {error:'缺少必需字段:'+miss.join(', ')};
+  const pk=String(o.private_key), body=pk.replace(/-----[^-]+-----/g,'').replace(/\s+/g,'');
+  const pem=/-----BEGIN (RSA )?PRIVATE KEY-----/.test(pk)&&/-----END (RSA )?PRIVATE KEY-----/.test(pk);
+  const bits=Math.round(body.length*6/8)>1000?2048:0; // demo heuristic
+  return {o,pem,bits,bytes:Math.round(body.length*3/4)};
+}
+
+function applyMode(){
+  $$('.mode').forEach(m=>m.classList.toggle('sel',m.dataset.mode===mode));
+  $('#expressPane').classList.toggle('hidden',mode!=='express');
+  $('#saPane').classList.toggle('hidden',mode!=='sa');
+  $('#epExpress').classList.toggle('hidden',mode!=='express');
+  $('#epProject').classList.toggle('hidden',mode!=='sa');
+  $('#presetDesc').textContent = mode==='express'?'Express 端点 · API 密钥':'项目端点 · 服务账号 OAuth';
+  renderEndpoint(); renderExpress();
+  $$('.demo button').forEach(()=>{});
+}
+
+function renderExpress(){
+  const k=$('#expKey').value.trim();
+  const f=[];
+  if(!k) f.push('<span class="pill err">未填写</span>');
+  else{
+    if(/^AQ\./.test(k)) f.push('<span class="pill ok">Express 密钥格式 (AQ.)</span>');
+    else if(/^AIza/.test(k)) f.push('<span class="pill ok">标准 GCP API Key (AIza…)</span>');
+    else if(k.startsWith('{')) f.push('<span class="pill err">这是 JSON —— 请切到「服务账号」</span>');
+    else f.push('<span class="pill warn">格式不常见</span>');
+    f.push(`<span class="pill">${k.length} 字符</span>`);
+    f.push(`<span class="pill mono">${maskMid(k,4,3)}</span>`);
+  }
+  f.push('<span class="pill">请求头 x-goog-api-key</span>');
+  $('#expFacts').innerHTML=f.join('');
+}
+
+function renderEndpoint(){
+  const proj=(cred?.o?.project_id)||$('#projId').value.trim()||'PROJECT_ID';
+  if(cred?.o && document.activeElement!==$('#projId')) $('#projId').value=cred.o.project_id;
+  const loc=$('#loc').value;
+  const host=loc==='global'?'aiplatform.googleapis.com':`${loc}-aiplatform.googleapis.com`;
+  $('#projUrl').innerHTML=`POST https://${host}/<b>v1beta1/projects/${proj}/locations/${loc}/publishers/google</b>/models/{model}:generateContent`;
+  $('#projHint').textContent = cred?.o ? '✓ 项目 ID 已从服务账号 JSON 带入,可手动覆盖(如跨项目调用)。' : '导入服务账号后会自动带入项目 ID。';
+  const base = mode==='express'
+    ? 'https://aiplatform.googleapis.com/v1beta1/publishers/google'
+    : `https://${host}/v1beta1/projects/${proj}/locations/${loc}`;
+  $('#rt1').textContent = mode==='express' ? '(Express 不支持 Interactions)' : base+'/interactions';
+  $('#rt2').textContent = mode==='express' ? base : base+'/publishers/google';
+}
+
+function row(k,vhtml,key){
+  const eye = key ? `<button class="eye" data-reveal="${key}">${revealed[key]?'隐藏':'显示'}</button>` : '<span></span>';
+  return `<div class="k">${k}</div><div class="v">${vhtml}</div>${eye}`;
+}
+function renderPreview(){
+  if(!cred){ $('#saPreview').classList.add('hidden'); $('#drop').classList.remove('hidden'); return; }
+  const o=cred.o;
+  $('#drop').classList.add('hidden'); $('#pasteBox').classList.add('hidden');
+  $('#saPreview').classList.remove('hidden');
+  const R=(key,full,masked)=>revealed[key]?full:`<span class="m">${masked}</span>`;
+  $('#kv').innerHTML=[
+    row('类型',o.type),
+    row('项目 ID',R('p',o.project_id,maskProject(o.project_id)),'p'),
+    row('服务账号邮箱',R('e',o.client_email,maskEmail(o.client_email)),'e'),
+    row('私钥 ID',R('i',o.private_key_id,maskMid(o.private_key_id,4,4)),'i'),
+    row('私钥','<span class="m">••••••••••••••••••••</span> <span class="pill">RSA · PKCS#8 · 约 '+cred.bytes+' 字节</span>'),
+    row('令牌地址',o.token_uri||'https://oauth2.googleapis.com/token'),
+    row('Universe',o.universe_domain||'googleapis.com'),
+    row('授权范围','https://www.googleapis.com/auth/cloud-platform'),
+  ].join('');
+  const C=(cls,t,s)=>`<div class="check ${cls}"><div class="dot">${cls==='ok'?'✓':cls==='err'?'✕':cls==='warn'?'!':'·'}</div><div>${t}${s?`<div class="s">${s}</div>`:''}</div></div>`;
+  $('#checks').innerHTML=[
+    C('ok','必需字段齐全','project_id · client_email · private_key_id · private_key'),
+    cred.pem?C('ok','私钥 PEM 结构有效','BEGIN / END PRIVATE KEY 完整'):C('err','私钥 PEM 结构无效','缺少 BEGIN/END 标记'),
+    /\.iam\.gserviceaccount\.com$/.test(o.client_email)?C('ok','邮箱域名属于 IAM 服务账号'):C('warn','邮箱不是 *.iam.gserviceaccount.com','可能不是标准服务账号'),
+    (o.token_uri||'').includes('oauth2.googleapis.com')?C('ok','令牌地址为 Google 官方'):C('warn','令牌地址非官方域名','请确认来源可信'),
+    C('idle','令牌交换','点击「测试授权」在本机签名并向 oauth2.googleapis.com 换取令牌'),
+  ].join('');
+  $('#testState').textContent='尚未验证令牌交换'; $('#testState').style.color='';
+  renderEndpoint();
+}
+
+function loadRaw(raw){
+  const r=analyse(raw);
+  if(r.error){cred=null;$('#saError').innerHTML='✕ <div>'+r.error+'</div>';$('#saError').classList.remove('hidden');renderPreview();return}
+  $('#saError').classList.add('hidden'); cred=r; revealed={}; renderPreview();
+}
+
+/* events */
+$$('.mode').forEach(m=>m.onclick=()=>{mode=m.dataset.mode;applyMode()});
+$('#expEye').onclick=()=>{const i=$('#expKey');i.type=i.type==='password'?'text':'password'};
+$('#expKey').oninput=renderExpress;
+$('#projId').oninput=renderEndpoint; $('#loc').onchange=renderEndpoint;
+$('#pickBtn').onclick=()=>$('#file').click();
+$('#file').onchange=e=>{const f=e.target.files[0];if(f)f.text().then(loadRaw)};
+$('#pasteBtn').onclick=()=>$('#pasteBox').classList.toggle('hidden');
+$('#pasteCancel').onclick=()=>$('#pasteBox').classList.add('hidden');
+$('#pasteApply').onclick=()=>loadRaw($('#pasteArea').value);
+$('#reimport').onclick=()=>{cred=null;renderPreview()};
+$('#clearCred').onclick=()=>{cred=null;$('#saError').classList.add('hidden');renderPreview()};
+$('#kv').onclick=e=>{const k=e.target.dataset.reveal;if(k){revealed[k]=!revealed[k];renderPreview()}};
+const drop=$('#drop');
+['dragover','dragenter'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over')}));
+drop.addEventListener('drop',e=>{const f=e.dataTransfer.files[0];if(f)f.text().then(loadRaw)});
+$('#testBtn').onclick=()=>{
+  const s=$('#testState'); s.textContent='正在签名并交换令牌…'; s.style.color='';
+  setTimeout(()=>{s.textContent='✓ 授权成功 · 令牌有效期 59 分钟(演示数据)';s.style.color='var(--ok)'
+    const last=$('#checks .check:last-child'); last.className='check ok'; last.querySelector('.dot').textContent='✓';
+    last.querySelector('div:last-child').innerHTML='令牌交换成功<div class="s">scope: cloud-platform · 令牌仅缓存于内存,到期前 5 分钟自动续期</div>';},900);
+};
+$$('.demo button').forEach(b=>b.onclick=()=>{
+  $$('.demo button').forEach(x=>x.classList.toggle('on',x===b));
+  const d=b.dataset.demo;
+  $('#saError').classList.add('hidden');
+  if(d==='express'){mode='express';cred=null}
+  else{mode='sa'; if(d==='sa-empty')cred=null; if(d==='sa-ok')loadRaw(JSON.stringify(SAMPLE)); if(d==='sa-bad'){loadRaw('{"type":"authorized_user","client_id":"x"}')}}
+  applyMode(); if(d==='sa-empty'||d==='sa-bad')renderPreview();
+});
+applyMode(); renderPreview();
+</script>
+</body>
+</html>

@@ -101,14 +101,14 @@ void main() {
       expect(
         Platforms.inferPlatform(
           Vendors.googleRest,
-          'https://aiplatform.googleapis.com/v1/publishers/google',
+          'https://aiplatform.googleapis.com/v1beta1/publishers/google',
         ).id,
         Platforms.googleCloud,
       );
       expect(
         Platforms.inferPlatform(
           Vendors.googleRest,
-          'https://us-central1-aiplatform.googleapis.com/v1/projects/p/locations/us-central1/publishers/google',
+          'https://us-central1-aiplatform.googleapis.com/v1beta1/projects/p/locations/us-central1/publishers/google',
         ).id,
         Platforms.googleCloud,
       );

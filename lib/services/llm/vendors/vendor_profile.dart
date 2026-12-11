@@ -551,6 +551,11 @@ class VendorProfile {
   /// `GET /{operationName}` (Gemini Developer API).
   final bool usesFetchPredictOperation;
 
+  /// Where this vendor's model listing lives, derived from the stored
+  /// endpoint, when it is not `{endpoint}/models` (Vertex AI serves it on the
+  /// `v1beta1` Model Garden path). Null means the face's own base.
+  final String Function(String endpoint)? discoveryBase;
+
   /// The cap field for a request to [endpoint]: the declared spelling, or
   /// the new one on OpenAI's own host. By address because the generic ①
   /// profile ([Vendors.openAIRest]) is also every custom relay's — the
@@ -585,6 +590,7 @@ class VendorProfile {
     this.outputCapField = OutputCapField.maxTokens,
     this.geminiImageOutputOptions = false,
     this.usesFetchPredictOperation = false,
+    this.discoveryBase,
   });
 
   /// The menu of protocols this vendor offers for [surface], honoring the
@@ -766,14 +772,23 @@ String geminiImageBase(String endpoint) {
   return base;
 }
 
+/// The Vertex Model Garden listing base: the endpoint's host with
+/// `/v1beta1/publishers/google`, since `/v1/.../models` (Express and
+/// project-scoped) returns 404 (docs/api/google-cloud-vertex.md).
+String geminiVertexDiscoveryBase(String endpoint) {
+  final uri = Uri.tryParse(endpoint.trim());
+  if (uri == null || !uri.hasAuthority) return endpoint;
+  return '${uri.scheme}://${uri.authority}/v1beta1/publishers/google';
+}
+
 /// The Vertex base the Interactions API lives on: the project address with the
-/// trailing `/publishers/google` stripped (`…/v1/projects/{p}/locations/{l}`),
+/// trailing `/publishers/google` stripped (`…/v1beta1/projects/{p}/locations/{l}`),
 /// so the protocol's `/interactions` lands at
-/// `…/v1/projects/{p}/locations/{l}/interactions`.
+/// `…/v1beta1/projects/{p}/locations/{l}/interactions`.
 ///
 /// Total by construction — it never throws, because `ChannelRoutes.legacy` and
 /// `withRoute` call it on the read path. A Vertex **Express** endpoint
-/// (`…/v1/publishers/google`, no project) has no project to build the address
+/// (`…/v1beta1/publishers/google`, no project) has no project to build the address
 /// from, so it is returned unchanged; the protocol refuses it at request time
 /// with a message that says to use a project endpoint instead.
 String geminiInteractionsVertexBase(String endpoint) {
