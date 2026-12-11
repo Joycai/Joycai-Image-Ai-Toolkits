@@ -26,6 +26,7 @@ import '../../../widgets/ui/app_field_size.dart';
 import '../../../widgets/ui/app_snackbar.dart';
 import 'channel_probe_result_card.dart';
 import 'channel_route_table.dart';
+import 'service_account_key_import.dart';
 
 /// Edit-channel dialog (design `D1b 1e`): the wizard's fields laid flat in
 /// four sections — provider preset, basic info, configuration, tag and
@@ -801,7 +802,10 @@ class _ChannelEditDialogState extends State<ChannelEditDialog> {
             label: _keyOptional ? '${l10n.apiKey} · ${l10n.apiKeyOptional}' : l10n.apiKey,
             // Where the key goes, said where it is typed (S1): the database
             // keeps it in plain text, private to the user's account.
-            helper: _keyOptional ? null : l10n.apiKeyStorageNotice,
+            helper: _keyOptional
+                ? null
+                : (ServiceAccountKeyImport.helperFor(l10n, keyCtrl.text) ??
+                      l10n.apiKeyStorageNotice),
             child: ChannelField(
               controller: keyCtrl,
               mono: true,
@@ -813,6 +817,19 @@ class _ChannelEditDialogState extends State<ChannelEditDialog> {
           ChannelLabelledField(label: l10n.protocolField, child: protocolField),
           stacked: stacked,
         ),
+        if (ServiceAccountKeyImport.appliesTo(type)) ...[
+          const SizedBox(height: AppSpace.s10),
+          ServiceAccountKeyImport(
+            channelType: type,
+            onImported: (key) => setState(() {
+              keyCtrl.text = key.compactJson;
+              if (key.projectId.isNotEmpty && epCtrl.text.contains('PROJECT_ID')) {
+                epCtrl.text = epCtrl.text.replaceAll('PROJECT_ID', key.projectId);
+              }
+              _probe = null;
+            }),
+          ),
+        ],
         const SizedBox(height: AppSpace.s10),
         ChannelToggleCard(
           title: l10n.enableDiscovery,
@@ -872,6 +889,16 @@ class _ChannelEditDialogState extends State<ChannelEditDialog> {
           ),
           stacked: stacked,
         ),
+        if (ServiceAccountKeyImport.appliesTo(type)) ...[
+          const SizedBox(height: AppSpace.s10),
+          ServiceAccountKeyImport(
+            channelType: type,
+            onImported: (key) => setState(() {
+              keyCtrl.text = key.compactJson;
+              _routeProbes.clear();
+            }),
+          ),
+        ],
         const SizedBox(height: AppSpace.s16),
         ChannelRouteTable(
           key: ValueKey(_routesGeneration),

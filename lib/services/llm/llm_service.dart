@@ -12,6 +12,7 @@ import '../db/database_service.dart';
 import '../db/repositories/usage_repository.dart';
 import '../privacy/ai_consent_service.dart';
 import 'context_budget.dart';
+import 'google_service_account_auth.dart';
 import 'gpt_image_timeout.dart';
 import 'image_batch_session.dart';
 import 'job_poll.dart' show cancellableSleep, cancellationProbeOf;
@@ -44,7 +45,9 @@ class LLMService {
     dynamic modelIdentifier, {
     Map<String, dynamic>? snapshot,
   }) async {
-    var config = await _configResolver.resolveConfig(modelIdentifier);
+    var config = await GoogleServiceAccountAuth.instance.authorize(
+      await _configResolver.resolveConfig(modelIdentifier),
+    );
     if (snapshot != null) {
       if (config.channelId != snapshot['channelId'] ||
           config.endpoint != snapshot['endpoint'] ||
@@ -76,7 +79,9 @@ class LLMService {
     List<LLMMessage> messages,
     Map<String, dynamic> options,
   ) async {
-    final config = await _configResolver.resolveConfig(modelIdentifier);
+    final config = await GoogleServiceAccountAuth.instance.authorize(
+      await _configResolver.resolveConfig(modelIdentifier),
+    );
     return _dispatcher.imageBatchPayload(config, messages, options);
   }
 
@@ -1179,7 +1184,7 @@ class LLMService {
     final config = override != null
         ? override(modelIdentifier)
         : await _configResolver.resolveConfig(modelIdentifier, logger: logger);
-    return configForCall(config, options);
+    return GoogleServiceAccountAuth.instance.authorize(configForCall(config, options));
   }
 
   /// [config] as one call sees it: per-call options that narrow the model's

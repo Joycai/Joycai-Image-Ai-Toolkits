@@ -1485,6 +1485,19 @@
   "anthropicV1Hint": "Hint: Anthropic endpoints usually end with '/v1'",
   "dashscopeApiV1Hint": "Hint: DashScope native endpoints end with '/api/v1'",
   "apiKeyStorageNotice": "Stored unencrypted in this app's database on this device, protected only by your account's file permissions. Never written to backups; sent only to this provider.",
+  "serviceAccountImport": "Import service account JSON",
+  "serviceAccountLoaded": "Service account {email} · project {project}. Access tokens are issued automatically.",
+  "@serviceAccountLoaded": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      },
+      "project": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceAccountInvalid": "This file is not a Google Cloud service account key.",
   "nameHint": "e.g. My Production API",
   "enableDiscoveryDesc": "Automatically list available models from this endpoint",
   "tagHint": "e.g. GPT4, Local, etc.",

@@ -2024,6 +2024,17 @@ class AppLocalizationsZh extends AppLocalizations {
   String get apiKeyStorageNotice => '密钥以明文保存在本机的应用数据库中，只受系统账户的文件权限保护；不会写入备份，只发送给该服务商。';
 
   @override
+  String get serviceAccountImport => '导入服务账号 JSON';
+
+  @override
+  String serviceAccountLoaded(String email, String project) {
+    return '服务账号 $email · 项目 $project，访问令牌自动签发。';
+  }
+
+  @override
+  String get serviceAccountInvalid => '该文件不是 Google Cloud 服务账号密钥。';
+
+  @override
   String get nameHint => '例如：生产环境 API';
 
   @override
@@ -9205,6 +9216,17 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get apiKeyStorageNotice => '金鑰以明文儲存在本機的應用程式資料庫中，只受系統帳戶的檔案權限保護；不會寫入備份，只會傳送給該服務商。';
+
+  @override
+  String get serviceAccountImport => '匯入服務帳戶 JSON';
+
+  @override
+  String serviceAccountLoaded(String email, String project) {
+    return '服務帳戶 $email · 專案 $project，存取權杖自動簽發。';
+  }
+
+  @override
+  String get serviceAccountInvalid => '此檔案不是 Google Cloud 服務帳戶金鑰。';
 
   @override
   String get nameHint => '例如：我的正式版 API';

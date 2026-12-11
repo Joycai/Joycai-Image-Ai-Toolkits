@@ -2,6 +2,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:joycai_image_ai_toolkits/services/llm/vendors/vendors.dart';
 
 void main() {
+  group('Google Cloud vendor and a service account document as key', () {
+    const doc = '{"type":"service_account","private_key":"SECRET","client_email":"a@b"}';
+    const endpoint =
+        'https://aiplatform.googleapis.com/v1/projects/p/locations/global/publishers/google';
+
+    test('never puts the document on the wire', () {
+      final vendor = Vendors.byId(Vendors.googleCloudVertex);
+      final headers = vendor.headers(doc, endpoint);
+      expect(headers.keys, ['Content-Type']);
+      expect(vendor.downloadHeaders(doc), isEmpty);
+    });
+
+    test('a minted token still goes out as Bearer', () {
+      final vendor = Vendors.byId(Vendors.googleCloudVertex);
+      expect(vendor.headers('ya29.x', endpoint)['Authorization'], 'Bearer ya29.x');
+    });
+  });
+
   group('VendorProfile.headers (Gemini family auth)', () {
     const key = 'AIza-test-key';
 

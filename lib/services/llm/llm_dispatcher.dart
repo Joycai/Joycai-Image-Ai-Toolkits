@@ -4,6 +4,7 @@ import 'generation/generation_profiles.dart';
 import 'generation/generation_request.dart';
 import 'generation/generation_schema.dart';
 import 'generation/generation_validator.dart';
+import 'google_service_account_auth.dart';
 import 'gpt_image_timeout.dart';
 import 'image_job.dart';
 import 'llm_types.dart';
@@ -2009,7 +2010,8 @@ class LLMDispatcher {
   // Model discovery
   // ---------------------------------------------------------------------------
 
-  Future<List<DiscoveredModel>> discoverModels(LLMModelConfig config) async {
+  Future<List<DiscoveredModel>> discoverModels(LLMModelConfig rawConfig) async {
+    final config = await GoogleServiceAccountAuth.instance.authorize(rawConfig);
     final target = resolveTarget(config);
     List<DiscoveredModel> listed;
     try {
