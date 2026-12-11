@@ -13,9 +13,9 @@ import 'package:joycai_image_ai_toolkits/services/llm/protocols/protocol.dart';
 import 'package:joycai_image_ai_toolkits/services/llm/vendors/vendors.dart';
 
 void main() {
-  const expressEndpoint = 'https://aiplatform.googleapis.com/v1/publishers/google';
+  const expressEndpoint = 'https://aiplatform.googleapis.com/v1beta1/publishers/google';
   const regionalEndpoint =
-      'https://us-central1-aiplatform.googleapis.com/v1/projects/my-proj/locations/us-central1/publishers/google';
+      'https://us-central1-aiplatform.googleapis.com/v1beta1/projects/my-proj/locations/us-central1/publishers/google';
 
   group('Google Cloud auth headers and URL decoration', () {
     final vendor = Vendors.byId(Vendors.googleCloudVertex);
@@ -167,7 +167,7 @@ void main() {
         await request.response.close();
       });
 
-      final base = 'http://127.0.0.1:${server.port}/v1/publishers/google';
+      final base = 'http://127.0.0.1:${server.port}/v1beta1/publishers/google';
       final config = LLMModelConfig(
         modelId: 'discovery',
         channelType: Vendors.googleCloudVertex,
@@ -224,7 +224,7 @@ void main() {
         final config = LLMModelConfig(
           modelId: ChannelProbeService.probeModelId,
           channelType: Vendors.googleCloudVertex,
-          endpoint: 'http://127.0.0.1:${server.port}/v1/publishers/google',
+          endpoint: 'http://127.0.0.1:${server.port}/v1beta1/publishers/google',
           apiKey: 'AQ.test',
         );
 
@@ -286,7 +286,7 @@ void main() {
         final config = LLMModelConfig(
           modelId: 'gemini-nano-banana-3',
           channelType: Vendors.googleCloudVertex,
-          endpoint: 'http://127.0.0.1:${server.port}/v1/publishers/google/',
+          endpoint: 'http://127.0.0.1:${server.port}/v1beta1/publishers/google/',
           apiKey: 'AQ.Ab8RN6_express',
         );
         final resp = await LLMDispatcher().generate(
@@ -298,7 +298,7 @@ void main() {
         expect(resp.text, 'ok');
         expect(
           capturedUri?.path,
-          '/v1/publishers/google/models/gemini-nano-banana-3:generateContent',
+          '/v1beta1/publishers/google/models/gemini-nano-banana-3:generateContent',
         );
         expect(capturedUri?.queryParameters, isEmpty);
         expect(capturedApiKey, 'AQ.Ab8RN6_express');
@@ -353,7 +353,7 @@ void main() {
         modelId: 'gemini-2.5-flash',
         channelType: Vendors.googleCloudVertex,
         endpoint:
-            'http://127.0.0.1:${server.port}/v1/projects/p1/locations/us-central1/publishers/google',
+            'http://127.0.0.1:${server.port}/v1beta1/projects/p1/locations/us-central1/publishers/google',
         apiKey: 'ya29.test_oauth_token',
       );
       final chunks = await LLMDispatcher().generateStream(config, [
@@ -363,7 +363,7 @@ void main() {
       expect(chunks.map((c) => c.textPart).whereType<String>().join(), 'hello gcp');
       expect(
         capturedUri?.path,
-        '/v1/projects/p1/locations/us-central1/publishers/google/models/gemini-2.5-flash:streamGenerateContent',
+        '/v1beta1/projects/p1/locations/us-central1/publishers/google/models/gemini-2.5-flash:streamGenerateContent',
       );
       expect(capturedUri?.queryParameters, {'alt': 'sse'});
       expect(capturedAuth, 'Bearer ya29.test_oauth_token');
@@ -399,7 +399,7 @@ void main() {
           modelId: 'veo-3.0-generate-001',
           channelType: Vendors.googleCloudVertex,
           endpoint:
-              'http://127.0.0.1:${server.port}/v1/projects/p1/locations/us-central1/publishers/google',
+              'http://127.0.0.1:${server.port}/v1beta1/projects/p1/locations/us-central1/publishers/google',
           apiKey: 'ya29.token',
         ),
         vendor: Vendors.byId(Vendors.googleCloudVertex),
@@ -423,7 +423,7 @@ void main() {
       expect(recorded[0].method, 'POST');
       expect(
         recorded[0].path,
-        '/v1/projects/p1/locations/us-central1/publishers/google/models/veo-3.0-generate-001:fetchPredictOperation',
+        '/v1beta1/projects/p1/locations/us-central1/publishers/google/models/veo-3.0-generate-001:fetchPredictOperation',
       );
       expect(jsonDecode(recorded[0].body), {'operationName': opName});
 

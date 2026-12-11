@@ -12,39 +12,40 @@ extension _FormSteps on _ChannelWizardDialogState {
       children: [
         _buildEndpointField(l10n),
         const SizedBox(height: AppSpace.s16),
-        ChannelLabelledField(
-          // The field stays for the local runtimes rather than disappearing:
-          // vanishing would leave someone who *has* put reverse-proxy auth in
-          // front with nowhere to put the key.
-          label: _keyOptional ? '${l10n.apiKey} · ${l10n.apiKeyOptional}' : l10n.apiKey,
-          helper: _keyOptional
-              ? l10n.apiKeyLocalNote
-              : (ServiceAccountKeyImport.helperFor(l10n, _apiKeyCtrl.text) ??
-                    (multi
-                        ? '${l10n.routeKeyShared} · ${l10n.apiKeyStorageNotice}'
-                        : l10n.apiKeyStorageNotice)),
-          child: ChannelField(
-            controller: _apiKeyCtrl,
-            mono: true,
-            obscurable: true,
-            hint: _keyOptional ? l10n.apiKeyLocalPlaceholder : null,
-            errorText: _apiKeyError(l10n),
-            onChanged: (_) => _rebuild(_clearProbe),
-          ),
-        ),
-        if (ServiceAccountKeyImport.appliesTo(_resolvedChannelType())) ...[
-          const SizedBox(height: AppSpace.s10),
-          ServiceAccountKeyImport(
-            channelType: _resolvedChannelType(),
-            onImported: (key) => _rebuild(() {
-              _apiKeyCtrl.text = key.compactJson;
+        if (VertexCredentialPanel.appliesTo(_resolvedChannelType()))
+          VertexCredentialPanel(
+            keyController: _apiKeyCtrl,
+            keyHelper: multi
+                ? '${l10n.routeKeyShared} · ${l10n.apiKeyStorageNotice}'
+                : l10n.apiKeyStorageNotice,
+            onChanged: () => _rebuild(_clearProbe),
+            onServiceAccountImported: (key) => _rebuild(() {
               if (key.projectId.isNotEmpty && _endpointCtrl.text.contains('PROJECT_ID')) {
                 _endpointCtrl.text = _endpointCtrl.text.replaceAll('PROJECT_ID', key.projectId);
               }
               _clearProbe();
             }),
+          )
+        else
+          ChannelLabelledField(
+            // The field stays for the local runtimes rather than disappearing:
+            // vanishing would leave someone who *has* put reverse-proxy auth in
+            // front with nowhere to put the key.
+            label: _keyOptional ? '${l10n.apiKey} · ${l10n.apiKeyOptional}' : l10n.apiKey,
+            helper: _keyOptional
+                ? l10n.apiKeyLocalNote
+                : (multi
+                      ? '${l10n.routeKeyShared} · ${l10n.apiKeyStorageNotice}'
+                      : l10n.apiKeyStorageNotice),
+            child: ChannelField(
+              controller: _apiKeyCtrl,
+              mono: true,
+              obscurable: true,
+              hint: _keyOptional ? l10n.apiKeyLocalPlaceholder : null,
+              errorText: _apiKeyError(l10n),
+              onChanged: (_) => _rebuild(_clearProbe),
+            ),
           ),
-        ],
         if (multi && !_endpointMissing) ...[
           const SizedBox(height: AppSpace.s16),
           _buildPlannedRoutes(l10n, routes),

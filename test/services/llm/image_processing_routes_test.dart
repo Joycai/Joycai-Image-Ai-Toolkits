@@ -5,7 +5,7 @@ import 'package:joycai_image_ai_toolkits/services/llm/vendors/vendors.dart';
 
 void main() {
   const developer = 'https://generativelanguage.googleapis.com/v1beta';
-  const vertex = 'https://aiplatform.googleapis.com/v1/projects/test/locations/global';
+  const vertex = 'https://aiplatform.googleapis.com/v1beta1/projects/test/locations/global';
   final dispatcher = LLMDispatcher();
   LLMModelConfig route({
     String vendor = Vendors.officialGoogle,
@@ -58,7 +58,7 @@ void main() {
       route(endpoint: 'https://relay.invalid/v1beta'),
       route(
         vendor: Vendors.googleCloudVertex,
-        endpoint: 'https://aiplatform.googleapis.com/v1/publishers/google',
+        endpoint: 'https://aiplatform.googleapis.com/v1beta1/publishers/google',
       ),
     ]) {
       expect(

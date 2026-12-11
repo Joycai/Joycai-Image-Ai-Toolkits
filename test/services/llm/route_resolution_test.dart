@@ -122,8 +122,8 @@ void main() {
 
   test('Vertex Interactions rejects Express and single-region URLs before sending', () async {
     for (final path in [
-      '/v1/publishers/google',
-      '/v1/projects/p/locations/us-central1/publishers/google',
+      '/v1beta1/publishers/google',
+      '/v1beta1/projects/p/locations/us-central1/publishers/google',
     ]) {
       rec.seen.clear();
       final config = legacyConfig(
@@ -143,7 +143,7 @@ void main() {
   });
 
   test('promoting Vertex Interactions preserves media and discovery endpoints', () async {
-    const classic = '/v1/projects/p/locations/global/publishers/google';
+    const classic = '/v1beta1/projects/p/locations/global/publishers/google';
     final routes = ChannelRoutes.legacy(
       Vendors.googleCloudVertex,
       '${rec.host}$classic',
@@ -169,7 +169,9 @@ void main() {
         faceBases: routes.faceBases,
       ),
     );
-    expect(request.url, '$classic/models');
+    // Vertex lists from the host-level Model Garden path whatever the
+    // channel's project address (the project-scoped `/models` is a 404).
+    expect(request.url, '/v1beta1/publishers/google/models');
   });
 
   group('every legacy (channel, pin) sends the same request through routes', () {

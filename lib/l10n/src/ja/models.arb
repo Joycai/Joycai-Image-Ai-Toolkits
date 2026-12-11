@@ -117,6 +117,72 @@
     }
   },
   "serviceAccountInvalid": "このファイルは Google Cloud のサービスアカウントキーではありません。",
+  "vertexAuthTitle": "認証方式",
+  "vertexAuthExpress": "Express · API キー",
+  "vertexAuthExpressDesc": "キー 1 つで利用でき、プロジェクトは不要。お試しに向いています。",
+  "vertexAuthSa": "サービスアカウント · OAuth",
+  "vertexAuthSaDesc": "サービスアカウント JSON をインポートすると、短期トークンが自動で発行されます。",
+  "vertexFactNoProject": "プロジェクト ID 不要",
+  "vertexFactRegionByKey": "リージョンはキーで決定",
+  "vertexFactNoInteractions": "Interactions 非対応",
+  "vertexFactProjectEndpoint": "プロジェクトエンドポイント",
+  "vertexFactGlobalRegional": "global / リージョン",
+  "vertexFactInteractions": "Interactions 対応",
+  "vertexExpressSection": "Express の認証情報",
+  "vertexKeyFormatExpress": "Express キー(AQ.)",
+  "vertexKeyFormatGcp": "GCP API キー(AIza…)",
+  "vertexKeyFormatJson": "JSON です。サービスアカウントに切り替えてください",
+  "vertexKeyFormatOther": "一般的でない形式",
+  "vertexKeyChars": "{n} 文字",
+  "@vertexKeyChars": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "vertexKeyHeader": "ヘッダー x-goog-api-key",
+  "vertexExpressRegionWarning": "Express はリクエストをキーの既定リージョン(例: asia-southeast1)へ送ります。gemini-nano-banana-3 など global のみのモデルは 404 になるため、サービスアカウントを使用してください。",
+  "vertexSaSection": "サービスアカウントの認証情報",
+  "vertexSaDropTitle": "サービスアカウント JSON ファイルを選択",
+  "vertexSaDropNote": "解析はこの端末上で行われます。秘密鍵は署名にのみ使用され、表示もアップロードもされません。",
+  "vertexSaPick": "JSON ファイルを選択…",
+  "vertexSaPaste": "JSON を貼り付け",
+  "vertexSaParse": "解析",
+  "vertexSaImported": "インポート済みの認証情報",
+  "vertexSaReimport": "再インポート",
+  "vertexSaRemove": "削除",
+  "vertexSaShow": "表示",
+  "vertexSaHide": "非表示",
+  "vertexSaType": "タイプ",
+  "vertexSaProject": "プロジェクト ID",
+  "vertexSaEmail": "サービスアカウントのメール",
+  "vertexSaKeyId": "秘密鍵 ID",
+  "vertexSaPrivateKey": "秘密鍵",
+  "vertexSaTokenUri": "トークン URI",
+  "vertexSaUniverse": "Universe",
+  "vertexSaScope": "スコープ",
+  "vertexSaPrivateKeySummary": "RSA · 約 {n} バイト",
+  "@vertexSaPrivateKeySummary": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "vertexSaCheckFields": "必須フィールドが揃っています",
+  "vertexSaCheckPem": "秘密鍵の PEM 構造が有効",
+  "vertexSaCheckPemBad": "秘密鍵の PEM 構造が無効",
+  "vertexSaCheckEmail": "メールは IAM サービスアカウント",
+  "vertexSaCheckEmailWarn": "メールが *.iam.gserviceaccount.com ではありません",
+  "vertexSaCheckTokenUri": "トークン URI は Google 公式",
+  "vertexSaCheckTokenUriWarn": "トークン URI が Google のドメインではありません",
+  "vertexSaCheckExchange": "トークン交換",
+  "vertexSaCheckExchangeHint": "「接続テスト」で、端末上で署名し oauth2.googleapis.com とトークンを交換します。",
+  "vertexSaPrivacy": "プレビューでは機密情報を伏せています。完全な JSON は圧縮してこの端末のデータベース(API キー欄)に保存されます。",
+  "vertexSaWrongType": "「type」は service_account であるべきです。OAuth クライアントやユーザー認証情報のファイルかもしれません。",
+  "vertexSaTest": "接続テスト",
+  "vertexSaNotVerified": "未検証",
   "nameHint": "例：本番API",
   "enableDiscoveryDesc": "このエンドポイントから利用可能なモデルを自動的にリストアップする",
   "tagHint": "例：GPT4, Local, など",

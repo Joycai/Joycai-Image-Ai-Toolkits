@@ -690,10 +690,10 @@ class LLMDispatcher {
     final routed = _faceTarget(target, WireProtocol.geminiInteractions);
     if (target.vendor.id == Vendors.googleCloudVertex) {
       final path = Uri.tryParse(routed.config.endpoint)?.path ?? '';
-      if (!RegExp(r'^/v1/projects/[^/]+/locations/(global|us|eu)/?$').hasMatch(path)) {
+      if (!RegExp(r'^/v1(?:beta1)?/projects/[^/]+/locations/(global|us|eu)/?$').hasMatch(path)) {
         throw LLMApiException(
           'Gemini Interactions requires a Vertex project endpoint in global, us, or eu '
-          '(/v1/projects/{project}/locations/{location}).',
+          '(/v1beta1/projects/{project}/locations/{location}).',
         );
       }
     }
@@ -806,8 +806,8 @@ class LLMDispatcher {
     }
     if (config.channelType == Vendors.googleCloudVertex) {
       final pattern = interactions
-          ? r'^/v1/projects/[^/]+/locations/global/?$'
-          : r'^/v1/projects/[^/]+/locations/global/publishers/google/?$';
+          ? r'^/v1(?:beta1)?/projects/[^/]+/locations/global/?$'
+          : r'^/v1(?:beta1)?/projects/[^/]+/locations/global/publishers/google/?$';
       return uri.host == 'aiplatform.googleapis.com' && RegExp(pattern).hasMatch(uri.path);
     }
     return uri.host == 'generativelanguage.googleapis.com' &&
@@ -2045,7 +2045,17 @@ class LLMDispatcher {
       case ProtocolFamily.anthropic:
         return _anthropicDiscovery.fetchModels(_faceTarget(target, WireProtocol.anthropicChat));
       case ProtocolFamily.gemini:
-        return _geminiDiscovery.fetchModels(_faceTarget(target, WireProtocol.geminiChat));
+        final face = _faceTarget(target, WireProtocol.geminiChat);
+        final derive = target.vendor.discoveryBase;
+        return _geminiDiscovery.fetchModels(
+          derive == null
+              ? face
+              : LLMTarget(
+                  config: face.config.withEndpoint(derive(face.config.endpoint)),
+                  vendor: face.vendor,
+                  model: face.model,
+                ),
+        );
       case ProtocolFamily.openai:
       case ProtocolFamily.dashscope:
         // Both rewrite the base, for the same reason from opposite ends.

@@ -257,6 +257,7 @@ class Vendors {
       auth: AuthScheme.googleCloud,
       geminiImageOutputOptions: true,
       usesFetchPredictOperation: true,
+      discoveryBase: geminiVertexDiscoveryBase,
       unlistedModels: _googleCloudGeminiModels,
       chatMenu: [WireProtocol.geminiChat, WireProtocol.geminiInteractions],
       imageMenu: [WireProtocol.geminiInteractionsImage],

@@ -3676,6 +3676,318 @@ abstract class AppLocalizations {
   /// **'This file is not a Google Cloud service account key.'**
   String get serviceAccountInvalid;
 
+  /// No description provided for @vertexAuthTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Authentication'**
+  String get vertexAuthTitle;
+
+  /// No description provided for @vertexAuthExpress.
+  ///
+  /// In en, this message translates to:
+  /// **'Express · API key'**
+  String get vertexAuthExpress;
+
+  /// No description provided for @vertexAuthExpressDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'One key, no project needed. Good for a quick trial.'**
+  String get vertexAuthExpressDesc;
+
+  /// No description provided for @vertexAuthSa.
+  ///
+  /// In en, this message translates to:
+  /// **'Service account · OAuth'**
+  String get vertexAuthSa;
+
+  /// No description provided for @vertexAuthSaDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Import a service account JSON; short-lived tokens are issued automatically.'**
+  String get vertexAuthSaDesc;
+
+  /// No description provided for @vertexFactNoProject.
+  ///
+  /// In en, this message translates to:
+  /// **'No project ID'**
+  String get vertexFactNoProject;
+
+  /// No description provided for @vertexFactRegionByKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Region set by the key'**
+  String get vertexFactRegionByKey;
+
+  /// No description provided for @vertexFactNoInteractions.
+  ///
+  /// In en, this message translates to:
+  /// **'No Interactions'**
+  String get vertexFactNoInteractions;
+
+  /// No description provided for @vertexFactProjectEndpoint.
+  ///
+  /// In en, this message translates to:
+  /// **'Project endpoint'**
+  String get vertexFactProjectEndpoint;
+
+  /// No description provided for @vertexFactGlobalRegional.
+  ///
+  /// In en, this message translates to:
+  /// **'global / regional'**
+  String get vertexFactGlobalRegional;
+
+  /// No description provided for @vertexFactInteractions.
+  ///
+  /// In en, this message translates to:
+  /// **'Interactions supported'**
+  String get vertexFactInteractions;
+
+  /// No description provided for @vertexExpressSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Express credential'**
+  String get vertexExpressSection;
+
+  /// No description provided for @vertexKeyFormatExpress.
+  ///
+  /// In en, this message translates to:
+  /// **'Express key (AQ.)'**
+  String get vertexKeyFormatExpress;
+
+  /// No description provided for @vertexKeyFormatGcp.
+  ///
+  /// In en, this message translates to:
+  /// **'GCP API key (AIza…)'**
+  String get vertexKeyFormatGcp;
+
+  /// No description provided for @vertexKeyFormatJson.
+  ///
+  /// In en, this message translates to:
+  /// **'This is JSON — switch to Service account'**
+  String get vertexKeyFormatJson;
+
+  /// No description provided for @vertexKeyFormatOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Unusual format'**
+  String get vertexKeyFormatOther;
+
+  /// No description provided for @vertexKeyChars.
+  ///
+  /// In en, this message translates to:
+  /// **'{n} characters'**
+  String vertexKeyChars(int n);
+
+  /// No description provided for @vertexKeyHeader.
+  ///
+  /// In en, this message translates to:
+  /// **'Header x-goog-api-key'**
+  String get vertexKeyHeader;
+
+  /// No description provided for @vertexExpressRegionWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Express routes requests to the key\'s default region (e.g. asia-southeast1). Models served only on global, such as gemini-nano-banana-3, return 404 — use a service account for those.'**
+  String get vertexExpressRegionWarning;
+
+  /// No description provided for @vertexSaSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Service account credential'**
+  String get vertexSaSection;
+
+  /// No description provided for @vertexSaDropTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the service account JSON file'**
+  String get vertexSaDropTitle;
+
+  /// No description provided for @vertexSaDropNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Parsed on this device. The private key is used only for signing; it is never shown or uploaded.'**
+  String get vertexSaDropNote;
+
+  /// No description provided for @vertexSaPick.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose JSON file…'**
+  String get vertexSaPick;
+
+  /// No description provided for @vertexSaPaste.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste JSON'**
+  String get vertexSaPaste;
+
+  /// No description provided for @vertexSaParse.
+  ///
+  /// In en, this message translates to:
+  /// **'Parse'**
+  String get vertexSaParse;
+
+  /// No description provided for @vertexSaImported.
+  ///
+  /// In en, this message translates to:
+  /// **'Imported credential'**
+  String get vertexSaImported;
+
+  /// No description provided for @vertexSaReimport.
+  ///
+  /// In en, this message translates to:
+  /// **'Re-import'**
+  String get vertexSaReimport;
+
+  /// No description provided for @vertexSaRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get vertexSaRemove;
+
+  /// No description provided for @vertexSaShow.
+  ///
+  /// In en, this message translates to:
+  /// **'Show'**
+  String get vertexSaShow;
+
+  /// No description provided for @vertexSaHide.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide'**
+  String get vertexSaHide;
+
+  /// No description provided for @vertexSaType.
+  ///
+  /// In en, this message translates to:
+  /// **'Type'**
+  String get vertexSaType;
+
+  /// No description provided for @vertexSaProject.
+  ///
+  /// In en, this message translates to:
+  /// **'Project ID'**
+  String get vertexSaProject;
+
+  /// No description provided for @vertexSaEmail.
+  ///
+  /// In en, this message translates to:
+  /// **'Service account e-mail'**
+  String get vertexSaEmail;
+
+  /// No description provided for @vertexSaKeyId.
+  ///
+  /// In en, this message translates to:
+  /// **'Private key ID'**
+  String get vertexSaKeyId;
+
+  /// No description provided for @vertexSaPrivateKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Private key'**
+  String get vertexSaPrivateKey;
+
+  /// No description provided for @vertexSaTokenUri.
+  ///
+  /// In en, this message translates to:
+  /// **'Token URI'**
+  String get vertexSaTokenUri;
+
+  /// No description provided for @vertexSaUniverse.
+  ///
+  /// In en, this message translates to:
+  /// **'Universe'**
+  String get vertexSaUniverse;
+
+  /// No description provided for @vertexSaScope.
+  ///
+  /// In en, this message translates to:
+  /// **'Scope'**
+  String get vertexSaScope;
+
+  /// No description provided for @vertexSaPrivateKeySummary.
+  ///
+  /// In en, this message translates to:
+  /// **'RSA · about {n} bytes'**
+  String vertexSaPrivateKeySummary(int n);
+
+  /// No description provided for @vertexSaCheckFields.
+  ///
+  /// In en, this message translates to:
+  /// **'Required fields present'**
+  String get vertexSaCheckFields;
+
+  /// No description provided for @vertexSaCheckPem.
+  ///
+  /// In en, this message translates to:
+  /// **'Private key PEM structure valid'**
+  String get vertexSaCheckPem;
+
+  /// No description provided for @vertexSaCheckPemBad.
+  ///
+  /// In en, this message translates to:
+  /// **'Private key PEM structure invalid'**
+  String get vertexSaCheckPemBad;
+
+  /// No description provided for @vertexSaCheckEmail.
+  ///
+  /// In en, this message translates to:
+  /// **'E-mail is an IAM service account'**
+  String get vertexSaCheckEmail;
+
+  /// No description provided for @vertexSaCheckEmailWarn.
+  ///
+  /// In en, this message translates to:
+  /// **'E-mail is not *.iam.gserviceaccount.com'**
+  String get vertexSaCheckEmailWarn;
+
+  /// No description provided for @vertexSaCheckTokenUri.
+  ///
+  /// In en, this message translates to:
+  /// **'Token URI is Google\'s'**
+  String get vertexSaCheckTokenUri;
+
+  /// No description provided for @vertexSaCheckTokenUriWarn.
+  ///
+  /// In en, this message translates to:
+  /// **'Token URI is not a Google domain'**
+  String get vertexSaCheckTokenUriWarn;
+
+  /// No description provided for @vertexSaCheckExchange.
+  ///
+  /// In en, this message translates to:
+  /// **'Token exchange'**
+  String get vertexSaCheckExchange;
+
+  /// No description provided for @vertexSaCheckExchangeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Use Test connection to sign locally and exchange a token with oauth2.googleapis.com.'**
+  String get vertexSaCheckExchangeHint;
+
+  /// No description provided for @vertexSaPrivacy.
+  ///
+  /// In en, this message translates to:
+  /// **'The preview hides secrets. The full JSON is stored compacted in this device\'s database (the API key field).'**
+  String get vertexSaPrivacy;
+
+  /// No description provided for @vertexSaWrongType.
+  ///
+  /// In en, this message translates to:
+  /// **'\"type\" should be service_account — this may be an OAuth client or user credential file.'**
+  String get vertexSaWrongType;
+
+  /// No description provided for @vertexSaTest.
+  ///
+  /// In en, this message translates to:
+  /// **'Test connection'**
+  String get vertexSaTest;
+
+  /// No description provided for @vertexSaNotVerified.
+  ///
+  /// In en, this message translates to:
+  /// **'Not verified yet'**
+  String get vertexSaNotVerified;
+
   /// No description provided for @nameHint.
   ///
   /// In en, this message translates to:

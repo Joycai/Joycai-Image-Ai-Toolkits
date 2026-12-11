@@ -2035,6 +2035,167 @@ class AppLocalizationsZh extends AppLocalizations {
   String get serviceAccountInvalid => '该文件不是 Google Cloud 服务账号密钥。';
 
   @override
+  String get vertexAuthTitle => '认证方式';
+
+  @override
+  String get vertexAuthExpress => 'Express · API 密钥';
+
+  @override
+  String get vertexAuthExpressDesc => '一把密钥即可使用,无需项目,适合快速试用。';
+
+  @override
+  String get vertexAuthSa => '服务账号 · OAuth';
+
+  @override
+  String get vertexAuthSaDesc => '导入服务账号 JSON,自动签发短期令牌。';
+
+  @override
+  String get vertexFactNoProject => '无需项目 ID';
+
+  @override
+  String get vertexFactRegionByKey => '区域由密钥决定';
+
+  @override
+  String get vertexFactNoInteractions => '不支持 Interactions';
+
+  @override
+  String get vertexFactProjectEndpoint => '项目端点';
+
+  @override
+  String get vertexFactGlobalRegional => 'global / 区域';
+
+  @override
+  String get vertexFactInteractions => '支持 Interactions';
+
+  @override
+  String get vertexExpressSection => 'Express 凭据';
+
+  @override
+  String get vertexKeyFormatExpress => 'Express 密钥(AQ.)';
+
+  @override
+  String get vertexKeyFormatGcp => 'GCP API 密钥(AIza…)';
+
+  @override
+  String get vertexKeyFormatJson => '这是 JSON,请改用「服务账号」';
+
+  @override
+  String get vertexKeyFormatOther => '格式不常见';
+
+  @override
+  String vertexKeyChars(int n) {
+    return '$n 个字符';
+  }
+
+  @override
+  String get vertexKeyHeader => '请求头 x-goog-api-key';
+
+  @override
+  String get vertexExpressRegionWarning =>
+      'Express 会把请求路由到密钥的默认区域(如 asia-southeast1)。仅在 global 提供的模型(如 gemini-nano-banana-3)会返回 404,需要这些模型请改用服务账号。';
+
+  @override
+  String get vertexSaSection => '服务账号凭据';
+
+  @override
+  String get vertexSaDropTitle => '选择服务账号 JSON 文件';
+
+  @override
+  String get vertexSaDropNote => '仅在本机解析。私钥只用于签名,不会显示,也不会上传。';
+
+  @override
+  String get vertexSaPick => '选择 JSON 文件…';
+
+  @override
+  String get vertexSaPaste => '粘贴 JSON';
+
+  @override
+  String get vertexSaParse => '解析';
+
+  @override
+  String get vertexSaImported => '已导入的凭据';
+
+  @override
+  String get vertexSaReimport => '重新导入';
+
+  @override
+  String get vertexSaRemove => '移除';
+
+  @override
+  String get vertexSaShow => '显示';
+
+  @override
+  String get vertexSaHide => '隐藏';
+
+  @override
+  String get vertexSaType => '类型';
+
+  @override
+  String get vertexSaProject => '项目 ID';
+
+  @override
+  String get vertexSaEmail => '服务账号邮箱';
+
+  @override
+  String get vertexSaKeyId => '私钥 ID';
+
+  @override
+  String get vertexSaPrivateKey => '私钥';
+
+  @override
+  String get vertexSaTokenUri => '令牌地址';
+
+  @override
+  String get vertexSaUniverse => 'Universe';
+
+  @override
+  String get vertexSaScope => '授权范围';
+
+  @override
+  String vertexSaPrivateKeySummary(int n) {
+    return 'RSA · 约 $n 字节';
+  }
+
+  @override
+  String get vertexSaCheckFields => '必需字段齐全';
+
+  @override
+  String get vertexSaCheckPem => '私钥 PEM 结构有效';
+
+  @override
+  String get vertexSaCheckPemBad => '私钥 PEM 结构无效';
+
+  @override
+  String get vertexSaCheckEmail => '邮箱属于 IAM 服务账号';
+
+  @override
+  String get vertexSaCheckEmailWarn => '邮箱不是 *.iam.gserviceaccount.com';
+
+  @override
+  String get vertexSaCheckTokenUri => '令牌地址为 Google 官方';
+
+  @override
+  String get vertexSaCheckTokenUriWarn => '令牌地址不是 Google 域名';
+
+  @override
+  String get vertexSaCheckExchange => '令牌交换';
+
+  @override
+  String get vertexSaCheckExchangeHint => '点击「测试连接」,在本机签名并向 oauth2.googleapis.com 换取令牌。';
+
+  @override
+  String get vertexSaPrivacy => '预览已隐去敏感信息。完整 JSON 压缩后保存在本机数据库(API 密钥字段)。';
+
+  @override
+  String get vertexSaWrongType => '「type」应为 service_account,这可能是 OAuth 客户端或用户凭据文件。';
+
+  @override
+  String get vertexSaTest => '测试连接';
+
+  @override
+  String get vertexSaNotVerified => '尚未验证';
+
+  @override
   String get nameHint => '例如：生产环境 API';
 
   @override
@@ -9227,6 +9388,167 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get serviceAccountInvalid => '此檔案不是 Google Cloud 服務帳戶金鑰。';
+
+  @override
+  String get vertexAuthTitle => '認證方式';
+
+  @override
+  String get vertexAuthExpress => 'Express · API 金鑰';
+
+  @override
+  String get vertexAuthExpressDesc => '一把金鑰即可使用,無需專案,適合快速試用。';
+
+  @override
+  String get vertexAuthSa => '服務帳戶 · OAuth';
+
+  @override
+  String get vertexAuthSaDesc => '匯入服務帳戶 JSON,自動簽發短期權杖。';
+
+  @override
+  String get vertexFactNoProject => '無需專案 ID';
+
+  @override
+  String get vertexFactRegionByKey => '區域由金鑰決定';
+
+  @override
+  String get vertexFactNoInteractions => '不支援 Interactions';
+
+  @override
+  String get vertexFactProjectEndpoint => '專案端點';
+
+  @override
+  String get vertexFactGlobalRegional => 'global / 區域';
+
+  @override
+  String get vertexFactInteractions => '支援 Interactions';
+
+  @override
+  String get vertexExpressSection => 'Express 憑證';
+
+  @override
+  String get vertexKeyFormatExpress => 'Express 金鑰(AQ.)';
+
+  @override
+  String get vertexKeyFormatGcp => 'GCP API 金鑰(AIza…)';
+
+  @override
+  String get vertexKeyFormatJson => '這是 JSON,請改用「服務帳戶」';
+
+  @override
+  String get vertexKeyFormatOther => '格式不常見';
+
+  @override
+  String vertexKeyChars(int n) {
+    return '$n 個字元';
+  }
+
+  @override
+  String get vertexKeyHeader => '請求標頭 x-goog-api-key';
+
+  @override
+  String get vertexExpressRegionWarning =>
+      'Express 會把請求路由到金鑰的預設區域(如 asia-southeast1)。僅在 global 提供的模型(如 gemini-nano-banana-3)會回傳 404,需要這些模型請改用服務帳戶。';
+
+  @override
+  String get vertexSaSection => '服務帳戶憑證';
+
+  @override
+  String get vertexSaDropTitle => '選擇服務帳戶 JSON 檔案';
+
+  @override
+  String get vertexSaDropNote => '僅在本機解析。私密金鑰只用於簽章,不會顯示,也不會上傳。';
+
+  @override
+  String get vertexSaPick => '選擇 JSON 檔案…';
+
+  @override
+  String get vertexSaPaste => '貼上 JSON';
+
+  @override
+  String get vertexSaParse => '解析';
+
+  @override
+  String get vertexSaImported => '已匯入的憑證';
+
+  @override
+  String get vertexSaReimport => '重新匯入';
+
+  @override
+  String get vertexSaRemove => '移除';
+
+  @override
+  String get vertexSaShow => '顯示';
+
+  @override
+  String get vertexSaHide => '隱藏';
+
+  @override
+  String get vertexSaType => '類型';
+
+  @override
+  String get vertexSaProject => '專案 ID';
+
+  @override
+  String get vertexSaEmail => '服務帳戶電子郵件';
+
+  @override
+  String get vertexSaKeyId => '私密金鑰 ID';
+
+  @override
+  String get vertexSaPrivateKey => '私密金鑰';
+
+  @override
+  String get vertexSaTokenUri => '權杖位址';
+
+  @override
+  String get vertexSaUniverse => 'Universe';
+
+  @override
+  String get vertexSaScope => '授權範圍';
+
+  @override
+  String vertexSaPrivateKeySummary(int n) {
+    return 'RSA · 約 $n 位元組';
+  }
+
+  @override
+  String get vertexSaCheckFields => '必要欄位齊全';
+
+  @override
+  String get vertexSaCheckPem => '私密金鑰 PEM 結構有效';
+
+  @override
+  String get vertexSaCheckPemBad => '私密金鑰 PEM 結構無效';
+
+  @override
+  String get vertexSaCheckEmail => '電子郵件屬於 IAM 服務帳戶';
+
+  @override
+  String get vertexSaCheckEmailWarn => '電子郵件不是 *.iam.gserviceaccount.com';
+
+  @override
+  String get vertexSaCheckTokenUri => '權杖位址為 Google 官方';
+
+  @override
+  String get vertexSaCheckTokenUriWarn => '權杖位址不是 Google 網域';
+
+  @override
+  String get vertexSaCheckExchange => '權杖交換';
+
+  @override
+  String get vertexSaCheckExchangeHint => '點擊「測試連線」,在本機簽章並向 oauth2.googleapis.com 換取權杖。';
+
+  @override
+  String get vertexSaPrivacy => '預覽已隱去敏感資訊。完整 JSON 壓縮後儲存在本機資料庫(API 金鑰欄位)。';
+
+  @override
+  String get vertexSaWrongType => '「type」應為 service_account,這可能是 OAuth 用戶端或使用者憑證檔案。';
+
+  @override
+  String get vertexSaTest => '測試連線';
+
+  @override
+  String get vertexSaNotVerified => '尚未驗證';
 
   @override
   String get nameHint => '例如：我的正式版 API';
