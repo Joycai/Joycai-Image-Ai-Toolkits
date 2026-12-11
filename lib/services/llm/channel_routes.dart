@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'channel_upload_config.dart';
+import 'vendors/google_service_account_key.dart';
 import 'vendors/platforms.dart';
 import 'vendors/vendors.dart';
 
@@ -319,6 +320,35 @@ class ChannelRoutes {
           .withUploadConfig(uploadConfig);
 
   ChannelRoutes withHost(String host) => _copy(host: host.trim());
+
+  /// Every Google Cloud route re-addressed to the project [projectId] in
+  /// [location] (Express placeholders and project paths alike): generateContent
+  /// at `…/projects/{p}/locations/{l}/publishers/google`, Interactions at the
+  /// same address with `/publishers/google` stripped. Routes whose path
+  /// already names a project other than the empty placeholder are left alone
+  /// when [overwrite] is false. Other platforms are returned unchanged.
+  ChannelRoutes withVertexProject(
+    String projectId, {
+    String location = 'global',
+    bool overwrite = false,
+  }) {
+    if (platform.id != Platforms.googleCloud || projectId.isEmpty) return this;
+    final base = '/v1beta1/projects/$projectId/locations/$location';
+    final next = <RouteEntry>[];
+    for (final e in entries) {
+      final current = e.path ?? platform.route(e.kind)?.defaultPath ?? '';
+      if (!overwrite && current.contains('/projects/')) {
+        next.add(e);
+        continue;
+      }
+      final path = e.kind == RouteKind.geminiInteractions ? base : '$base/publishers/google';
+      next.add(RouteEntry(e.kind, _normalizedPath(platform, e.kind, path)));
+    }
+    // The region is part of the host too (`us-central1-aiplatform…`); a proxy
+    // of the user's own is left alone.
+    final newHost = isVertexHost(host) ? vertexHostFor(location) : host;
+    return _copy(host: newHost, entries: next);
+  }
 
   /// [kind]'s path set to [path]; null or the default restores the default.
   ChannelRoutes withPath(RouteKind kind, String? path) => _copy(

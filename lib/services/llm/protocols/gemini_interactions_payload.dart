@@ -35,6 +35,14 @@ import 'protocol.dart' show trimBaseUrl, upstreamUsage;
 /// channel editor's address preview. Streaming appends `?alt=sse`.
 String geminiInteractionsUrl(String base) => '${trimBaseUrl(base)}/interactions';
 
+/// Whether the Interactions address at [base] takes
+/// `generation_config.stream_function_call_arguments`. Verified live on Vertex
+/// (2026-12-11): the stable `/v1/` surface answers 400 `Unknown parameter`,
+/// `/v1beta1/` accepts it (and streams `arguments_delta`). AI Studio's
+/// `/v1beta/` accepts it too.
+bool interactionsAcceptsStreamedToolArgs(String base) =>
+    !RegExp(r'/v1(?:/|$)').hasMatch(Uri.tryParse(base)?.path ?? base);
+
 /// The Interactions `generation_config.thinking_level` for [effort] on a model
 /// of [generation], or null for "send nothing".
 ///
@@ -154,6 +162,7 @@ Map<String, dynamic> prepareInteractionsPayload(
   ReasoningEffort? reasoningEffort,
   int? outputCap,
   bool stream = false,
+  bool streamToolArguments = true,
   bool serverSession = false,
   bool resumeServerSession = true,
 }) {
@@ -279,7 +288,7 @@ Map<String, dynamic> prepareInteractionsPayload(
   }
   final maxTokens = outputCap ?? requestedMaxTokens(options);
   if (maxTokens != null) generationConfig['max_output_tokens'] = maxTokens;
-  if (stream && tools != null && tools.isNotEmpty) {
+  if (stream && streamToolArguments && tools != null && tools.isNotEmpty) {
     // Stream the arguments of a call as `arguments_delta` pieces; the
     // assembler buffers them per step index and parses JSON at step.stop.
     generationConfig['stream_function_call_arguments'] = true;

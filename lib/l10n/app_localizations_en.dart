@@ -2171,6 +2171,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get vertexSaSection => 'Service account credential';
 
   @override
+  String get vertexRegionLabel => 'Region';
+
+  @override
+  String get vertexRegionGlobalDefault => 'global (default)';
+
+  @override
+  String get vertexRegionHint =>
+      'The project is read from the JSON and written into every address; the region changes the host and path. The newest models (e.g. gemini-nano-banana-3) are served only on global; Interactions accepts global, us and eu.';
+
+  @override
+  String get vertexRegionNoProject =>
+      'This key has no project_id, so addresses cannot be filled in automatically — edit the paths by hand.';
+
+  @override
   String get vertexSaDropTitle => 'Choose the service account JSON file';
 
   @override

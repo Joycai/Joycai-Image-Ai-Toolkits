@@ -47,6 +47,7 @@ class GeminiInteractionsProtocol implements ChatProtocol {
       reasoningEffort: config.effectiveReasoningEffort,
       outputCap: outputCapFor(target, options),
       stream: stream,
+      streamToolArguments: interactionsAcceptsStreamedToolArgs(config.endpoint),
       serverSession: config.serverSession,
       resumeServerSession: resumeServerSession,
     );
