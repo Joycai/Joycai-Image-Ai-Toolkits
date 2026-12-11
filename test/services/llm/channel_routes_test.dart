@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:joycai_image_ai_toolkits/services/llm/channel_routes.dart';
+import 'package:joycai_image_ai_toolkits/services/llm/vendors/google_service_account_key.dart';
 import 'package:joycai_image_ai_toolkits/services/llm/vendors/platforms.dart';
 import 'package:joycai_image_ai_toolkits/services/llm/vendors/vendors.dart';
 import 'package:joycai_image_ai_toolkits/widgets/models/channel_provider_presets.dart';
@@ -367,6 +368,77 @@ void main() {
     test('a route the channel lacks carries nothing', () {
       final r = ChannelRoutes.resolve(Vendors.deepseek, 'https://api.deepseek.com', null);
       expect(r.featuresOf(RouteKind.anthropic), (webSearch: false, promptCaching: false));
+    });
+  });
+
+  group('withVertexProject', () {
+    test('addresses every Google Cloud route at the project', () {
+      final r = ChannelRoutes.resolve(
+        Vendors.googleCloudVertex,
+        'https://aiplatform.googleapis.com/v1beta1/publishers/google',
+        null,
+      ).withRoute(RouteKind.geminiInteractions).withVertexProject('my-proj');
+      expect(
+        r.addressOf(RouteKind.gemini),
+        'https://aiplatform.googleapis.com/v1beta1/projects/my-proj/locations/global/publishers/google',
+      );
+      expect(
+        r.addressOf(RouteKind.geminiInteractions),
+        'https://aiplatform.googleapis.com/v1beta1/projects/my-proj/locations/global',
+      );
+    });
+
+    test('keeps a route that already names a project unless overwrite', () {
+      final r = ChannelRoutes.resolve(
+        Vendors.googleCloudVertex,
+        'https://aiplatform.googleapis.com/v1beta1/projects/old/locations/us/publishers/google',
+        null,
+      );
+      expect(r.withVertexProject('new').addressOf(RouteKind.gemini), contains('/projects/old/'));
+      expect(
+        r.withVertexProject('new', overwrite: true).addressOf(RouteKind.gemini),
+        contains('/projects/new/locations/global/'),
+      );
+    });
+
+    test('a region moves the host and the path together; global is the default', () {
+      final r = ChannelRoutes.resolve(
+        Vendors.googleCloudVertex,
+        'https://aiplatform.googleapis.com/v1beta1/publishers/google',
+        null,
+      ).withRoute(RouteKind.geminiInteractions);
+      final us = r.withVertexProject('p', location: 'us-central1', overwrite: true);
+      expect(
+        us.addressOf(RouteKind.gemini),
+        'https://us-central1-aiplatform.googleapis.com/v1beta1/projects/p/locations/us-central1/publishers/google',
+      );
+      final back = us.withVertexProject('p', overwrite: true);
+      expect(
+        back.addressOf(RouteKind.geminiInteractions),
+        'https://aiplatform.googleapis.com/v1beta1/projects/p/locations/global',
+      );
+    });
+
+    test('vertexEndpointFor rewrites project and region, leaves proxies alone', () {
+      expect(
+        vertexEndpointFor('https://aiplatform.googleapis.com/v1beta1/publishers/google', 'p', 'eu'),
+        'https://eu-aiplatform.googleapis.com/v1beta1/projects/p/locations/eu/publishers/google',
+      );
+      expect(
+        vertexEndpointFor(
+          'https://us-aiplatform.googleapis.com/v1/projects/old/locations/us/publishers/google',
+          'new',
+          'global',
+        ),
+        'https://aiplatform.googleapis.com/v1/projects/new/locations/global/publishers/google',
+      );
+      expect(vertexEndpointFor('https://proxy.example/v1', 'p', 'eu'), 'https://proxy.example/v1');
+      expect(vertexLocationOf('https://x/v1beta1/projects/p/locations/eu'), 'eu');
+    });
+
+    test('other platforms are untouched', () {
+      final r = ChannelRoutes.resolve(Vendors.deepseek, 'https://api.deepseek.com', null);
+      expect(identical(r.withVertexProject('p'), r), isTrue);
     });
   });
 }

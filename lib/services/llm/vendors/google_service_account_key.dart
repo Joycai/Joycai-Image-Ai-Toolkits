@@ -1,5 +1,55 @@
 import 'dart:convert';
 
+/// The regions offered for a service-account Vertex channel, `global` first
+/// (the default; the newest models are served only there). `us` / `eu` are the
+/// multi-region endpoints — the only non-global ones the Interactions API takes.
+const List<String> kVertexLocations = [
+  'global',
+  'us',
+  'eu',
+  'us-central1',
+  'us-east5',
+  'europe-west4',
+  'asia-southeast1',
+];
+
+/// The Vertex AI host serving [location]: `global` has no region prefix.
+String vertexHostFor(String location) => location == 'global'
+    ? 'https://aiplatform.googleapis.com'
+    : 'https://$location-aiplatform.googleapis.com';
+
+/// The `locations/{x}` segment of a Vertex project address, or null.
+String? vertexLocationOf(String address) =>
+    RegExp(r'/locations/([^/]+)').firstMatch(address)?.group(1);
+
+/// Whether [host] (`scheme://authority`) is a Vertex AI host rather than a
+/// proxy of the user's own — only a Vertex host is rewritten for a region.
+bool isVertexHost(String host) => RegExp(
+  r'^https://(?:[a-z0-9-]+-)?aiplatform\.googleapis\.com$',
+  caseSensitive: false,
+).hasMatch(host);
+
+/// [endpoint] re-addressed to [projectId] in [location]: the Express form
+/// (`…/v1beta1/publishers/google`) and an existing project form both become
+/// `{host}/{version}/projects/{p}/locations/{l}[/publishers/google]`. An
+/// endpoint on a host that is not Vertex's is returned unchanged.
+String vertexEndpointFor(String endpoint, String projectId, String location) {
+  final uri = Uri.tryParse(endpoint.trim());
+  if (uri == null || !uri.hasAuthority) return endpoint;
+  final host = '${uri.scheme}://${uri.authority}';
+  if (!isVertexHost(host)) return endpoint;
+  final segments = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+  var version = 'v1beta1';
+  if (segments.isNotEmpty && RegExp(r'^v1(beta1)?$').hasMatch(segments.first)) {
+    version = segments.removeAt(0);
+  }
+  if (segments.length >= 4 && segments[0] == 'projects' && segments[2] == 'locations') {
+    segments.removeRange(0, 4);
+  }
+  final rest = segments.isEmpty ? '' : '/${segments.join('/')}';
+  return '${vertexHostFor(location)}/$version/projects/$projectId/locations/$location$rest';
+}
+
 /// A Google Cloud service-account key (the JSON file downloaded from IAM),
 /// stored verbatim — compacted to one line — in a channel's API key column.
 ///

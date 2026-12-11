@@ -2107,6 +2107,19 @@ class AppLocalizationsJa extends AppLocalizations {
   String get vertexSaSection => 'サービスアカウントの認証情報';
 
   @override
+  String get vertexRegionLabel => 'リージョン';
+
+  @override
+  String get vertexRegionGlobalDefault => 'global(既定)';
+
+  @override
+  String get vertexRegionHint =>
+      'プロジェクト ID は JSON から読み取られ、すべてのアドレスに書き込まれます。リージョンはホストとパスの両方を変えます。最新モデル(gemini-nano-banana-3 など)は global のみで提供され、Interactions は global・us・eu に対応します。';
+
+  @override
+  String get vertexRegionNoProject => 'このキーには project_id がないため、アドレスを自動入力できません。経路のパスを手動で編集してください。';
+
+  @override
   String get vertexSaDropTitle => 'サービスアカウント JSON ファイルを選択';
 
   @override

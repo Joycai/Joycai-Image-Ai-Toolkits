@@ -94,6 +94,31 @@ void main() {
       expect(payload['stream'], true);
     });
 
+    test('streamed tool args: Vertex /v1 rejects, /v1beta1 and AI Studio accept', () {
+      const v1 = 'https://aiplatform.googleapis.com/v1/projects/p/locations/global';
+      expect(interactionsAcceptsStreamedToolArgs(v1), isFalse);
+      expect(interactionsAcceptsStreamedToolArgs(v1.replaceFirst('/v1/', '/v1beta1/')), isTrue);
+      expect(
+        interactionsAcceptsStreamedToolArgs('https://generativelanguage.googleapis.com/v1beta'),
+        isTrue,
+      );
+    });
+
+    test('streamToolArguments: false omits stream_function_call_arguments', () {
+      final payload = prepareInteractionsPayload(
+        [LLMMessage(role: LLMRole.user, content: 'weather?')],
+        null,
+        tools: [
+          LLMTool(name: 'get_weather', description: 'd', parameters: {'type': 'object'}),
+        ],
+        modelId: 'gemini-4-hydrogen',
+        stream: true,
+        streamToolArguments: false,
+      );
+      expect(payload.containsKey('generation_config'), isFalse);
+      expect(payload['stream'], true);
+    });
+
     test('image output declares a single ImageResponseFormat', () {
       final payload = prepareInteractionsPayload(
         [LLMMessage(role: LLMRole.user, content: 'draw a cat')],

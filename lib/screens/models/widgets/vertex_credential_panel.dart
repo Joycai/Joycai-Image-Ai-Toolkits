@@ -12,6 +12,8 @@ import '../../../services/llm/vendors/vendors.dart';
 import '../../../widgets/models/channel_form_sections/channel_badges.dart';
 import '../../../widgets/models/channel_form_sections/channel_field.dart';
 import '../../../widgets/ui/app_button.dart';
+import '../../../widgets/ui/app_dropdown.dart';
+import '../../../widgets/ui/app_field_size.dart';
 
 /// Which credential a Google Cloud (Vertex) channel authenticates with.
 enum VertexCredentialMode {
@@ -40,6 +42,8 @@ class VertexCredentialPanel extends StatefulWidget {
     required this.keyController,
     required this.onChanged,
     this.onServiceAccountImported,
+    this.location,
+    this.onLocationChanged,
     this.onTest,
     this.testing = false,
     this.keyHelper,
@@ -52,6 +56,11 @@ class VertexCredentialPanel extends StatefulWidget {
 
   /// A service account was imported or pasted — the caller may adopt its project.
   final void Function(GoogleServiceAccountKey key)? onServiceAccountImported;
+
+  /// The Vertex region the channel's addresses name (`global` by default) and
+  /// the callback for a new choice. Both null hides the selector.
+  final String? location;
+  final ValueChanged<String>? onLocationChanged;
 
   /// Runs the channel's connection test (sign, exchange, list models).
   final VoidCallback? onTest;
@@ -311,7 +320,43 @@ class _VertexCredentialPanelState extends State<VertexCredentialPanel> {
         ChannelFieldLabel(l10n.vertexSaSection),
         const SizedBox(height: AppSpace.s4),
         if (key == null) _buildDrop(l10n) else _buildPreview(l10n, key),
+        if (key != null && widget.location != null && widget.onLocationChanged != null) ...[
+          const SizedBox(height: AppSpace.s16),
+          _buildRegion(l10n, key),
+        ],
         if (_error != null) ...[const SizedBox(height: AppSpace.s10), _ErrorStrip(_error!)],
+      ],
+    );
+  }
+
+  Widget _buildRegion(AppLocalizations l10n, GoogleServiceAccountKey key) {
+    final current = widget.location!;
+    final locations = [...kVertexLocations, if (!kVertexLocations.contains(current)) current];
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ChannelFieldLabel(l10n.vertexRegionLabel),
+        const SizedBox(height: AppSpace.s4),
+        AppDropdown<String>(
+          value: current,
+          size: AppFieldSize.regular,
+          items: [
+            for (final loc in locations)
+              AppDropdownItem(
+                value: loc,
+                label: loc == 'global' ? l10n.vertexRegionGlobalDefault : loc,
+              ),
+          ],
+          onChanged: (v) {
+            if (v != null && v != current) widget.onLocationChanged!(v);
+          },
+        ),
+        const SizedBox(height: AppSpace.s4),
+        Text(
+          key.projectId.isEmpty ? l10n.vertexRegionNoProject : l10n.vertexRegionHint,
+          style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+        ),
       ],
     );
   }

@@ -11,6 +11,7 @@ import '../../../services/llm/channel_routes.dart';
 import '../../../services/llm/channel_upload_config.dart';
 import '../../../services/llm/llm_types.dart';
 import '../../../services/llm/model_routes.dart';
+import '../../../services/llm/vendors/google_service_account_key.dart';
 import '../../../services/llm/vendors/platforms.dart';
 import '../../../services/llm/vendors/vendors.dart';
 import '../../../state/app_state.dart';
@@ -106,6 +107,7 @@ class _ChannelEditDialogState extends State<ChannelEditDialog> {
         ? RoutedChannel.routesOf(channel)
         : ChannelRoutes.resolve(type, epCtrl.text, null);
     _openedRoutes = _routes;
+    _vertexLocation = vertexLocationOf(_routes.primaryAddress) ?? 'global';
     final upload = _routes.uploadConfig;
     _tokenPlan = upload?.tokenPlan ?? ChannelUploadConfig.isTokenPlan(channel?.endpoint ?? '');
     uploadEndpointCtrl = TextEditingController(
@@ -185,6 +187,24 @@ class _ChannelEditDialogState extends State<ChannelEditDialog> {
     type = routes.primaryVendorId;
     epCtrl.text = routes.primaryAddress;
   });
+
+  /// The region the channel's Vertex addresses name (`global` by default).
+  String _vertexLocation = 'global';
+
+  /// The imported service account, or null when the key is not one.
+  GoogleServiceAccountKey? get _serviceAccountKey => GoogleServiceAccountKey.tryParse(keyCtrl.text);
+
+  /// Re-addresses every Google Cloud route (and its host) at [projectId] in
+  /// [_vertexLocation], then rebuilds the route table so its path fields show it.
+  void _addressVertex(String projectId) {
+    if (projectId.isEmpty) return;
+    _setRoutes(_routes.withVertexProject(projectId, location: _vertexLocation, overwrite: true));
+    setState(() {
+      hostCtrl.text = _routes.host;
+      _routesGeneration++;
+      _routeProbes.clear();
+    });
+  }
 
   /// Tests one route with the form's key and that route's own vendor and
   /// address.
@@ -806,6 +826,18 @@ class _ChannelEditDialogState extends State<ChannelEditDialog> {
               if (key.projectId.isNotEmpty && epCtrl.text.contains('PROJECT_ID')) {
                 epCtrl.text = epCtrl.text.replaceAll('PROJECT_ID', key.projectId);
               }
+              if (key.projectId.isNotEmpty) {
+                epCtrl.text = vertexEndpointFor(epCtrl.text, key.projectId, _vertexLocation);
+              }
+              _probe = null;
+            }),
+            location: _vertexLocation,
+            onLocationChanged: (loc) => setState(() {
+              _vertexLocation = loc;
+              final key = _serviceAccountKey;
+              if (key != null && key.projectId.isNotEmpty) {
+                epCtrl.text = vertexEndpointFor(epCtrl.text, key.projectId, loc);
+              }
               _probe = null;
             }),
             onTest: _runProbe,
@@ -882,6 +914,15 @@ class _ChannelEditDialogState extends State<ChannelEditDialog> {
             keyController: keyCtrl,
             keyHelper: '${l10n.routeKeyShared} · ${l10n.apiKeyStorageNotice}',
             onChanged: () => setState(_routeProbes.clear),
+            // The project id and region live in each route's path (and the
+            // region in the host): an imported key addresses every Google
+            // Cloud route at its project; the selector moves them together.
+            onServiceAccountImported: (key) => _addressVertex(key.projectId),
+            location: _vertexLocation,
+            onLocationChanged: (loc) {
+              _vertexLocation = loc;
+              _addressVertex(_serviceAccountKey?.projectId ?? '');
+            },
           ),
         ] else
           _pair(

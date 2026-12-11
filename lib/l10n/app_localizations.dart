@@ -3796,6 +3796,30 @@ abstract class AppLocalizations {
   /// **'Service account credential'**
   String get vertexSaSection;
 
+  /// No description provided for @vertexRegionLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Region'**
+  String get vertexRegionLabel;
+
+  /// No description provided for @vertexRegionGlobalDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'global (default)'**
+  String get vertexRegionGlobalDefault;
+
+  /// No description provided for @vertexRegionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The project is read from the JSON and written into every address; the region changes the host and path. The newest models (e.g. gemini-nano-banana-3) are served only on global; Interactions accepts global, us and eu.'**
+  String get vertexRegionHint;
+
+  /// No description provided for @vertexRegionNoProject.
+  ///
+  /// In en, this message translates to:
+  /// **'This key has no project_id, so addresses cannot be filled in automatically — edit the paths by hand.'**
+  String get vertexRegionNoProject;
+
   /// No description provided for @vertexSaDropTitle.
   ///
   /// In en, this message translates to:

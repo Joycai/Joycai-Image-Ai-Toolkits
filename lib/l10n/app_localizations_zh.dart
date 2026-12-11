@@ -2098,6 +2098,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get vertexSaSection => '服务账号凭据';
 
   @override
+  String get vertexRegionLabel => '区域';
+
+  @override
+  String get vertexRegionGlobalDefault => 'global(默认)';
+
+  @override
+  String get vertexRegionHint =>
+      '项目 ID 自动从 JSON 读取并写入所有地址;区域会同时改变主机和路径。最新模型(如 gemini-nano-banana-3)只在 global 提供;Interactions 仅支持 global、us、eu。';
+
+  @override
+  String get vertexRegionNoProject => '该密钥没有 project_id,无法自动填写地址,请手动编辑线路路径。';
+
+  @override
   String get vertexSaDropTitle => '选择服务账号 JSON 文件';
 
   @override
@@ -9451,6 +9464,19 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get vertexSaSection => '服務帳戶憑證';
+
+  @override
+  String get vertexRegionLabel => '區域';
+
+  @override
+  String get vertexRegionGlobalDefault => 'global(預設)';
+
+  @override
+  String get vertexRegionHint =>
+      '專案 ID 會自動從 JSON 讀取並寫入所有位址;區域會同時改變主機與路徑。最新模型(如 gemini-nano-banana-3)只在 global 提供;Interactions 僅支援 global、us、eu。';
+
+  @override
+  String get vertexRegionNoProject => '此金鑰沒有 project_id,無法自動填寫位址,請手動編輯線路路徑。';
 
   @override
   String get vertexSaDropTitle => '選擇服務帳戶 JSON 檔案';
