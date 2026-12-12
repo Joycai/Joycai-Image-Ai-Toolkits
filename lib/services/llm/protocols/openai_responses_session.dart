@@ -157,11 +157,6 @@ Map<String, dynamic>? _responsesEventError(Map<String, dynamic> event) => switch
   _ => null,
 };
 
-final _staleResponsesMessage = RegExp(
-  r'\b(?:not found|cannot be found|could not be found|does not exist|no longer exists|expired)\b',
-  caseSensitive: false,
-);
-
 final _staleResponseSubject = RegExp(
   r'''\b(?<subject>(?:previous )?response(?: id)?|previous_response_id)\b'''
   r'''(?:\s+(?:with\s+id\s+)?(?:['"`][a-z0-9_.:-]+['"`]|resp_[a-z0-9_-]+))?'''
@@ -220,16 +215,9 @@ bool _rejectedResponsesAnchor(Map<String, dynamic>? error, String previousId) {
 
 bool _matchesStaleResponsesError(Map<String, dynamic>? error, String previousId) => switch (error) {
   {'code': 'previous_response_not_found' || 'previous_response_expired'} => true,
-  {
-    'param': 'previous_response_id',
-    'code': 'response_not_found' || 'not_found' || 'response_expired',
-  } =>
-    true,
-  {'param': 'previous_response_id', 'message': final String message}
-      when _genericResponsesError(error['code']) =>
-    _staleResponsesMessage.hasMatch(message),
+  {'param': 'previous_response_id', 'code': 'response_not_found' || 'response_expired'} => true,
   {'message': final String message}
-      when error['param'] == null &&
+      when (error['param'] == null || error['param'] == 'previous_response_id') &&
           (_genericResponsesError(error['code']) ||
               error['code'] == 'response_not_found' ||
               error['code'] == 'not_found' ||
@@ -238,6 +226,7 @@ bool _matchesStaleResponsesError(Map<String, dynamic>? error, String previousId)
         .allMatches(message)
         .any(
           (match) =>
+              error['param'] == 'previous_response_id' ||
               match.namedGroup('subject')!.toLowerCase().startsWith('previous') ||
               _mentionsResponseId(match[0]!, previousId),
         ),

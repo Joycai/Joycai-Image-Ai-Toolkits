@@ -200,19 +200,25 @@ void main() {
     expect(requests, hasLength(2));
   });
 
-  test('a missing tool in the prior response does not trigger replay', () async {
-    final reply = await savedReply();
-    statusFor = (_) => 400;
-    errorFor = (_) => {
-      'code': 'invalid_request_error',
-      'message': "Tool call 'call_a' was not found in response 'resp_1'.",
-    };
-    await expectLater(
-      dispatcher.generate(config(), [first, reply, followup]),
-      throwsA(isA<LLMApiException>()),
+  for (final param in [null, 'previous_response_id']) {
+    test(
+      'a missing tool in the prior response does not trigger replay with param=$param',
+      () async {
+        final reply = await savedReply();
+        statusFor = (_) => 400;
+        errorFor = (_) => {
+          'code': 'invalid_request_error',
+          'param': ?param,
+          'message': "Tool call 'call_a' was not found in response 'resp_1'.",
+        };
+        await expectLater(
+          dispatcher.generate(config(), [first, reply, followup]),
+          throwsA(isA<LLMApiException>()),
+        );
+        expect(requests, hasLength(2));
+      },
     );
-    expect(requests, hasLength(2));
-  });
+  }
 
   for (final code in [null, 'invalid_request_error']) {
     test('an explicit stale ID error with code $code retries local history once', () async {
