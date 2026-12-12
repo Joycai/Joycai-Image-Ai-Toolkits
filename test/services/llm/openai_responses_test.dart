@@ -84,6 +84,18 @@ void main() {
       expect(body['instructions'], contains('ask the user to attach it without calling'));
       expect(payload([user], t: official), isNot(contains('tools')));
       expect(payload([user], options: options), isNot(contains('tools')));
+      for (final modelId in ['gpt-4.1', 'gpt-4.1-mini-2025-04-14', 'gpt-4o-2024-11-20']) {
+        expect(
+          payload(
+            [user],
+            options: options,
+            t: target(endpoint: 'https://api.openai.com/v1', modelId: modelId),
+          )['tools'],
+          [
+            {'type': 'image_generation', 'output_format': 'png'},
+          ],
+        );
+      }
       expect(
         payload(
           [user],
@@ -307,6 +319,28 @@ void main() {
       expect(response.metadata[responsesHostedImagesKey], 1);
     });
 
+    test('full replay marks a delivered image even beside a raw function call', () {
+      final call = LLMToolCall(id: 'call_1', name: 'list_files', arguments: const {});
+      final input = buildResponsesInput([
+        LLMMessage(
+          role: LLMRole.assistant,
+          content: '',
+          generatedImages: [LLMAttachment.fromBytes(base64Decode(png), 'image/png')],
+          toolCalls: [call],
+          rawThinkingModelId: 'gpt-5.5',
+          rawResponseItems: [
+            {'type': 'function_call', 'call_id': call.id, 'name': call.name, 'arguments': '{}'},
+          ],
+        ),
+        LLMMessage(role: LLMRole.tool, content: '{}', toolCallId: call.id),
+      ], modelId: 'gpt-5.5');
+      expect(input, [
+        {'role': 'assistant', 'content': '[An image was generated.]'},
+        {'type': 'function_call', 'call_id': call.id, 'name': call.name, 'arguments': '{}'},
+        {'type': 'function_call_output', 'call_id': call.id, 'output': '{}'},
+      ]);
+    });
+
     for (final sendsItemDone in [false, true]) {
       test('SSE returns a final image exactly once (item.done = $sendsItemDone)', () {
         final assembler = ResponsesStreamAssembler(acceptHostedImages: true);
@@ -314,6 +348,10 @@ void main() {
           ...assembler.feed({
             'type': 'response.image_generation_call.partial_image',
             'partial_image_b64': png,
+          }),
+          ...assembler.feed({
+            'type': 'response.image_generation_call.completed',
+            'output_index': 0,
           }),
           if (sendsItemDone)
             ...assembler.feed({
@@ -331,6 +369,10 @@ void main() {
         ];
         expect(chunks.map((c) => c.imagePart).whereType<Uint8List>().single, base64Decode(png));
         expect(chunks.map((c) => c.toolCallPart).whereType<LLMToolCall>(), isEmpty);
+        expect(
+          chunks.map((c) => c.metadata?[responsesHostedImagesKey]).whereType<int>(),
+          everyElement(1),
+        );
       });
     }
 
@@ -351,6 +393,89 @@ void main() {
       expect(assembler.finish, throwsA(isA<LLMApiException>()));
     });
 
+    test('a malformed image alongside usable text remains visible as a delivery failure', () {
+      final response = responsesResponseFromBody(
+        {
+          'status': 'completed',
+          'output': [
+            {...image, 'result': null},
+            {
+              'type': 'message',
+              'status': 'completed',
+              'content': [
+                {'type': 'output_text', 'text': 'Here is the image.'},
+              ],
+            },
+          ],
+        },
+        modelId: 'gpt-5.5',
+        acceptHostedImages: true,
+      );
+      expect(response.text, 'Here is the image.');
+      expect(response.generatedImages, isEmpty);
+      expect(response.metadata[responsesUndeliveredImagesKey], 1);
+    });
+
+    test('an interrupted generation with only progress cannot become a retryable text cut', () {
+      final assembler = ResponsesStreamAssembler(acceptHostedImages: true)
+        ..feed({'type': 'response.image_generation_call.generating'});
+      expect(assembler.finish, throwsA(isA<LLMApiException>()));
+    });
+
+    test('truncated text survives when the offered hosted tool was never started', () {
+      final assembler = ResponsesStreamAssembler(acceptHostedImages: true);
+      final chunks = assembler.feed({
+        'type': 'response.output_text.delta',
+        'output_index': 0,
+        'delta': 'Please attach the original image.',
+      });
+      expect(chunks.single.textPart, 'Please attach the original image.');
+      expect(assembler.finish().last.metadata?['finish_reason'], 'length');
+    });
+
+    test(
+      'a different protocol receives the delivery fact and keeps the function exchange',
+      () async {
+        final config = LLMModelConfig(
+          modelId: 'gpt-5.5',
+          channelType: Vendors.openAIRest,
+          endpoint: 'https://api.example.com/v1',
+          wireProtocol: WireProtocol.openaiChat.id,
+          apiKey: 'k',
+        );
+        LLMClientPool.disposeAll();
+        addTearDown(LLMClientPool.disposeAll);
+        final call = LLMToolCall(id: 'call_1', name: 'list_files', arguments: const {});
+        await http.runWithClient(
+          () => LLMDispatcher().generate(config, [
+            user,
+            LLMMessage(
+              role: LLMRole.assistant,
+              content: '',
+              generatedImages: [LLMAttachment.fromBytes(base64Decode(png), 'image/png')],
+              toolCalls: [call],
+            ),
+            LLMMessage(role: LLMRole.tool, content: 'listed', toolCallId: call.id),
+            LLMMessage(role: LLMRole.user, content: 'Did you make the image?'),
+          ]),
+          () => MockClient((request) async {
+            final body = jsonDecode(request.body) as Map;
+            final messages = (body['messages'] as List)
+                .where((message) => message['role'] != 'system')
+                .toList();
+            expect(messages[1], {'role': 'assistant', 'content': '[An image was generated.]'});
+            expect((messages[2]['tool_calls'] as List).single['id'], call.id);
+            expect(messages[3], {'role': 'tool', 'tool_call_id': call.id, 'content': 'listed'});
+            expect(request.body, isNot(contains(png)));
+            return http.Response(
+              '{"choices":[{"message":{"content":"Yes."},"finish_reason":"stop"}]}',
+              200,
+            );
+          }),
+        );
+      },
+    );
+
     test('an unrequested hosted image item cannot deliver bytes or affect accounting', () {
       final response = responsesResponseFromBody({
         'status': 'completed',
@@ -370,7 +495,7 @@ void main() {
       expect(response.metadata, isNot(contains(responsesHostedImagesKey)));
     });
 
-    test('a completed hosted tool item is accounted for when the stream is cut', () async {
+    test('a hosted completion without image bytes is still accounted for', () async {
       final rows = <TokenUsage>[];
       LLMClientPool.disposeAll();
       LLMService.configResolverOverride = (_) =>
@@ -395,7 +520,7 @@ void main() {
         },
         () => MockClient((_) async {
           requests++;
-          final event = {'type': 'response.output_item.done', 'output_index': 0, 'item': image};
+          final event = {'type': 'response.image_generation_call.completed', 'output_index': 0};
           return http.Response('data: ${jsonEncode(event)}\n\n', 200);
         }),
       );
@@ -403,6 +528,95 @@ void main() {
       expect(rows.single.costIncomplete, isTrue);
       expect(rows.single.accounting!.quantities['hosted_images'], 1);
     });
+
+    test('malformed synchronous output keeps known hosted and main-model usage', () async {
+      final rows = <TokenUsage>[];
+      LLMClientPool.disposeAll();
+      LLMService.configResolverOverride = (_) =>
+          target(endpoint: 'https://api.openai.com/v1').config;
+      LLMService.usageSinkOverride = (row) async => rows.add(row);
+      addTearDown(() {
+        LLMClientPool.disposeAll();
+        LLMService.configResolverOverride = null;
+        LLMService.usageSinkOverride = null;
+      });
+      await http.runWithClient(
+        () => expectLater(
+          LLMService().request(
+            modelIdentifier: 'gpt-5.5',
+            messages: [user],
+            options: const {responsesImageGenerationKey: true},
+            useStream: false,
+          ),
+          throwsA(isA<LLMHostedImageDeliveryFailed>()),
+        ),
+        () => MockClient(
+          (_) async => http.Response(
+            jsonEncode({
+              'status': 'completed',
+              'usage': {'input_tokens': 12, 'output_tokens': 5},
+              'output': [
+                {...image, 'result': 'invalid'},
+              ],
+            }),
+            200,
+          ),
+        ),
+      );
+      expect(rows.single.inputTokens, 12);
+      expect(rows.single.outputTokens, 5);
+      expect(rows.single.accounting!.quantities['hosted_images'], 1);
+    });
+
+    for (final scenario in ['successful', 'malformed', 'failed']) {
+      test('terminal usage is retained with a broken SSE tail ($scenario)', () async {
+        final rows = <TokenUsage>[];
+        LLMClientPool.disposeAll();
+        LLMService.configResolverOverride = (_) =>
+            target(endpoint: 'https://api.openai.com/v1').config;
+        LLMService.usageSinkOverride = (row) async => rows.add(row);
+        addTearDown(() {
+          LLMClientPool.disposeAll();
+          LLMService.configResolverOverride = null;
+          LLMService.usageSinkOverride = null;
+        });
+        final failed = scenario == 'failed';
+        final item = {...image, if (scenario == 'malformed') 'result': 'invalid'};
+        Stream<List<int>> body() async* {
+          for (final event in [
+            if (!failed) {'type': 'response.output_item.done', 'output_index': 0, 'item': item},
+            {
+              'type': failed ? 'response.failed' : 'response.completed',
+              'response': {
+                'status': failed ? 'failed' : 'completed',
+                if (failed) 'error': {'message': 'The response failed after generating an image.'},
+                'output': [item],
+                'usage': {'input_tokens': 12, 'output_tokens': 5},
+              },
+            },
+          ]) {
+            yield utf8.encode('data: ${jsonEncode(event)}\n\n');
+          }
+          throw StateError('SSE tail disconnected');
+        }
+
+        await http.runWithClient(() async {
+          final response = LLMService().request(
+            modelIdentifier: 'gpt-5.5',
+            messages: [user],
+            options: const {responsesImageGenerationKey: true},
+          );
+          if (scenario == 'successful') {
+            expect((await response).generatedImages.single, base64Decode(png));
+          } else {
+            await expectLater(response, throwsA(isA<LLMHostedImageDeliveryFailed>()));
+          }
+        }, () => MockClient.streaming((_, _) async => http.StreamedResponse(body(), 200)));
+        expect(rows.single.inputTokens, 12);
+        expect(rows.single.outputTokens, 5);
+        expect(rows.single.accounting!.quantities['hosted_images'], 1);
+      });
+    }
   });
 
   group('stream assembler', () {

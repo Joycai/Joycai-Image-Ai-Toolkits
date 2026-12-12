@@ -393,6 +393,7 @@
   "optNewSession": "新しい会話",
   "optGeneratedImage": "アシスタントが生成した画像",
   "optGeneratedImageUnavailable": "生成した画像を開けませんでした。",
+  "optGeneratedImageUnsaved": "画像を会話に保存できませんでした。",
   "optToolListImages": "参照画像リストを確認しました",
   "optToolViewImage": "参照画像を確認しました：{name}",
   "@optToolViewImage": {

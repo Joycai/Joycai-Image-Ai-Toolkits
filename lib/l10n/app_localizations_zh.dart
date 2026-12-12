@@ -5835,6 +5835,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get optGeneratedImageUnavailable => '无法打开生成的图片。';
 
   @override
+  String get optGeneratedImageUnsaved => '这张图片未能保存到会话。';
+
+  @override
   String get optToolListImages => '查看了参考图列表';
 
   @override
@@ -13260,6 +13263,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get optGeneratedImageUnavailable => '無法開啟生成的圖片。';
+
+  @override
+  String get optGeneratedImageUnsaved => '這張圖片未能儲存到對話。';
 
   @override
   String get optToolListImages => '查看了參考圖清單';

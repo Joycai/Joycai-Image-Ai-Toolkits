@@ -896,8 +896,8 @@ void main() {
       },
     );
 
-    test('this build writes schema 56 for the Responses session grant', () {
-      expect(DatabaseService.dbVersion, 56);
+    test('this build writes schema 57 for assistant image cleanup', () {
+      expect(DatabaseService.dbVersion, 57);
     });
   });
 }

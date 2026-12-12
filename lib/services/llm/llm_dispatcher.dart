@@ -1594,11 +1594,19 @@ class LLMDispatcher {
   }
 
   List<LLMMessage> _historyForTarget(LLMTarget target, List<LLMMessage> history) {
-    if (!history.any((message) => message.isImageOnlyReply) ||
+    if (!history.any((message) => message.generatedImageContext.isNotEmpty) ||
         _chatFace(target) == WireProtocol.openaiResponses) {
       return history;
     }
-    return history.where((message) => !message.isImageOnlyReply).toList();
+    return [
+      for (final message in history) ...[
+        // Put the note before the whole client function exchange so its
+        // call and output remain adjacent on every destination protocol.
+        if (message.generatedImageContext.isNotEmpty)
+          LLMMessage(role: LLMRole.assistant, content: message.generatedImageContext),
+        if (!message.isImageOnlyReply) message,
+      ],
+    ];
   }
 
   bool _responsesImageTool(LLMTarget target, Map<String, dynamic>? options) {

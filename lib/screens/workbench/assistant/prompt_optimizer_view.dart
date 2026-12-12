@@ -497,6 +497,23 @@ class _PromptOptimizerChatViewState extends State<PromptOptimizerChatView> {
                       ),
                     ),
                   ),
+                if (entry.generatedImageUnavailable)
+                  Padding(
+                    padding: const EdgeInsets.only(top: AppSpace.s6),
+                    child: Text(
+                      l10n.optGeneratedImageUnavailable,
+                      style: textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
+                    ),
+                  ),
+                if (entry.generatedImageUnsaved ||
+                    entry.generatedImages.any((image) => image.path == null))
+                  Padding(
+                    padding: const EdgeInsets.only(top: AppSpace.s6),
+                    child: Text(
+                      l10n.optGeneratedImageUnsaved,
+                      style: textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
+                    ),
+                  ),
                 // `A3e 5e`: an analysis preset's answer is the deliverable, and
                 // this row is all the chrome it gets — no card, no version, no
                 // "apply": there is nowhere for an analysis to be applied to.

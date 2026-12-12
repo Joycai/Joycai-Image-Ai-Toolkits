@@ -273,7 +273,9 @@ class LLMService {
               isCancelled: cancelProbe,
               log: log,
               onToolArgumentChars: onToolArgumentChars,
-              onHostedImageEvidence: (metadata) => hostedImageEvidence = metadata,
+              onHostedImageEvidence: attemptOptions[responsesImageGenerationKey] == true
+                  ? (metadata) => hostedImageEvidence = metadata
+                  : null,
             ),
           );
           response = streamed.response;
@@ -379,6 +381,9 @@ class LLMService {
 
         return mergeTurnParts(parts);
       } catch (e) {
+        if (e is LLMHostedImageDeliveryFailed) {
+          hostedImageEvidence = mergeChunkMetadata(hostedImageEvidence, e.usage);
+        }
         await LLMDebugLogger.appendSummaries(correlation, null, error: e);
         // An abort the cancellation fired is a cancellation, not a transport
         // failure — and an aborted attempt is never retried.
@@ -445,7 +450,7 @@ class LLMService {
     required bool Function()? isCancelled,
     required void Function(String msg, {String level}) log,
     void Function(int chars)? onToolArgumentChars,
-    required void Function(Map<String, dynamic>) onHostedImageEvidence,
+    required void Function(Map<String, dynamic>)? onHostedImageEvidence,
   }) async {
     String accumulatedText = '';
     String accumulatedReasoning = '';
@@ -485,7 +490,7 @@ class LLMService {
       final chunkMetadata = chunk.metadata;
       if (chunkMetadata != null && chunkMetadata.containsKey(responsesHostedImagesKey)) {
         finalMetadata = mergeChunkMetadata(finalMetadata, chunkMetadata);
-        onHostedImageEvidence(finalMetadata!);
+        onHostedImageEvidence?.call(finalMetadata!);
       }
       if (isCancelled?.call() ?? false) {
         // Leaving the loop is the abort. `await for` cancels its
@@ -1133,6 +1138,9 @@ class LLMService {
 
         return; // Success, exit retry loop
       } catch (e) {
+        if (e is LLMHostedImageDeliveryFailed) {
+          finalMetadata = mergeChunkMetadata(finalMetadata, e.usage);
+        }
         await LLMDebugLogger.appendSummaries(correlation, null, error: e);
         if (e is http.RequestAbortedException) {
           if (streamProbe?.call() ?? false) throw const LLMCancelled();
@@ -1176,7 +1184,9 @@ class LLMService {
         // them), so they are recorded — the success path above never ran.
         if (!usageSettled &&
             billedOnSubmit &&
-            (imageCount > 0 || finalMetadata?.containsKey(responsesHostedImagesKey) == true)) {
+            (imageCount > 0 ||
+                (options?[responsesImageGenerationKey] == true &&
+                    finalMetadata?.containsKey(responsesHostedImagesKey) == true))) {
           _emitLog(
             'Stream ended early after $imageCount image(s); recording their '
             'usage.',

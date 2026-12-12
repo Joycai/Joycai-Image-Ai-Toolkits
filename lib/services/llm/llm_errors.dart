@@ -64,6 +64,13 @@ class LLMApiException implements Exception {
   String toString() => message;
 }
 
+/// A completed hosted image call that was billed but yielded no usable reply.
+class LLMHostedImageDeliveryFailed extends LLMApiException {
+  LLMHostedImageDeliveryFailed(super.message, this.usage) : super(isEnvelope: true);
+
+  final Map<String, dynamic> usage;
+}
+
 /// The Responses endpoint rejected the configured storage or continuation feature.
 class LLMServerSessionUnsupported extends LLMApiException {
   LLMServerSessionUnsupported(int? statusCode)

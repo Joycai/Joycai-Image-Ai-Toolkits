@@ -39,9 +39,14 @@ A stored Responses turn can continue with its `previous_response_id`. When an
 edit has no source in the input or the continued conversation, the assistant
 asks for the source image. The usage row retains the main model's token subtotal
 and marks the hosted image charge as incomplete.
+If local image storage is unavailable, the chat flags the image as unsaved.
+Session deletion commits with a durable cleanup record, so locked images can
+be removed later without losing files on a failed database deletion.
 
 [OpenAI image generation tool](https://developers.openai.com/api/docs/guides/tools-image-generation)
 and [streaming events](https://developers.openai.com/api/reference/resources/responses/streaming-events).
+The [Responses tool announcement](https://openai.com/index/new-tools-and-features-in-the-responses-api/)
+also documents image generation for the GPT-4o and GPT-4.1 families.
 
 ## 1. Request
 

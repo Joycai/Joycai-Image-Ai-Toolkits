@@ -3111,6 +3111,7 @@
   "optNewSession": "新会话",
   "optGeneratedImage": "助手生成的图片",
   "optGeneratedImageUnavailable": "无法打开生成的图片。",
+  "optGeneratedImageUnsaved": "这张图片未能保存到会话。",
   "optToolListImages": "查看了参考图列表",
   "optToolViewImage": "查看了参考图：{name}",
   "@optToolViewImage": {

@@ -39,7 +39,10 @@ List<({LLMMessage message, int? origin})> _repairPairingWithOrigins(List<LLMMess
       for (final c in m.toolCalls)
         if (c.id.isNotEmpty && seen.add(c.id)) c,
     ];
-    if (calls.isEmpty && m.content.trim().isEmpty && m.generatedImages.isEmpty) {
+    if (calls.isEmpty &&
+        m.content.trim().isEmpty &&
+        !m.hasGeneratedImage &&
+        !m.generatedImageUnavailable) {
       // Nothing to send. Its results, if any, fall through as orphans.
       i++;
       continue;
@@ -50,6 +53,8 @@ List<({LLMMessage message, int? origin})> _repairPairingWithOrigins(List<LLMMess
             role: LLMRole.assistant,
             content: m.content,
             generatedImages: m.generatedImages,
+            generatedImageUnavailable: m.generatedImageUnavailable,
+            generatedImageUnsaved: m.generatedImageUnsaved,
             reasoningContent: m.reasoningContent,
             reasoningFieldName: m.reasoningFieldName,
             reasoningSignature: m.reasoningSignature,
@@ -148,6 +153,8 @@ void _pairDanglingAskUser(
       role: LLMRole.assistant,
       content: owning.content,
       generatedImages: owning.generatedImages,
+      generatedImageUnavailable: owning.generatedImageUnavailable,
+      generatedImageUnsaved: owning.generatedImageUnsaved,
       // Verbatim, like everywhere else this rewrites an assistant message:
       // the ① family echo-back contract does not care why it was rewritten.
       reasoningContent: owning.reasoningContent,

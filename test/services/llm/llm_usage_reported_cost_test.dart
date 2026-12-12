@@ -93,12 +93,14 @@ void main() {
         LLMModelConfig(
           modelId: 'gpt-5.5',
           channelType: 'openai-rest',
+          wireProtocol: 'openai-responses',
           endpoint: 'https://api.openai.com/v1',
           apiKey: 'k',
           inputFee: 2,
           outputFee: 8,
         ),
         {responsesHostedImagesKey: 1, 'input_tokens': 100, 'output_tokens': 50},
+        options: const {responsesImageGenerationKey: true},
       );
       expect(row.outputTokens, 50);
       expect(row.cost, closeTo((100 * 2 + 50 * 8) / 1e6, 1e-12));

@@ -145,10 +145,19 @@ class LLMMessage {
   /// Images delivered to the user. Kept separate from request attachments so
   /// changing models cannot forward a generated file to another provider.
   final List<LLMAttachment> generatedImages;
+  final bool generatedImageUnavailable;
+  final bool generatedImageUnsaved;
+
+  bool get hasGeneratedImage => generatedImages.isNotEmpty || generatedImageUnsaved;
+
+  String get generatedImageContext => [
+    if (hasGeneratedImage) '[An image was generated.]',
+    if (generatedImageUnavailable) '[A generated image could not be delivered.]',
+  ].join(' ');
 
   bool get isImageOnlyReply =>
       role == LLMRole.assistant &&
-      generatedImages.isNotEmpty &&
+      (hasGeneratedImage || generatedImageUnavailable) &&
       content.trim().isEmpty &&
       toolCalls.isEmpty;
 
@@ -306,6 +315,8 @@ class LLMMessage {
     required this.content,
     this.attachments = const [],
     this.generatedImages = const [],
+    this.generatedImageUnavailable = false,
+    this.generatedImageUnsaved = false,
     this.reasoningContent,
     this.reasoningFieldName,
     this.reasoningSignature,
@@ -332,6 +343,8 @@ class LLMMessage {
     content: content,
     attachments: attachments,
     generatedImages: generatedImages,
+    generatedImageUnavailable: generatedImageUnavailable,
+    generatedImageUnsaved: generatedImageUnsaved,
     reasoningContent: reasoningContent,
     reasoningFieldName: reasoningFieldName,
     reasoningSignature: reasoningSignature,
@@ -383,6 +396,9 @@ class LLMMessage {
           .map((a) => a.toJson())
           .whereType<Map<String, dynamic>>()
           .toList(),
+    if (generatedImageUnavailable) 'generatedImageUnavailable': true,
+    if (generatedImageUnsaved || generatedImages.any((image) => image.path == null))
+      'generatedImageUnsaved': true,
     if (toolCalls.isNotEmpty) 'toolCalls': toolCalls.map((c) => c.toJson()).toList(),
     if (toolCallId != null) 'toolCallId': toolCallId,
     if (toolName != null) 'toolName': toolName,
@@ -438,6 +454,8 @@ class LLMMessage {
     responsesSession: ResponsesSessionLink.fromJson(json['responsesSession']),
     attachments: _attachmentsFromJson(json['attachments']),
     generatedImages: _attachmentsFromJson(json['generatedImages']),
+    generatedImageUnavailable: json['generatedImageUnavailable'] == true,
+    generatedImageUnsaved: json['generatedImageUnsaved'] == true,
     toolCalls: [
       for (final c in (json['toolCalls'] as List? ?? []))
         if (c is Map) LLMToolCall.fromJson(c.cast<String, dynamic>()),

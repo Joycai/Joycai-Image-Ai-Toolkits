@@ -10695,6 +10695,12 @@ abstract class AppLocalizations {
   /// **'The generated image could not be opened.'**
   String get optGeneratedImageUnavailable;
 
+  /// No description provided for @optGeneratedImageUnsaved.
+  ///
+  /// In en, this message translates to:
+  /// **'This image could not be saved to the conversation.'**
+  String get optGeneratedImageUnsaved;
+
   /// No description provided for @optToolListImages.
   ///
   /// In en, this message translates to:

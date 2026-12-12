@@ -6066,6 +6066,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get optGeneratedImageUnavailable => 'The generated image could not be opened.';
 
   @override
+  String get optGeneratedImageUnsaved => 'This image could not be saved to the conversation.';
+
+  @override
   String get optToolListImages => 'Checked the reference image list';
 
   @override

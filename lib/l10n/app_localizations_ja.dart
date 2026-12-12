@@ -5879,6 +5879,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get optGeneratedImageUnavailable => '生成した画像を開けませんでした。';
 
   @override
+  String get optGeneratedImageUnsaved => '画像を会話に保存できませんでした。';
+
+  @override
   String get optToolListImages => '参照画像リストを確認しました';
 
   @override

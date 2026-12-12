@@ -510,7 +510,7 @@ class PromptOptimizerAgent {
     /// Consecutive replies cut at the output limit while carrying tool calls.
     /// Reset by any reply that was not cut; see [maxTruncatedRounds].
     var truncatedRounds = 0;
-    var generatedImageThisTurn = false;
+    var hostedImageCompletedThisTurn = false;
     var imageGenerationRequested = false;
 
     // Built once: it is identical on every request of this turn, and both the
@@ -565,6 +565,8 @@ class PromptOptimizerAgent {
         // still working must write its answer down rather than spend the
         // last request on one more call and end the turn with nothing said.
         final finalRound = turn == maxTurns - 1;
+        final hostedImageRequest =
+            !finalRound && imageGenerationRequested && !hostedImageCompletedThisTurn;
         final activeTools = finalRound
             ? const <LLMTool>[]
             : [
@@ -618,8 +620,7 @@ class PromptOptimizerAgent {
             tools: finalRound ? null : activeTools,
             contextId: contextId,
             options: {
-              if (!finalRound && imageGenerationRequested && !generatedImageThisTurn)
-                responsesImageGenerationKey: true,
+              if (hostedImageRequest) responsesImageGenerationKey: true,
               // Transient relay/proxy disconnects (e.g. errno 10054) should
               // not kill the whole agent turn — retry a couple of times.
               'retryCount': 2,
@@ -691,14 +692,18 @@ class PromptOptimizerAgent {
         // generated after the press or merely delivered after it.
         if (isCancelled?.call() ?? false) return;
 
-        final images = response.metadata[responsesHostedImagesKey] is int
+        final hostedImageCompleted =
+            hostedImageRequest && response.metadata[responsesHostedImagesKey] is int;
+        final imageDeliveryFailed =
+            hostedImageCompleted && response.metadata[responsesUndeliveredImagesKey] is int;
+        hostedImageCompletedThisTurn |= hostedImageCompleted;
+        final images = hostedImageCompleted
             ? await repo.saveGeneratedImages(session.id, response.generatedImages)
             : const <LLMAttachment>[];
         if (isCancelled?.call() ?? false) {
           await repo.discardGeneratedImages(images);
           return;
         }
-        generatedImageThisTurn |= images.isNotEmpty;
 
         // Calibrate against what this request actually cost. Providers may
         // report no usage at all, in which case observedCharsPerToken stays as
@@ -735,7 +740,7 @@ class PromptOptimizerAgent {
           // retry, then the card that names the setting.
           if (text.isEmpty && images.isEmpty && truncated) {
             truncatedRounds++;
-            if (truncatedRounds >= maxTruncatedRounds) {
+            if (hostedImageRequest || truncatedRounds >= maxTruncatedRounds) {
               session._addEntry(
                 OptimizerChatEntry(
                   kind: OptimizerEntryKind.error,
@@ -756,7 +761,7 @@ class PromptOptimizerAgent {
               outputKind == PresetOutputKind.analysis &&
               !finalRound &&
               !_lastBatchSubmittedPrompt(outgoing);
-          if (text.isNotEmpty || images.isNotEmpty) {
+          if (text.isNotEmpty || images.isNotEmpty || imageDeliveryFailed) {
             // No echo obligation without tool calls (the payload builder only
             // replays reasoning on tool-call-bearing messages), but keep the
             // record so persistence reflects what the model actually did.
@@ -765,6 +770,7 @@ class PromptOptimizerAgent {
                 role: LLMRole.assistant,
                 content: text,
                 generatedImages: images,
+                generatedImageUnavailable: imageDeliveryFailed,
                 reasoningContent: response.reasoningContent,
                 reasoningFieldName: response.reasoningFieldName,
                 reasoningSignature: response.reasoningSignature,
@@ -788,6 +794,7 @@ class PromptOptimizerAgent {
                 kind: OptimizerEntryKind.assistant,
                 text: text,
                 generatedImages: images,
+                generatedImageUnavailable: imageDeliveryFailed,
                 truncated: truncated,
                 deliverable: deliverable,
                 modelDbId: modelIdentifier is int ? modelIdentifier : null,
@@ -807,6 +814,7 @@ class PromptOptimizerAgent {
             role: LLMRole.assistant,
             content: response.text,
             generatedImages: images,
+            generatedImageUnavailable: imageDeliveryFailed,
             reasoningContent: response.reasoningContent,
             reasoningFieldName: response.reasoningFieldName,
             reasoningSignature: response.reasoningSignature,
@@ -823,7 +831,7 @@ class PromptOptimizerAgent {
             modelDbId: modelIdentifier is int ? modelIdentifier : null,
           ),
         );
-        if (response.text.trim().isNotEmpty || images.isNotEmpty) {
+        if (response.text.trim().isNotEmpty || images.isNotEmpty || imageDeliveryFailed) {
           // Narration beside the calls: a cut one ends mid-sentence, and
           // says so like a text-only reply would.
           session._addEntry(
@@ -831,6 +839,7 @@ class PromptOptimizerAgent {
               kind: OptimizerEntryKind.assistant,
               text: response.text.trim(),
               generatedImages: images,
+              generatedImageUnavailable: imageDeliveryFailed,
               truncated: truncated,
               modelDbId: modelIdentifier is int ? modelIdentifier : null,
             ),
@@ -858,7 +867,8 @@ class PromptOptimizerAgent {
               ),
             );
           }
-          if (truncatedRounds >= maxTruncatedRounds) {
+          if ((hostedImageRequest && !hostedImageCompleted) ||
+              truncatedRounds >= maxTruncatedRounds) {
             onLog?.call(
               'Two consecutive replies were cut at the output limit '
               '— stopping this turn. Raise the model\'s max output in its '

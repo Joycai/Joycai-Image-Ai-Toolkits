@@ -127,6 +127,7 @@ const responsesImageGenerationKey = 'responsesImageGeneration';
 
 /// Trusted adapter evidence of completed Responses hosted image calls.
 const responsesHostedImagesKey = 'responses_hosted_images';
+const responsesUndeliveredImagesKey = 'responses_undelivered_images';
 
 class LLMResponse {
   final String text;

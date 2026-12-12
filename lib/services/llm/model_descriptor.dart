@@ -21,6 +21,11 @@ class ModelDescriptor {
   /// Mainline models documented for the OpenAI Responses image tool.
   bool get supportsResponsesImageGeneration => const {
     'chat-latest',
+    'gpt-4.1',
+    'gpt-4.1-mini',
+    'gpt-4.1-nano',
+    'gpt-4o',
+    'gpt-4o-mini',
     'gpt-5.2',
     'gpt-5.2-pro',
     'gpt-5.4',

@@ -393,6 +393,7 @@
   "optNewSession": "New Conversation",
   "optGeneratedImage": "Assistant-generated image",
   "optGeneratedImageUnavailable": "The generated image could not be opened.",
+  "optGeneratedImageUnsaved": "This image could not be saved to the conversation.",
   "optToolListImages": "Checked the reference image list",
   "optToolViewImage": "Viewed reference image: {name}",
   "@optToolViewImage": {

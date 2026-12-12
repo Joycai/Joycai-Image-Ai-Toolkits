@@ -59,7 +59,11 @@ extension _UsageRecording on LLMService {
     int imageCount = 0,
     String? rowId,
   }) async {
-    final hostedImages = metadata[responsesHostedImagesKey];
+    final hostedImages =
+        options?[responsesImageGenerationKey] == true &&
+            _dispatcher.supportsResponsesImageGeneration(config)
+        ? metadata[responsesHostedImagesKey]
+        : null;
     final ownImageCount = hostedImages == null ? imageCount : 0;
     final spec = LLMService.specUsageFor(config, options, metadata, imageCount: ownImageCount);
 
