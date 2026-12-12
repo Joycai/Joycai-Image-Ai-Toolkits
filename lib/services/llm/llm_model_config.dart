@@ -43,6 +43,7 @@ class LLMModelConfig {
 
   /// Null for callers that do not resolve credentials from a stored channel.
   final int? responsesConnectionRevision;
+  final String? responsesRoute;
   final int? id; // Database Primary Key
   final String modelId;
 
@@ -192,6 +193,7 @@ class LLMModelConfig {
     this.generationProfile,
     this.channelId,
     this.responsesConnectionRevision,
+    this.responsesRoute,
     this.id,
     required this.modelId,
     required this.channelType,
@@ -258,6 +260,7 @@ class LLMModelConfig {
     responsesConnectionRevision: apiKey == null || apiKey == this.apiKey
         ? responsesConnectionRevision
         : null,
+    responsesRoute: responsesRoute,
     id: id,
     modelId: modelId ?? this.modelId,
     channelType: channelType,

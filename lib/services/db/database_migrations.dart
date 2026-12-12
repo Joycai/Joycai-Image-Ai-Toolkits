@@ -163,7 +163,7 @@ class DatabaseMigration {
       );
     }
     if (await _tableExists(db, 'llm_models')) {
-      await _addColumnIfNotExists(db, 'llm_models', 'responses_session_grant', 'TEXT');
+      await _addColumnIfNotExists(db, 'llm_models', 'responses_session_grants', 'TEXT');
     }
   }
 

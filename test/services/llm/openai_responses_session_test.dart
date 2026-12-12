@@ -211,6 +211,20 @@ void main() {
     expect(requests, hasLength(1));
   });
 
+  test('a provider requiring store false gets an explicit opt-out error', () async {
+    statusFor = (_) => 400;
+    errorFor = (_) => {
+      'param': 'store',
+      'code': 'invalid_value',
+      'message': 'Store must be set to false.',
+    };
+    await expectLater(
+      dispatcher.generate(config(), [first]),
+      throwsA(isA<LLMServerSessionUnsupported>()),
+    );
+    expect(requests, hasLength(1));
+  });
+
   test('unknown continuation parameter is reported as unsupported', () async {
     final reply = await savedReply();
     statusFor = (_) => 422;
@@ -218,6 +232,17 @@ void main() {
     await expectLater(
       dispatcher.generate(config(), [first, reply, followup]),
       throwsA(isA<LLMServerSessionUnsupported>()),
+    );
+    expect(requests, hasLength(2));
+  });
+
+  test('an explicit HTTP 501 session rejection is classified as permanent', () async {
+    final reply = await savedReply();
+    statusFor = (_) => 501;
+    errorFor = (_) => {'param': 'previous_response_id', 'code': 'unsupported_parameter'};
+    await expectLater(
+      dispatcher.generate(config(), [first, reply, followup]),
+      throwsA(isA<LLMServerSessionUnsupported>().having((e) => e.isTransient, 'retryable', false)),
     );
     expect(requests, hasLength(2));
   });

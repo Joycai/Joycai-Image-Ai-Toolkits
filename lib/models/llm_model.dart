@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 class LLMModel {
   final int? id;
   final String modelId;
@@ -60,9 +62,8 @@ class LLMModel {
   /// Defaults to off and is parked per route.
   final bool serverSession;
 
-  /// OpenAI Responses opt-in, bound to the authorized connection.
-  /// This follows the model while its Responses settings are parked.
-  final String? responsesSessionGrant;
+  /// Responses storage grants indexed by route, each bound to its authorized connection.
+  final Map<String, String> responsesSessionGrants;
 
   /// Explicit wire-protocol selection (`WireProtocol.id` string), or null for
   /// auto — the overwhelmingly common state. Raw string here for the same
@@ -111,7 +112,7 @@ class LLMModel {
     this.reasoningEffort,
     this.enableWebSearch = false,
     this.serverSession = false,
-    this.responsesSessionGrant,
+    this.responsesSessionGrants = const {},
     this.wireProtocol,
     this.activeRoute,
     this.routeParams,
@@ -139,7 +140,7 @@ class LLMModel {
       reasoningEffort: map['reasoning_effort'] as String?,
       enableWebSearch: (map['enable_web_search'] ?? 0) == 1,
       serverSession: (map['server_session'] ?? 0) == 1,
-      responsesSessionGrant: map['responses_session_grant'] as String?,
+      responsesSessionGrants: _readResponsesSessionGrants(map['responses_session_grants']),
       wireProtocol: map['wire_protocol'] as String?,
       activeRoute: map['active_route'] as String?,
       routeParams: map['route_params'] as String?,
@@ -179,7 +180,7 @@ class LLMModel {
     reasoningEffort: reasoningEffort,
     enableWebSearch: enableWebSearch,
     serverSession: serverSession,
-    responsesSessionGrant: responsesSessionGrant,
+    responsesSessionGrants: responsesSessionGrants,
     wireProtocol: wireProtocol,
     activeRoute: activeRoute,
     routeParams: routeParams,
@@ -208,7 +209,7 @@ class LLMModel {
     reasoningEffort: reasoningEffort,
     enableWebSearch: enableWebSearch,
     serverSession: serverSession,
-    responsesSessionGrant: responsesSessionGrant,
+    responsesSessionGrants: responsesSessionGrants,
     wireProtocol: wireProtocol,
     activeRoute: activeRoute,
     routeParams: routeParams,
@@ -216,6 +217,22 @@ class LLMModel {
     estSdMs: estSdMs,
     tasksSinceUpdate: tasksSinceUpdate,
   );
+
+  static Map<String, String> _readResponsesSessionGrants(Object? stored) {
+    if (stored is! String) return const {};
+    try {
+      final decoded = jsonDecode(stored);
+      if (decoded is Map<String, dynamic>) {
+        return Map.unmodifiable({
+          for (final entry in decoded.entries)
+            if (entry.value is String) entry.key: entry.value as String,
+        });
+      }
+    } on FormatException {
+      // A malformed grant has no authority.
+    }
+    return const {};
+  }
 
   Map<String, dynamic> toMap({bool includeId = true}) {
     final map = {
@@ -235,7 +252,9 @@ class LLMModel {
       'reasoning_effort': reasoningEffort,
       'enable_web_search': enableWebSearch ? 1 : 0,
       'server_session': serverSession ? 1 : 0,
-      'responses_session_grant': responsesSessionGrant,
+      'responses_session_grants': responsesSessionGrants.isEmpty
+          ? null
+          : jsonEncode(responsesSessionGrants),
       'wire_protocol': wireProtocol,
       'active_route': activeRoute,
       'route_params': routeParams,

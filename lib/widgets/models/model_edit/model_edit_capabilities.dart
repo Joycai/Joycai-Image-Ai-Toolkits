@@ -176,7 +176,7 @@ extension _CapabilitySections on _ModelEditDialogState {
       reasoningEffort: reasoningEffort,
       enableWebSearch: enableWebSearch,
       serverSession: serverSession,
-      responsesSessionGrant: _responsesSessionGrant,
+      responsesSessionGrants: _responsesSessionGrants,
       wireProtocol: wireProtocol,
       activeRoute: activeRoute,
       routeParams: ModelRoutes.encodeParked(_parked),
@@ -296,18 +296,26 @@ extension _CapabilitySections on _ModelEditDialogState {
     final l10n = widget.l10n;
     final onResponses = _onResponsesFace;
     final channel = _selectedChannel;
-    final currentGrant = onResponses && channel != null
-        ? _routed?.responsesGrantFor(channel, _draftModel)
-        : null;
+    final routed = onResponses ? _routed : null;
+    final route = routed?.route.id;
+    final currentGrant = channel == null ? null : routed?.responsesGrantFor(channel, _draftModel);
     return ModelEditToggleRow(
       title: l10n.serverSession,
       description: onResponses ? l10n.responsesServerSessionDesc : l10n.serverSessionDesc,
       value: onResponses
-          ? currentGrant != null && _responsesSessionGrant == currentGrant
+          ? currentGrant != null && _responsesSessionGrants[route] == currentGrant
           : serverSession,
       onChanged: (v) => _rebuild(() {
         if (onResponses) {
-          _responsesSessionGrant = v ? currentGrant : null;
+          if (route != null) {
+            final grants = {..._responsesSessionGrants};
+            if (v && currentGrant != null) {
+              grants[route] = currentGrant;
+            } else {
+              grants.remove(route);
+            }
+            _responsesSessionGrants = grants;
+          }
         } else {
           serverSession = v;
         }

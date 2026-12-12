@@ -116,7 +116,7 @@ class _ModelEditDialogState extends State<ModelEditDialog> {
   /// The Interactions server-side session switch — a per-route parameter,
   /// shown only on that wire and parked with the rest on a route switch.
   late bool serverSession;
-  String? _responsesSessionGrant;
+  Map<String, String> _responsesSessionGrants = const {};
   late ContextWindowMode contextMode;
 
   /// Stored wire-protocol selection (`WireProtocol.id` string), null = auto.
@@ -213,7 +213,7 @@ class _ModelEditDialogState extends State<ModelEditDialog> {
         model?.reasoningEffort ?? ((model?.enableThinking ?? false) ? 'medium' : null);
     enableWebSearch = model?.enableWebSearch ?? false;
     serverSession = model?.serverSession ?? false;
-    _responsesSessionGrant = model?.responsesSessionGrant;
+    _responsesSessionGrants = model?.responsesSessionGrants ?? const {};
     wireProtocol = model?.wireProtocol;
     generationProfile = widget.appState.generationProfileFor(model?.id);
     activeRoute = model?.activeRoute;
@@ -402,7 +402,7 @@ class _ModelEditDialogState extends State<ModelEditDialog> {
       reasoningEffort: saved != null ? saved.reasoningEffort : reasoningEffort,
       enableWebSearch: enableWebSearch,
       serverSession: saved != null ? saved.serverSession : serverSession,
-      responsesSessionGrant: _responsesSessionGrant,
+      responsesSessionGrants: _responsesSessionGrants,
       // Auto stores null; a stale value is silently cleared *here* — on the
       // user's own save, never behind their back.
       wireProtocol: saved != null ? saved.wireProtocol : _activePin?.id,

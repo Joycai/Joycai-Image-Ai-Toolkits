@@ -207,6 +207,7 @@ class LLMConfigResolver {
       generationProfile: await GenerationProfileStore.read(_db, modelData.id),
       channelId: channelData.id,
       responsesConnectionRevision: channelData.responsesConnectionRevision,
+      responsesRoute: routed.route.id,
       id: modelData.id,
       modelId: modelId,
       channelType: channelType,
@@ -218,7 +219,7 @@ class LLMConfigResolver {
       enableWebSearch: modelData.enableWebSearch,
       serverSession: responsesGrant == null
           ? modelData.serverSession
-          : responsesGrant == modelData.responsesSessionGrant,
+          : responsesGrant == modelData.responsesSessionGrants[routed.route.id],
       wireProtocol: routed.wireProtocol,
       faceBases: routed.faceBases,
       tag: modelData.tag,

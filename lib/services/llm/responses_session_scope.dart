@@ -23,9 +23,17 @@ String responsesConnectionScope({
   required String channelType,
   required String base,
   required int? revision,
+  required String? route,
 }) {
   final connection = utf8.encode(
-    jsonEncode(['responses-session-v1', channelId, channelType, trimBaseUrl(base), revision]),
+    jsonEncode([
+      'responses-session-v1',
+      channelId,
+      channelType,
+      trimBaseUrl(base),
+      revision,
+      route,
+    ]),
   );
   return sha256.convert(connection).toString();
 }

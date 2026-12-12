@@ -68,6 +68,9 @@ class LLMApiException implements Exception {
 class LLMServerSessionUnsupported extends LLMApiException {
   LLMServerSessionUnsupported(int statusCode)
     : super('This provider rejected Responses server-side sessions.', statusCode: statusCode);
+
+  @override
+  bool get isTransient => false;
 }
 
 /// The `finish_reason` every chat wire publishes when the provider's content

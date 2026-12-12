@@ -170,10 +170,11 @@ void main() {
       tester,
       state,
       model,
-      until: () => state.allModels.any((m) => m.id == model.id && m.responsesSessionGrant != null),
+      until: () =>
+          state.allModels.any((m) => m.id == model.id && m.responsesSessionGrants.isNotEmpty),
     );
     expect(saved.serverSession, isFalse);
-    expect(saved.responsesSessionGrant, isNotNull);
+    expect(saved.responsesSessionGrants.keys, ['responses']);
     await tester.pumpWidget(const SizedBox.shrink());
     await pump(tester, state, saved);
     expect(tester.widget<ModelEditToggleRow>(sessionRow).value, isTrue);

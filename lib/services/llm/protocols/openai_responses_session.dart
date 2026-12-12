@@ -37,6 +37,7 @@ class _ResponsesRequest {
         channelType: config.channelType,
         base: config.endpoint,
         revision: config.responsesConnectionRevision,
+        route: config.responsesRoute,
       ),
       config.modelId,
       if (config.responsesConnectionRevision == null)
@@ -158,6 +159,16 @@ final _namedResponsesSessionParam = RegExp(
   caseSensitive: false,
 );
 
+final _falseOnlyStore = RegExp(
+  r'\bmust\s+(?:be\s+(?:set\s+to\s+)?)?["\x27`]?false\b',
+  caseSensitive: false,
+);
+
+final _explicitFalseOnlyStore = RegExp(
+  r'''\bstore\b["'`]?\s+must\s+(?:be\s+(?:set\s+to\s+)?)?["'`]?false\b''',
+  caseSensitive: false,
+);
+
 bool _unsupportedResponsesCode(Object? code) => switch (code) {
   'unsupported_parameter' || 'unsupported_value' || 'not_supported' || 'unknown_parameter' => true,
   _ => false,
@@ -198,10 +209,13 @@ bool _unsupportedResponsesSession(Map<String, dynamic>? error) => switch (error)
     true,
   {'param': 'store' || 'previous_response_id', 'message': final String message}
       when _genericResponsesError(error['code']) =>
-    _unsupportedResponsesMessage.hasMatch(message),
-  {'message': final String message}
-      when error['param'] == null && _namedResponsesSessionParam.hasMatch(message) =>
-    _unsupportedResponsesCode(error['code']) ||
-        (_genericResponsesError(error['code']) && _unsupportedResponsesMessage.hasMatch(message)),
+    _unsupportedResponsesMessage.hasMatch(message) ||
+        (error['param'] == 'store' && _falseOnlyStore.hasMatch(message)),
+  {'message': final String message} when error['param'] == null =>
+    (_namedResponsesSessionParam.hasMatch(message) &&
+            (_unsupportedResponsesCode(error['code']) ||
+                (_genericResponsesError(error['code']) &&
+                    _unsupportedResponsesMessage.hasMatch(message)))) ||
+        (_genericResponsesError(error['code']) && _explicitFalseOnlyStore.hasMatch(message)),
   _ => false,
 };

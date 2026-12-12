@@ -940,7 +940,7 @@ class OpenAIResponsesProtocol implements ChatProtocol {
     while (true) {
       final response = await send(payload);
       final mayHaveStaleAnchor = response.statusCode == 400 || response.statusCode == 404;
-      if (payload['store'] != true || (!mayHaveStaleAnchor && response.statusCode != 422)) {
+      if (payload['store'] != true || response.statusCode < 400) {
         return response;
       }
       final bytes = await response.stream.toBytes();

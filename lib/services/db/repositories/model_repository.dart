@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../../../models/llm_channel.dart';
@@ -146,11 +148,18 @@ class ModelRepository {
     );
   }
 
-  static (String, String, String) _responsesConnection(LLMChannel channel) {
+  static (String, String) _responsesConnection(LLMChannel channel) {
     final routes = ChannelRoutes.resolve(channel.type, channel.endpoint, channel.routes);
-    final base = routes.addressOf(RouteKind.responses) ?? routes.primaryAddress;
-    final vendor = routes.vendorOf(RouteKind.responses) ?? routes.primaryVendorId;
-    return (trimBaseUrl(base), vendor, channel.apiKey);
+    // A dedicated Responses base overrides every fallback. Without one,
+    // keep track of the primary and every alternate base a model can use.
+    final kinds = routes.has(RouteKind.responses)
+        ? [RouteKind.responses]
+        : [routes.primary.kind, ...routes.kinds.where((kind) => kind != routes.primary.kind)];
+    final addresses = jsonEncode([
+      for (final kind in kinds)
+        [kind.id, routes.vendorOf(kind), trimBaseUrl(routes.addressOf(kind)!)],
+    ]);
+    return (addresses, channel.apiKey);
   }
 
   /// [channel] with its route document resolved against its flat columns and

@@ -142,7 +142,7 @@ extension _IdentitySection on _ModelEditDialogState {
               // parameters parked here mean nothing there.
               activeRoute = null;
               serverSession = false;
-              _responsesSessionGrant = null;
+              _responsesSessionGrants = const {};
               _parked = const {};
               _switchTarget = null;
             }

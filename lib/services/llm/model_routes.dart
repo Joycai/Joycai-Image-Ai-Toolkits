@@ -232,6 +232,7 @@ class RoutedChannel {
       channelType: channelType,
       base: base,
       revision: channel.responsesConnectionRevision,
+      route: route.id,
     );
   }
 
