@@ -155,7 +155,7 @@ final _unsupportedResponsesMessage = RegExp(
 );
 
 final _namedResponsesSessionParam = RegExp(
-  r'''\bprevious_response_id\b|['"`](?:store|previous_response_id)['"`]|\bstore\s+parameter\b|\bparameter\s*:?\s+store\b|\bstore\s+is\s+(?:unsupported|not supported)\b''',
+  r'''\bprevious_response_id\b|['"`](?:store|previous_response_id)['"`]|\bstore\s+parameter\b|\bparameter\s*:?\s+store\b|\bstore\s*=\s*true\b|\bstore\s+is\s+(?:unsupported|not supported)\b''',
   caseSensitive: false,
 );
 
@@ -183,7 +183,21 @@ bool _genericResponsesError(Object? code) =>
 bool _mentionsResponseId(String message, String id) =>
     RegExp('(?:^|[^a-zA-Z0-9_-])${RegExp.escape(id)}(?:[^a-zA-Z0-9_-]|\$)').hasMatch(message);
 
-bool _rejectedResponsesAnchor(Map<String, dynamic>? error, String previousId) => switch (error) {
+final _explicitResponseIds = RegExp(
+  r'''\b(resp_[a-zA-Z0-9_-]+)\b|\b(?:previous response(?: id)?|response(?: id)?|previous_response_id)\s*[:=]?\s*['"`]([a-zA-Z0-9_.:-]+)['"`]''',
+  caseSensitive: false,
+);
+
+bool _rejectedResponsesAnchor(Map<String, dynamic>? error, String previousId) {
+  final message = error?['message'];
+  if (message is String &&
+      _explicitResponseIds.allMatches(message).any((m) => (m[1] ?? m[2]) != previousId)) {
+    return false;
+  }
+  return _matchesStaleResponsesError(error, previousId);
+}
+
+bool _matchesStaleResponsesError(Map<String, dynamic>? error, String previousId) => switch (error) {
   {'code': 'previous_response_not_found' || 'previous_response_expired'} => true,
   {
     'param': 'previous_response_id',

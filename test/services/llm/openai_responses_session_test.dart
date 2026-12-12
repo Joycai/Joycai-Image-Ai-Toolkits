@@ -183,7 +183,7 @@ void main() {
     statusFor = (_) => 404;
     errorFor = (_) => {
       'code': 'response_not_found',
-      'message': "Response 'resp_10' was not found.",
+      'message': "Previous response 'resp_10' was not found.",
     };
     await expectLater(
       dispatcher.generate(config(), [first, reply, followup]),
@@ -219,7 +219,7 @@ void main() {
 
   test('explicit storage refusal also works when the provider omits a code', () async {
     statusFor = (_) => 400;
-    errorFor = (_) => {'param': 'store', 'message': 'The store parameter is not supported.'};
+    errorFor = (_) => {'message': 'store=true is not supported.'};
     await expectLater(
       dispatcher.generate(config(), [first]),
       throwsA(isA<LLMServerSessionUnsupported>()),

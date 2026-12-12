@@ -206,7 +206,7 @@ class LLMConfigResolver {
     return LLMModelConfig(
       generationProfile: await GenerationProfileStore.read(_db, modelData.id),
       channelId: channelData.id,
-      responsesConnectionRevision: channelData.responsesConnectionRevision,
+      responsesConnectionRevision: channelData.responsesRevisionForRoute(routed.route.id),
       responsesRoute: routed.route.id,
       id: modelData.id,
       modelId: modelId,

@@ -231,8 +231,21 @@ class RoutedChannel {
       channelId: channel.id,
       channelType: channelType,
       base: base,
-      revision: channel.responsesConnectionRevision,
+      revision: channel.responsesRevisionForRoute(route.id),
       route: route.id,
+    );
+  }
+
+  /// The address a route would use if dispatched as Responses.
+  static String? responsesBaseForRoute(ChannelRoutes routes, RouteKind kind) {
+    final endpoint = routes.addressOf(kind);
+    final vendor = routes.vendorOf(kind);
+    if (endpoint == null || vendor == null) return null;
+    return LLMDispatcher.protocolBase(
+      WireProtocol.openaiResponses,
+      endpoint,
+      routes.faceBases,
+      Vendors.byId(vendor),
     );
   }
 

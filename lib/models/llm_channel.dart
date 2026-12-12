@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 class LLMChannel {
   final int? id;
   final String displayName;
@@ -36,9 +38,11 @@ class LLMChannel {
   /// round-trip.
   final String? routes;
 
-  /// Changes whenever the repository changes this channel's Responses connection.
-  /// The repository owns this value, so a channel editor cannot write it back.
-  final int responsesConnectionRevision;
+  /// Revisions of the channel's Responses connections, indexed by route.
+  /// The repository owns these values. Channel editors cannot write them back.
+  final Map<String, int> responsesConnectionRevisions;
+
+  int responsesRevisionForRoute(String route) => responsesConnectionRevisions[route] ?? 0;
 
   LLMChannel({
     this.id,
@@ -52,7 +56,7 @@ class LLMChannel {
     this.defaultFeeGroupId,
     this.sortOrder = 0,
     this.routes,
-    this.responsesConnectionRevision = 0,
+    this.responsesConnectionRevisions = const {},
   });
 
   factory LLMChannel.fromMap(Map<String, dynamic> map) {
@@ -68,7 +72,7 @@ class LLMChannel {
       defaultFeeGroupId: map['default_fee_group_id'] as int?,
       sortOrder: map['sort_order'] as int? ?? 0,
       routes: map['routes'] as String?,
-      responsesConnectionRevision: map['responses_connection_revision'] as int? ?? 0,
+      responsesConnectionRevisions: _readResponsesRevisions(map['responses_connection_revisions']),
     );
   }
 
@@ -87,8 +91,24 @@ class LLMChannel {
         defaultFeeGroupId: defaultFeeGroupId,
         sortOrder: sortOrder,
         routes: routes,
-        responsesConnectionRevision: responsesConnectionRevision,
+        responsesConnectionRevisions: responsesConnectionRevisions,
       );
+
+  static Map<String, int> _readResponsesRevisions(Object? stored) {
+    if (stored is! String) return const {};
+    try {
+      final decoded = jsonDecode(stored);
+      if (decoded is Map<String, dynamic>) {
+        return Map.unmodifiable({
+          for (final entry in decoded.entries)
+            if (entry.value is int) entry.key: entry.value as int,
+        });
+      }
+    } on FormatException {
+      // No usable connection revisions in this row.
+    }
+    return const {};
+  }
 
   Map<String, dynamic> toMap({bool includeId = true}) {
     final map = {

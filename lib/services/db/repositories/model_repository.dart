@@ -7,6 +7,7 @@ import '../../../models/llm_model.dart';
 import '../../../models/pricing_group.dart';
 import '../../llm/channel_routes.dart';
 import '../../llm/channel_upload_config.dart';
+import '../../llm/model_routes.dart';
 import '../../llm/protocols/protocol.dart' show trimBaseUrl;
 import '../../llm/vendors/platforms.dart';
 import '../database_service.dart';
@@ -136,30 +137,35 @@ class ModelRepository {
     final incoming = channel.routes != null || doc == null
         ? channel
         : channel.withRoutes(type: channel.type, endpoint: channel.endpoint, routes: doc);
-    final changed = _responsesConnection(previous) != _responsesConnection(incoming);
+    final revisions = _updatedResponsesRevisions(previous, incoming);
     await db.update(
       'llm_channels',
       {
         ...await _protectedChannel(incoming),
-        'responses_connection_revision': previous.responsesConnectionRevision + (changed ? 1 : 0),
+        'responses_connection_revisions': revisions.isEmpty ? null : jsonEncode(revisions),
       },
       where: 'id = ?',
       whereArgs: [id],
     );
   }
 
-  static (String, String) _responsesConnection(LLMChannel channel) {
-    final routes = ChannelRoutes.resolve(channel.type, channel.endpoint, channel.routes);
-    // A dedicated Responses base overrides every fallback. Without one,
-    // keep track of the primary and every alternate base a model can use.
-    final kinds = routes.has(RouteKind.responses)
-        ? [RouteKind.responses]
-        : [routes.primary.kind, ...routes.kinds.where((kind) => kind != routes.primary.kind)];
-    final addresses = jsonEncode([
-      for (final kind in kinds)
-        [kind.id, routes.vendorOf(kind), trimBaseUrl(routes.addressOf(kind)!)],
-    ]);
-    return (addresses, channel.apiKey);
+  static Map<String, int> _updatedResponsesRevisions(LLMChannel previous, LLMChannel incoming) {
+    final before = RoutedChannel.routesOf(previous);
+    final after = RoutedChannel.routesOf(incoming);
+    final revisions = {...previous.responsesConnectionRevisions};
+    final credentialChanged = previous.apiKey != incoming.apiKey;
+    for (final kind in {...before.kinds, ...after.kinds}) {
+      if (credentialChanged ||
+          _responsesConnection(before, kind) != _responsesConnection(after, kind)) {
+        revisions[kind.id] = previous.responsesRevisionForRoute(kind.id) + 1;
+      }
+    }
+    return revisions;
+  }
+
+  static (String?, String?) _responsesConnection(ChannelRoutes routes, RouteKind kind) {
+    final base = RoutedChannel.responsesBaseForRoute(routes, kind);
+    return (base == null ? null : trimBaseUrl(base), routes.vendorOf(kind));
   }
 
   /// [channel] with its route document resolved against its flat columns and

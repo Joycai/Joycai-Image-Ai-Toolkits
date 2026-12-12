@@ -188,7 +188,10 @@ void main() {
       await db.updateChannel(channelId, channel('first.example', 'key-one'));
       expect((await resolver.resolveConfig(modelId)).serverSession, isFalse);
       final restored = (await db.getChannel(channelId))!;
-      expect(restored.responsesConnectionRevision, greaterThan(first.responsesConnectionRevision));
+      expect(
+        restored.responsesRevisionForRoute(RouteKind.responses.id),
+        greaterThan(first.responsesRevisionForRoute(RouteKind.responses.id)),
+      );
       final freshGrant = RoutedChannel.forModel(
         restored,
         model(),
@@ -215,11 +218,15 @@ void main() {
       }
 
       final channelId = await db.addChannel(channel('/alternate-a'));
-      final original = (await db.getChannel(channelId))!.responsesConnectionRevision;
+      Future<int> revision(RouteKind route) async =>
+          (await db.getChannel(channelId))!.responsesRevisionForRoute(route.id);
+      final original = await revision(RouteKind.chat);
+      final unrelated = await revision(RouteKind.gemini);
       await db.updateChannel(channelId, channel('/alternate-b'));
-      expect((await db.getChannel(channelId))!.responsesConnectionRevision, original + 1);
+      expect(await revision(RouteKind.chat), original + 1);
       await db.updateChannel(channelId, channel('/alternate-a'));
-      expect((await db.getChannel(channelId))!.responsesConnectionRevision, original + 2);
+      expect(await revision(RouteKind.chat), original + 2);
+      expect(await revision(RouteKind.gemini), unrelated);
     });
 
     test('resolves a configured cache rate, keeping 0.0 distinct from unset', () async {
