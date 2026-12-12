@@ -188,6 +188,10 @@ class LLMConfigResolver {
     final endpoint = routed.endpoint;
     final apiKey = channelData.apiKey;
     final channelType = routed.channelType;
+    final responsesGrant = routed.responsesGrantFor(channelData, modelData);
+    final responsesAuthorized =
+        responsesGrant != null &&
+        responsesGrant == modelData.responsesSessionGrants[routed.route.id];
 
     requireApiKey(
       channelType: channelType,
@@ -205,6 +209,9 @@ class LLMConfigResolver {
     return LLMModelConfig(
       generationProfile: await GenerationProfileStore.read(_db, modelData.id),
       channelId: channelData.id,
+      responsesConnectionRevision: channelData.responsesRevisionForRoute(routed.route.id),
+      responsesRoute: routed.route.id,
+      responsesSessionGrant: responsesAuthorized ? responsesGrant : null,
       id: modelData.id,
       modelId: modelId,
       channelType: channelType,
@@ -214,7 +221,9 @@ class LLMConfigResolver {
       enableThinking: modelData.enableThinking,
       reasoningEffort: ReasoningEffort.tryParse(modelData.reasoningEffort),
       enableWebSearch: modelData.enableWebSearch,
-      serverSession: modelData.serverSession,
+      serverSession: routed.usesResponses(modelData)
+          ? responsesAuthorized
+          : modelData.serverSession,
       wireProtocol: routed.wireProtocol,
       faceBases: routed.faceBases,
       tag: modelData.tag,

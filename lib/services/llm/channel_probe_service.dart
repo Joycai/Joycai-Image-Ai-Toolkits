@@ -154,7 +154,7 @@ class ChannelProbeService {
     // test (`wireProtocol`) and the channel's derived bases (`faceBases`),
     // and the hand-built one dropped both — so the completion probe of a ④
     // route asked the vendor's default face instead.
-    final probeConfig = config.withModelId(probeModelId);
+    final probeConfig = config.withModelId(probeModelId).withoutServerSession();
     try {
       await _dispatcher
           .generate(

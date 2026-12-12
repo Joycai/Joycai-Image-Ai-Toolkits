@@ -40,6 +40,11 @@ enum ReasoningEffort {
 class LLMModelConfig {
   final String? generationProfile;
   final int? channelId;
+
+  /// Null for callers that do not resolve credentials from a stored channel.
+  final int? responsesConnectionRevision;
+  final String? responsesRoute;
+  final String? responsesSessionGrant;
   final int? id; // Database Primary Key
   final String modelId;
 
@@ -89,10 +94,8 @@ class LLMModelConfig {
   /// Per-model opt-in: let the host run its own web searches during a turn.
   final bool enableWebSearch;
 
-  /// Per-model opt-in: the Interactions wire lets the server keep the
-  /// conversation (`store: true` + `previous_interaction_id`). Read by that
-  /// wire alone; every other protocol ignores it. Resolved from the model
-  /// row's active-route value like [enableThinking].
+  /// Per-model opt-in for stored Interactions and Responses conversations.
+  /// Resolved from the model row's active-route value like [enableThinking].
   final bool serverSession;
 
   /// The model's explicit wire-protocol selection (`llm_models.wire_protocol`
@@ -190,6 +193,9 @@ class LLMModelConfig {
   LLMModelConfig({
     this.generationProfile,
     this.channelId,
+    this.responsesConnectionRevision,
+    this.responsesRoute,
+    this.responsesSessionGrant,
     this.id,
     required this.modelId,
     required this.channelType,
@@ -237,18 +243,27 @@ class LLMModelConfig {
   /// ([wireProtocol], [faceBases]) included, carried over.
   LLMModelConfig withModelId(String newModelId) => _copy(modelId: newModelId);
 
-  /// This config carrying [newApiKey] instead — used to swap a service-account
-  /// document for the access token minted from it, for one call only.
-  LLMModelConfig withApiKey(String newApiKey) => _copy(apiKey: newApiKey);
+  /// Replace the credential. Storage remains authorized only for the same
+  /// account, such as when a service account mints a short-lived access token.
+  LLMModelConfig withApiKey(String newApiKey, {bool sameAccount = false}) =>
+      _copy(apiKey: newApiKey, serverSession: sameAccount || newApiKey == apiKey ? null : false);
+
+  LLMModelConfig withoutServerSession() => serverSession ? _copy(serverSession: false) : this;
 
   LLMModelConfig _copy({
     String? modelId,
     String? endpoint,
     bool? enableWebSearch,
+    bool? serverSession,
     String? apiKey,
   }) => LLMModelConfig(
     generationProfile: generationProfile,
     channelId: channelId,
+    responsesConnectionRevision: apiKey == null || apiKey == this.apiKey
+        ? responsesConnectionRevision
+        : null,
+    responsesRoute: responsesRoute,
+    responsesSessionGrant: responsesSessionGrant,
     id: id,
     modelId: modelId ?? this.modelId,
     channelType: channelType,
@@ -258,7 +273,7 @@ class LLMModelConfig {
     enableThinking: enableThinking,
     reasoningEffort: reasoningEffort,
     enableWebSearch: enableWebSearch ?? this.enableWebSearch,
-    serverSession: serverSession,
+    serverSession: serverSession ?? this.serverSession,
     wireProtocol: wireProtocol,
     faceBases: faceBases,
     tag: tag,

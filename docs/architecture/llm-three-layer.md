@@ -727,7 +727,7 @@ Grok 4.5/4.6 在该面上「关闭」必 400（见第 8 条），编辑器提示
 1. **`instructions` 恒发，空串也发。** 全部 system 消息 hoist 并以空行连接。
    New API 中转在它缺失时注入几千 token 的 Codex 系统提示，只在账单上可见
    （pitfalls 11 §62）。与 ① 不同，这里不补默认句——字段在就够了。
-2. **`store: false` 恒发。** 应用自己存历史；零保留组织不发会被拒；也是端点给
+2. **`store: false` 默认发送。** 应用自己存历史；零保留组织可保持关闭；也是端点给
    reasoning 条目附 `encrypted_content` 的前提。
 3. **函数工具扁平 + 显式 `strict: false`。** 省略时官方端点自动升 strict，把带
    可选字段的 schema 改写成"全必填否则 400"（pitfalls 11 §64）。`tool_choice`
@@ -785,8 +785,18 @@ Grok 4.5/4.6 在该面上「关闭」必 400（见第 8 条），编辑器提示
 
 没做的（记在这里免得被当成遗漏）：`text.format` / `text.verbosity`（结构化输出
 04 §5——本仓没有调用方）、Responses 内置工具（`web_search` 等，tools 05 §5；
-编辑器的联网开关在该面上返回 unsupported）、`previous_response_id`（有状态模式
-在第三方兼容层不存在）。测试：`test/services/llm/openai_responses_test.dart`。
+编辑器的联网开关在该面上返回 unsupported）。
+
+服务端会话由模型编辑卡片按线路开启。开启后用 `store:true`，仅当最近助手轮的
+来源、已发送历史及回复摘要一致，新增输入也能与工具调用对应时，才发送
+`previous_response_id` 和增量输入。开启时将授权绑定到线路端点和凭据的指纹，
+更换端点或凭据时递增持久化连接版本，即使改回旧配置也须重新开启，旧响应 ID 不再续接。Responses 授权和 Gemini
+Interactions 开关独立保存。每轮仍发送当前 `instructions`。历史改写或
+换线后用当前本地历史建立新链。带 ID 的请求明确收到上轮响应失效的 400/404 时，
+用本地历史重试一次。重建时跳过已存轮次中只有引用的推理条目，保留工具调用及可回放的加密推理。
+同步和流式仅在成功结束时使用响应 ID。即使服务未返回可用 ID，含原始回放条目的已存轮次也绑定其来源。
+兼容服务需支持存储及续接。
+测试见 `openai_responses_test.dart` 与 `openai_responses_session_test.dart`。
 
 ## ③′ Gemini Interactions 的不变量（2026-12-10）
 
@@ -822,7 +832,8 @@ Express 端点（无 `/projects/`）无法推导。Dispatcher 在发请求前校
 
 1. **默认无状态（`store: false`），服务端会话是模型级开关（P2，2026-12-10）。**
    `llm_models.server_session`（v55）随线路停放（`RouteParams.serverSession`），
-   经 resolver 进 `LLMModelConfig.serverSession`，**只有 Interactions 协议读它**；
+   经 resolver 进 `LLMModelConfig.serverSession`。Responses 使用独立的持久化授权，
+   在 resolver 中转换为相同的请求配置；
    编辑器「行为与扩展」卡仅在 Interactions 面显示开关（媒体面没有行为卡，图片
    pin 时单独成卡，`_sessionSwitchCard`）。开启后 `store:true`，续接规则见第 9 条。
 2. **回放载体是整组 model steps，原样、按模型限定、替代而非并列。**

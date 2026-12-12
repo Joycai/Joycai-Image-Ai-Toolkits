@@ -1508,6 +1508,8 @@
   "enableWebSearch": "服务端联网搜索",
   "enableWebSearchDesc": "允许服务商在作答过程中自行搜索网页。按额外 token 计费，并会代你抓取网页。",
   "serverSession": "服务端会话",
+  "responsesServerSessionDesc": "允许当前服务商保存并续接对话。关闭后由应用重发本地历史，服务端已有记录会保留。兼容服务需支持此功能。",
+  "responsesServerSessionUnsupported": "当前服务商不支持服务端会话。请在模型编辑中关闭「服务端会话」后重试。",
   "serverSessionDesc": "让 Google 在其服务器上保存并续接这段对话的历史。关闭时由应用自存历史，每次请求完整重放。",
   "enableWebSearchTracelessHint": "此协议下搜索是无痕的：不返回来源或角标，也无从判断是否真的搜索过。",
   "noProviderMatch": "没有匹配的提供商",

@@ -141,6 +141,8 @@ extension _IdentitySection on _ModelEditDialogState {
               // Another channel's routes: the route chosen and the
               // parameters parked here mean nothing there.
               activeRoute = null;
+              serverSession = false;
+              _responsesSessionGrants = const {};
               _parked = const {};
               _switchTarget = null;
             }

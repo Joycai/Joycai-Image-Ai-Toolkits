@@ -9,6 +9,8 @@ import 'package:joycai_image_ai_toolkits/services/llm/channel_upload_config.dart
 import 'package:joycai_image_ai_toolkits/services/llm/llm_config_resolver.dart';
 import 'package:joycai_image_ai_toolkits/services/llm/llm_service.dart';
 import 'package:joycai_image_ai_toolkits/services/llm/llm_types.dart';
+import 'package:joycai_image_ai_toolkits/services/llm/model_routes.dart';
+import 'package:joycai_image_ai_toolkits/services/llm/vendors/platforms.dart';
 import 'package:joycai_image_ai_toolkits/services/llm/vendors/vendors.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -124,6 +126,107 @@ void main() {
       );
       final plain = await LLMConfigResolver(database: db).resolveConfig(plainPk);
       expect(plain.serverSession, isFalse);
+    });
+
+    test('Responses storage requires a grant for the current endpoint and credential', () async {
+      LLMChannel channel(String host, String credential) => LLMChannel(
+        displayName: 'Relay',
+        type: Vendors.openAIResponsesRest,
+        endpoint: 'https://$host/v1',
+        apiKey: credential,
+      );
+      final channelId = await db.addChannel(channel('first.example', 'key-one'));
+      LLMModel model({String? grant, String? parkedGrant, bool interactions = false}) => LLMModel(
+        modelId: 'gpt-5.5',
+        modelName: 'GPT',
+        tag: 'chat',
+        channelId: channelId,
+        serverSession: interactions,
+        responsesSessionGrants: {RouteKind.responses.id: ?grant, RouteKind.chat.id: ?parkedGrant},
+      );
+      final modelId = await db.addModel(model(interactions: true));
+      final resolver = LLMConfigResolver(database: db);
+      expect((await resolver.resolveConfig(modelId)).serverSession, isFalse);
+      final missingRoute = await db.addModel(
+        LLMModel(
+          modelId: 'fallback-candidate',
+          modelName: 'Fallback candidate',
+          tag: 'chat',
+          channelId: channelId,
+          activeRoute: RouteKind.geminiInteractions.id,
+          serverSession: true,
+        ),
+      );
+      await expectLater(
+        resolver.resolveConfig(missingRoute),
+        throwsA(
+          isA<LLMConfigException>().having((e) => e.kind, 'kind', LLMConfigErrorKind.routeNotFound),
+        ),
+      );
+      await db.deleteModel(missingRoute);
+      final first = (await db.getChannel(channelId))!;
+      final grant = RoutedChannel.forModel(first, model()).responsesGrantFor(first, model());
+      expect(grant, isNotNull);
+      await db.updateModel(modelId, model(parkedGrant: grant));
+      expect((await resolver.resolveConfig(modelId)).serverSession, isFalse);
+      await db.updateModel(modelId, model(grant: grant, parkedGrant: 'other-grant'));
+      expect((await db.getModels()).single.responsesSessionGrants, {
+        RouteKind.responses.id: grant,
+        RouteKind.chat.id: 'other-grant',
+      });
+      expect((await resolver.resolveConfig(modelId)).serverSession, isTrue);
+      await db.updateChannel(channelId, channel('first.example', 'key-one'));
+      expect((await resolver.resolveConfig(modelId)).serverSession, isTrue);
+
+      await db.updateChannel(channelId, channel('first.example', 'key-two'));
+      expect((await resolver.resolveConfig(modelId)).serverSession, isFalse);
+      await db.updateChannel(channelId, channel('second.example', 'key-one'));
+      // Saving an editor that still held the old grant cannot restore the opt-in.
+      await db.updateModel(modelId, model(grant: grant));
+      expect((await resolver.resolveConfig(modelId)).serverSession, isFalse);
+
+      await db.updateChannel(channelId, channel('first.example', 'key-one'));
+      expect((await resolver.resolveConfig(modelId)).serverSession, isFalse);
+      final restored = (await db.getChannel(channelId))!;
+      expect(
+        restored.responsesRevisionForRoute(RouteKind.responses.id),
+        greaterThan(first.responsesRevisionForRoute(RouteKind.responses.id)),
+      );
+      final freshGrant = RoutedChannel.forModel(
+        restored,
+        model(),
+      ).responsesGrantFor(restored, model());
+      await db.updateModel(modelId, model(grant: freshGrant));
+      expect((await resolver.resolveConfig(modelId)).serverSession, isTrue);
+    });
+
+    test('alternate base edits advance the connection revision without a Responses base', () async {
+      final routes = ChannelRoutes.create(
+        Platforms.byId(Platforms.newapi),
+        'https://relay.example',
+        [RouteKind.gemini, RouteKind.chat],
+      );
+      LLMChannel channel(String alternate) {
+        final document = routes.withPath(RouteKind.chat, alternate);
+        return LLMChannel(
+          displayName: 'Relay',
+          type: document.primaryVendorId,
+          endpoint: document.primaryAddress,
+          apiKey: 'key',
+          routes: document.encode(),
+        );
+      }
+
+      final channelId = await db.addChannel(channel('/alternate-a'));
+      Future<int> revision(RouteKind route) async =>
+          (await db.getChannel(channelId))!.responsesRevisionForRoute(route.id);
+      final original = await revision(RouteKind.chat);
+      final unrelated = await revision(RouteKind.gemini);
+      await db.updateChannel(channelId, channel('/alternate-b'));
+      expect(await revision(RouteKind.chat), original + 1);
+      await db.updateChannel(channelId, channel('/alternate-a'));
+      expect(await revision(RouteKind.chat), original + 2);
+      expect(await revision(RouteKind.gemini), unrelated);
     });
 
     test('resolves a configured cache rate, keeping 0.0 distinct from unset', () async {

@@ -176,6 +176,7 @@ extension _CapabilitySections on _ModelEditDialogState {
       reasoningEffort: reasoningEffort,
       enableWebSearch: enableWebSearch,
       serverSession: serverSession,
+      responsesSessionGrants: _responsesSessionGrants,
       wireProtocol: wireProtocol,
       activeRoute: activeRoute,
       routeParams: ModelRoutes.encodeParked(_parked),
@@ -274,10 +275,7 @@ extension _CapabilitySections on _ModelEditDialogState {
                 ),
                 if (_routeMode) ...[const SizedBox(height: AppSpace.s6), _webSearchMatrix(context)],
               ],
-              // Only the Interactions wire reads this switch; on any other
-              // face the row is absent, and the parked value is kept for the
-              // route the user set it on.
-              if (_onInteractionsFace) ...[
+              if (_onResponsesFace || _onInteractionsFace) ...[
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: AppSpace.s6),
                   child: Divider(height: 1),
@@ -296,11 +294,32 @@ extension _CapabilitySections on _ModelEditDialogState {
   /// pin (the media column has no behavior card).
   Widget _sessionToggleRow(BuildContext context) {
     final l10n = widget.l10n;
+    final onResponses = _onResponsesFace;
+    final channel = _selectedChannel;
+    final routed = onResponses ? _routed : null;
+    final route = routed?.route.id;
+    final currentGrant = channel == null ? null : routed?.responsesGrantFor(channel, _draftModel);
     return ModelEditToggleRow(
       title: l10n.serverSession,
-      description: l10n.serverSessionDesc,
-      value: serverSession,
-      onChanged: (v) => _rebuild(() => serverSession = v),
+      description: onResponses ? l10n.responsesServerSessionDesc : l10n.serverSessionDesc,
+      value: onResponses
+          ? currentGrant != null && _responsesSessionGrants[route] == currentGrant
+          : serverSession,
+      onChanged: (v) => _rebuild(() {
+        if (onResponses) {
+          if (route != null) {
+            final grants = {..._responsesSessionGrants};
+            if (v && currentGrant != null) {
+              grants[route] = currentGrant;
+            } else {
+              grants.remove(route);
+            }
+            _responsesSessionGrants = grants;
+          }
+        } else {
+          serverSession = v;
+        }
+      }),
     );
   }
 
@@ -440,8 +459,7 @@ extension _CapabilitySections on _ModelEditDialogState {
   bool get _reasoningSupported => _reasoningLadder.isNotEmpty;
 
   /// Whether the model's requests ride the Interactions wire — the
-  /// dispatcher's resolution, not a copy of it. The only wire that reads the
-  /// server-side session switch.
+  /// dispatcher's resolution, not a copy of it.
   bool get _onInteractionsFace {
     final routed = _routed;
     if (routed == null) return false;

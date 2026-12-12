@@ -1,12 +1,16 @@
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 
 import '../image_compression.dart';
 import '../llm_debug_logger.dart';
 import '../llm_types.dart';
+import '../responses_session_scope.dart';
 import 'openai_chat_parsing.dart' show decodeToolArguments, resolveToolCallId;
 import 'protocol.dart';
+
+part 'openai_responses_session.dart';
 
 /// The `include` value that asks a Responses host for the encrypted
 /// reasoning on each reasoning item — sent only where the vendor declares it
@@ -69,20 +73,22 @@ String responsesInstructions(List<LLMMessage> history) => history
 /// * user → `{role: user, content: [input_text, input_image…]}`, the image a
 ///   data URL in `image_url` — a string beside the part's other keys, never
 ///   an object the way ① nests it;
-/// * a tool-calling assistant turn → its [LLMMessage.rawResponseItems]
-///   verbatim when [modelId] produced them, **instead of** the rebuilt calls;
-///   otherwise any text as an assistant message and one bare `function_call`
-///   per call. Never both: the verbatim items already contain the calls, and
-///   sending them twice duplicates every call id;
+/// * a stateless tool-calling turn → its [LLMMessage.rawResponseItems] when
+///   [modelId] produced them. These items already contain the calls.
+/// * a stored tool-calling turn → locally rebuilt text and calls. Encrypted
+///   reasoning may also be replayed within the original connection.
 /// * plain assistant text → `{role: assistant, content: "…"}` — the easy
 ///   input message form, whose content may be a string;
 /// * tool result → `{type: function_call_output, call_id, output}`.
 List<Map<String, dynamic>> buildResponsesInput(
   List<LLMMessage> history, {
   required String modelId,
+  String? sessionScope,
+  List<int>? messageOffsets,
 }) {
   final input = <Map<String, dynamic>>[];
   for (final msg in history) {
+    messageOffsets?.add(input.length);
     switch (msg.role) {
       case LLMRole.system:
         continue;
@@ -94,18 +100,31 @@ List<Map<String, dynamic>> buildResponsesInput(
         });
       case LLMRole.assistant:
         final raw = msg.rawResponseItems;
+        final link = msg.responsesSession;
         final replayRaw =
             msg.toolCalls.isNotEmpty &&
             raw != null &&
             raw.isNotEmpty &&
-            msg.rawThinkingModelId == modelId;
+            msg.rawThinkingModelId == modelId &&
+            (link == null || link.scope == sessionScope);
         if (replayRaw) {
           // A deep copy, so nothing downstream of the payload can write into
           // stored history.
           for (final item in raw) {
+            // Full replay must stand on its own after the provider expires
+            // a stored response. Keep only locally replayable reasoning.
+            if (item['type'] == 'item_reference') continue;
+            if (link != null) {
+              final encrypted = item['encrypted_content'];
+              if (item['type'] != 'reasoning' || encrypted is! String || encrypted.isEmpty) {
+                continue;
+              }
+            }
             input.add((jsonDecode(jsonEncode(item)) as Map).cast<String, dynamic>());
           }
-          continue;
+          // Stored turns rebuild text and calls from local records. Raw
+          // function items may still reference the expired response by ID.
+          if (link == null) continue;
         }
         if (msg.content.isNotEmpty) {
           input.add({'role': 'assistant', 'content': msg.content});
@@ -141,9 +160,8 @@ List<Map<String, dynamic>> buildResponsesInput(
 ///
 /// Rules that fail silently when broken (protocol 02 §7.1):
 /// * `instructions` always, even `""`;
-/// * `store: false` always — the app keeps its own history, zero-retention
-///   organisations are refused without it, and it is what makes a host
-///   attach `encrypted_content` to reasoning items;
+/// * `store: false` by default. The model's server session opt-in allows
+///   storage and resumes only a verified Responses history prefix;
 /// * function tools flat with an explicit `strict: false` — omitted, the
 ///   official host promotes the tool to strict and rewrites every schema
 ///   with optional fields into an "all required or 400" contract;
@@ -158,6 +176,24 @@ Map<String, dynamic> buildResponsesPayload(
   required bool isStreaming,
   List<LLMTool>? tools,
 }) {
+  return _ResponsesRequest(
+    target,
+    history,
+    isStreaming: isStreaming,
+    options: options,
+    tools: tools,
+  ).payload;
+}
+
+Map<String, dynamic> _buildResponsesPayload(
+  LLMTarget target,
+  List<LLMMessage> history, {
+  Map<String, dynamic>? options,
+  required bool isStreaming,
+  required List<Map<String, dynamic>> input,
+  required bool store,
+  List<LLMTool>? tools,
+}) {
   final config = target.config;
   final reasoning = responsesReasoningField(config.effectiveReasoningEffort);
   // The probe's one token or the model's stored cap; see [outputCapFor].
@@ -165,8 +201,8 @@ Map<String, dynamic> buildResponsesPayload(
   return {
     'model': config.modelId,
     'instructions': responsesInstructions(history),
-    'input': buildResponsesInput(history, modelId: config.modelId),
-    'store': false,
+    'input': input,
+    'store': store,
     if (tools != null && tools.isNotEmpty) ...{
       'tools': [
         for (final t in tools)
@@ -181,7 +217,7 @@ Map<String, dynamic> buildResponsesPayload(
       'tool_choice': responsesToolChoice(options?['toolChoice']),
     },
     'reasoning': ?reasoning,
-    if (target.vendor.responsesIncludeEncryptedReasoning)
+    if (target.vendor.includesResponsesEncryptedReasoning(config.endpoint, stored: store))
       'include': const [responsesEncryptedReasoningInclude],
     'max_output_tokens': ?maxTokens,
     if (isStreaming) 'stream': true,
@@ -638,6 +674,13 @@ LLMResponse responsesResponseFromBody(
   String? sentEffort,
   String requestLabel = 'OpenAI Responses API',
   LLMLogger? logger,
+  ResponsesSessionLink? Function(
+    Map<String, dynamic>,
+    String,
+    List<LLMToolCall>,
+    List<Map<String, dynamic>>?,
+  )?
+  sessionLink,
 }) {
   final assembler = ResponsesStreamAssembler(
     sentEffort: sentEffort,
@@ -688,6 +731,7 @@ LLMResponse responsesResponseFromBody(
     metadata: metadata,
     reasoningContent: reasoning.isEmpty ? null : reasoning.toString(),
     rawResponseItems: items,
+    responsesSession: sessionLink?.call(body, text.toString(), calls, items),
     // The producer of the items, which are replayed only to the same model.
     rawThinkingModelId: items == null ? null : modelId,
     toolCalls: calls,
@@ -714,17 +758,18 @@ class OpenAIResponsesProtocol implements ChatProtocol {
     final url = Uri.parse(openaiResponsesUrl(config.endpoint));
     logger?.call('Preparing OpenAI Responses request to: ${url.host}', level: 'DEBUG');
     final headers = target.headers();
-    final payload = buildResponsesPayload(
+    final request = _ResponsesRequest(
       target,
       history,
       options: options,
       isStreaming: false,
       tools: tools,
     );
+    final payload = request.payload;
 
     final client = config.createClient();
+    LLMDebugLog? debugFile;
     try {
-      LLMDebugLog? debugFile;
       if (LLMDebugLogger.enabled) {
         debugFile = await LLMDebugLogger.startLog(config.modelId, 'OpenAI (Responses)', {
           'url': redactUrl(url),
@@ -732,28 +777,30 @@ class OpenAIResponsesProtocol implements ChatProtocol {
           'body': payload,
         });
       }
-      final response = await sendJsonRequest(
-        client,
-        url,
-        headers: headers,
-        body: jsonEncode(payload),
-        options: options,
+      final response = await http.Response.fromStream(
+        await _send(client, url, headers, request, options, logger, debugFile),
       );
       if (debugFile != null) {
         await LLMDebugLogger.appendLine(debugFile, 'Status: ${response.statusCode}');
         await LLMDebugLogger.appendLine(debugFile, 'Body: ${response.body}');
-        await LLMDebugLogger.finish(debugFile);
       }
-      final data = decodeJsonBody(response, apiName: _apiName);
+      final data = decodeJsonBody(response, apiName: _apiName, checkEnvelope: false);
+      if (request.historyDigest != null &&
+          _unsupportedResponsesSession(_responsesErrorField(data))) {
+        throw LLMServerSessionUnsupported(null);
+      }
+      throwIfEnvelopeError(data);
       return responsesResponseFromBody(
         data,
         modelId: config.modelId,
         sentEffort: (payload['reasoning'] as Map?)?['effort'] as String?,
         requestLabel: '$_apiName (${redactUrl(url)})',
         logger: logger,
+        sessionLink: request.replayLink,
       );
     } finally {
       client.close();
+      await LLMDebugLogger.finish(debugFile);
     }
   }
 
@@ -769,7 +816,7 @@ class OpenAIResponsesProtocol implements ChatProtocol {
     final url = Uri.parse(openaiResponsesUrl(config.endpoint));
     logger?.call('Starting OpenAI Responses stream: ${url.host}', level: 'DEBUG');
     final headers = target.headers();
-    final payload = buildResponsesPayload(
+    final request = _ResponsesRequest(
       target,
       history,
       options: options,
@@ -777,13 +824,7 @@ class OpenAIResponsesProtocol implements ChatProtocol {
       tools: tools,
     );
 
-    final request = buildJsonRequest(
-      'POST',
-      url,
-      headers: headers,
-      body: jsonEncode(payload),
-      options: options,
-    );
+    final payload = request.payload;
 
     final client = config.createClient();
     LLMDebugLog? debugFile;
@@ -797,7 +838,7 @@ class OpenAIResponsesProtocol implements ChatProtocol {
 
     final http.StreamedResponse response;
     try {
-      response = await client.send(request);
+      response = await _send(client, url, headers, request, options, logger, debugFile);
     } catch (_) {
       client.close();
       await LLMDebugLogger.finish(debugFile);
@@ -805,21 +846,23 @@ class OpenAIResponsesProtocol implements ChatProtocol {
     }
 
     if (response.statusCode != 200) {
-      final body = await response.stream.bytesToString();
-      if (debugFile != null) {
+      try {
+        final body = await response.stream.bytesToString();
         await LLMDebugLogger.appendLine(debugFile, 'Error Status: ${response.statusCode}');
         await LLMDebugLogger.appendLine(debugFile, 'Error Body: $body');
+        throw LLMApiException(
+          '$_apiName Stream Request failed: ${response.statusCode} '
+          '(${redactUrl(url)}) - '
+          '${body.length > 500 ? '${body.substring(0, 500)}…' : body}',
+          statusCode: response.statusCode,
+          retryAfter: parseRetryAfter(response.headers),
+        );
+      } finally {
+        client.close();
         await LLMDebugLogger.finish(debugFile);
       }
-      client.close();
-      throw LLMApiException(
-        '$_apiName Stream Request failed: ${response.statusCode} '
-        '(${redactUrl(url)}) - '
-        '${body.length > 500 ? '${body.substring(0, 500)}…' : body}',
-        statusCode: response.statusCode,
-        retryAfter: parseRetryAfter(response.headers),
-      );
     }
+    await LLMDebugLogger.appendLine(debugFile, 'Status: ${response.statusCode}');
 
     final assembler = ResponsesStreamAssembler(
       sentEffort: (payload['reasoning'] as Map?)?['effort'] as String?,
@@ -827,6 +870,8 @@ class OpenAIResponsesProtocol implements ChatProtocol {
       logger: logger,
     );
 
+    final text = StringBuffer();
+    Map<String, dynamic>? completed;
     try {
       await for (final line
           in response.stream.transform(utf8.decoder).transform(const LineSplitter())) {
@@ -845,7 +890,16 @@ class OpenAIResponsesProtocol implements ChatProtocol {
           continue; // Non-JSON SSE noise.
         }
         if (event == null) continue;
+        if (request.historyDigest != null &&
+            _unsupportedResponsesSession(_responsesEventError(event))) {
+          throw LLMServerSessionUnsupported(null);
+        }
+        if (request.historyDigest != null && event['type'] == 'response.completed') {
+          final body = event['response'];
+          if (body is Map<String, dynamic>) completed = body;
+        }
         for (final chunk in assembler.feed(event)) {
+          if (request.historyDigest != null && chunk.textPart != null) text.write(chunk.textPart);
           yield chunk;
         }
       }
@@ -855,10 +909,90 @@ class OpenAIResponsesProtocol implements ChatProtocol {
     }
 
     // Outside the finally: a stream that died mid-call must fail, not deliver.
-    for (final chunk in assembler.finish()) {
+    final finalChunks = assembler.finish();
+    final calls = <LLMToolCall>[];
+    List<Map<String, dynamic>>? items;
+    for (final chunk in finalChunks) {
+      if (request.historyDigest != null) {
+        if (chunk.textPart != null) text.write(chunk.textPart);
+        if (chunk.toolCallPart != null) calls.add(chunk.toolCallPart!);
+        items = chunk.rawResponseItems ?? items;
+      }
       yield chunk;
     }
-    yield LLMResponseChunk(isDone: true);
+    yield LLMResponseChunk(
+      isDone: true,
+      responsesSession: request.replayLink(completed ?? const {}, text.toString(), calls, items),
+    );
+  }
+
+  Future<http.StreamedResponse> _send(
+    http.Client client,
+    Uri url,
+    Map<String, String> headers,
+    _ResponsesRequest request,
+    Map<String, dynamic>? options,
+    LLMLogger? logger,
+    LLMDebugLog? debugFile,
+  ) async {
+    Future<http.StreamedResponse> send(Map<String, dynamic> payload) => client.send(
+      trackBodySent(
+        buildJsonRequest(
+          'POST',
+          url,
+          headers: headers,
+          body: jsonEncode(payload),
+          options: options,
+        ),
+        options,
+      ),
+    );
+
+    var payload = request.payload;
+    while (true) {
+      final response = await send(payload);
+      final mayHaveStaleAnchor = response.statusCode == 400 || response.statusCode == 404;
+      if (payload['store'] != true || response.statusCode < 400) {
+        return response;
+      }
+      final bytes = await response.stream.toBytes();
+      final error = _responsesError(bytes);
+      final unsupported = _unsupportedResponsesSession(error);
+      final previousId = payload['previous_response_id'];
+      final retry =
+          !unsupported &&
+          mayHaveStaleAnchor &&
+          previousId is String &&
+          _rejectedResponsesAnchor(error, previousId);
+      if (debugFile != null && (unsupported || retry)) {
+        await LLMDebugLogger.appendLine(debugFile, 'Status: ${response.statusCode}');
+        await LLMDebugLogger.appendLine(
+          debugFile,
+          'Body: ${utf8.decode(bytes, allowMalformed: true)}',
+        );
+      }
+      if (unsupported) throw LLMServerSessionUnsupported(response.statusCode);
+      if (retry) {
+        logger?.call(
+          'Stored Responses turn unavailable. Replaying conversation history.',
+          level: 'WARN',
+        );
+        payload = request.fullPayload;
+        await LLMDebugLogger.appendRetryRequest(debugFile, {
+          'url': redactUrl(url),
+          'headers': headers,
+          'body': payload,
+        });
+        continue;
+      }
+      return http.StreamedResponse(
+        Stream.value(bytes),
+        response.statusCode,
+        headers: response.headers,
+        request: response.request,
+        reasonPhrase: response.reasonPhrase,
+      );
+    }
   }
 }
 

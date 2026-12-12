@@ -90,6 +90,7 @@ class DatabaseMigration {
     // it. Older readers without a downgrade handler must never receive this DB.
     // Bootstrap migration/validation remains in DatabaseService.
     if (oldVersion < 55) await _createV55Columns(db);
+    if (oldVersion < 56) await _createV56Columns(db);
   }
 
   static Future<void> onCreate(Database db) async {
@@ -148,7 +149,17 @@ class DatabaseMigration {
     // v53 credential protection runs in DatabaseService before use (no SQL change).
     // v54 Windows envelopes use the same bootstrap boundary (no SQL change).
     await _createV55Columns(db);
+    await _createV56Columns(db);
     // Presets are synchronized in DatabaseService
+  }
+
+  static Future<void> _createV56Columns(Database db) async {
+    if (await _tableExists(db, 'llm_channels')) {
+      await _addColumnIfNotExists(db, 'llm_channels', 'responses_connection_revisions', 'TEXT');
+    }
+    if (await _tableExists(db, 'llm_models')) {
+      await _addColumnIfNotExists(db, 'llm_models', 'responses_session_grants', 'TEXT');
+    }
   }
 
   /// The Interactions server-side session switch (`llm_models.server_session`,

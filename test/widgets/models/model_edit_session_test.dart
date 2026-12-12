@@ -15,8 +15,8 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../../support/private_data_dir.dart';
 import '../../support/real_async.dart';
 
-/// The server-side session switch (P2): visible only on the Interactions
-/// wire, off by default, saved per route and restored when the model comes
+/// The server-side session switch is off by default, saved per route and
+/// restored when the model comes
 /// back to the route it was set on.
 void main() {
   usePrivateDataDir('joycai_model_edit_session_test');
@@ -35,6 +35,7 @@ void main() {
     String tag = 'chat',
     String? pin,
     bool session = false,
+    String channelType = Vendors.googleRest,
   }) async {
     return runAsyncRethrowing(tester, () async {
       final state = AppState();
@@ -48,8 +49,10 @@ void main() {
       final channelId = await state.addChannel(
         LLMChannel(
           displayName: 'Google',
-          type: Vendors.googleRest,
-          endpoint: 'https://generativelanguage.googleapis.com/v1beta',
+          type: channelType,
+          endpoint: channelType == Vendors.googleRest
+              ? 'https://generativelanguage.googleapis.com/v1beta'
+              : 'https://api.openai.com/v1',
           apiKey: 'k',
         ),
       );
@@ -146,6 +149,51 @@ void main() {
     final (state, model) = await seed(tester);
     await pump(tester, state, model);
     expect(sessionRow, findsNothing);
+  });
+
+  testWidgets('Responses shows provider-specific text and saves the opt-in', (tester) async {
+    final (state, model) = await seed(
+      tester,
+      modelId: 'gpt-5.5',
+      channelType: Vendors.openAIResponsesRest,
+    );
+    await pump(tester, state, model);
+    expect(sessionRow, findsOneWidget);
+    final row = tester.widget<ModelEditToggleRow>(sessionRow);
+    expect(row.value, isFalse);
+    expect(row.description, contains('Allow this provider'));
+    await tester.ensureVisible(sessionRow);
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: sessionRow, matching: find.byType(AppSwitch)));
+    await tester.pumpAndSettle();
+    final saved = await save(
+      tester,
+      state,
+      model,
+      until: () =>
+          state.allModels.any((m) => m.id == model.id && m.responsesSessionGrants.isNotEmpty),
+    );
+    expect(saved.serverSession, isFalse);
+    expect(saved.responsesSessionGrants.keys, ['responses']);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await pump(tester, state, saved);
+    expect(tester.widget<ModelEditToggleRow>(sessionRow).value, isTrue);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await runAsyncRethrowing(
+      tester,
+      () => state.updateChannel(
+        saved.channelId!,
+        LLMChannel(
+          displayName: 'Replacement',
+          type: Vendors.openAIResponsesRest,
+          endpoint: 'https://replacement.example/v1',
+          apiKey: 'k',
+        ),
+      ),
+    );
+    await pump(tester, state, saved);
+    expect(tester.widget<ModelEditToggleRow>(sessionRow).value, isFalse);
   });
 
   testWidgets('switching routes parks the value and restores it on the way back', (tester) async {

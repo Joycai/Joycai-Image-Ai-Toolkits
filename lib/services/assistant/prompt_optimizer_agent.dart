@@ -106,6 +106,8 @@ class PromptOptimizerAgent {
   /// cut at the output limit while carrying tool calls, so the turn stopped
   /// rather than burn its remaining rounds on the same cut. The UI renders
   /// the explanation and a jump to the model's max-output setting.
+  static const String unsupportedServerSessionNoticeToken = '__unsupported_server_session__';
+
   static const String truncationStopNoticeToken = '__truncation_stop__';
 
   /// Parses a [resultFeedbackMarker] message back into its parts, or null when
@@ -655,7 +657,14 @@ class PromptOptimizerAgent {
           // message is written below this block, never above it.
           return;
         } catch (e) {
-          session._addEntry(OptimizerChatEntry(kind: OptimizerEntryKind.error, text: e.toString()));
+          session._addEntry(
+            OptimizerChatEntry(
+              kind: OptimizerEntryKind.error,
+              text: e is LLMServerSessionUnsupported
+                  ? unsupportedServerSessionNoticeToken
+                  : e.toString(),
+            ),
+          );
           rethrow;
         } finally {
           // Whatever the request ended in, the count describes a call that is
@@ -744,6 +753,7 @@ class PromptOptimizerAgent {
                 rawResponseItems: response.rawResponseItems,
                 rawInteractionSteps: response.rawInteractionSteps,
                 interactionId: response.interactionId,
+                responsesSession: response.responsesSession,
                 truncated: truncated,
                 deliverable: deliverable,
                 modelDbId: modelIdentifier is int ? modelIdentifier : null,
@@ -783,6 +793,7 @@ class PromptOptimizerAgent {
             rawResponseItems: response.rawResponseItems,
             rawInteractionSteps: response.rawInteractionSteps,
             interactionId: response.interactionId,
+            responsesSession: response.responsesSession,
             toolCalls: response.toolCalls,
             truncated: truncated,
             modelDbId: modelIdentifier is int ? modelIdentifier : null,

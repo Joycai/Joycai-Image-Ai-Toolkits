@@ -7,7 +7,16 @@
 @Tags(<String>['screenshots'])
 library;
 
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:joycai_image_ai_toolkits/l10n/app_localizations.dart';
+import 'package:joycai_image_ai_toolkits/screens/models/models_screen.dart';
+import 'package:joycai_image_ai_toolkits/services/catalogue/route_switching.dart';
+import 'package:joycai_image_ai_toolkits/services/llm/model_routes.dart';
+import 'package:joycai_image_ai_toolkits/services/llm/vendors/platforms.dart';
+import 'package:joycai_image_ai_toolkits/state/app_state.dart';
+import 'package:joycai_image_ai_toolkits/widgets/models/model_edit_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/material_ui_finders.dart';
@@ -106,6 +115,46 @@ void main() {
         },
       );
     });
+  }
+
+  for (final size in kShotSizes) {
+    for (final brightness in Brightness.values) {
+      testWidgets('Responses session switch @ ${size.label} ${brightness.name}', (tester) async {
+        await shoot(
+          tester,
+          env: env,
+          screen: AppScreen.models,
+          size: size,
+          brightness: brightness,
+          suffix: 'responsesSession',
+          after: (tester) async {
+            final state = AppState();
+            final model = state.allModels.firstWhere((m) => m.modelId == 'gpt-5.2');
+            final channel = state.allChannels.firstWhere((c) => c.id == model.channelId);
+            final onResponses = RouteSwitching.switchRoute(
+              model,
+              RoutedChannel.routesOf(channel),
+              RouteKind.responses,
+            );
+            final context = tester.element(find.byType(ModelsScreen));
+            unawaited(
+              showDialog<void>(
+                context: context,
+                useSafeArea: false,
+                builder: (context) => ModelEditDialog(
+                  l10n: AppLocalizations.of(context)!,
+                  appState: state,
+                  model: onResponses,
+                ),
+              ),
+            );
+            await settle(tester);
+            final session = find.text('服务端会话');
+            if (session.evaluate().isNotEmpty) await tester.ensureVisible(session.first);
+          },
+        );
+      });
+    }
   }
 
   // 4f: the merge review of the relay's two formats.

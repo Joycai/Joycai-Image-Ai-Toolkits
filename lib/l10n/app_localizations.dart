@@ -4396,6 +4396,18 @@ abstract class AppLocalizations {
   /// **'Server-side sessions'**
   String get serverSession;
 
+  /// No description provided for @responsesServerSessionDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow this provider to save and continue the conversation. Turning this off replays local history and leaves stored records on the server. Compatible providers must support this feature.'**
+  String get responsesServerSessionDesc;
+
+  /// No description provided for @responsesServerSessionUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'This provider does not support server-side sessions. Turn off Server-side sessions in the model editor and try again.'**
+  String get responsesServerSessionUnsupported;
+
   /// No description provided for @serverSessionDesc.
   ///
   /// In en, this message translates to:

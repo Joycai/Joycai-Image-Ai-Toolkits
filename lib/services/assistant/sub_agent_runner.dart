@@ -228,6 +228,7 @@ class SubAgentRunner {
           rawResponseItems: response.rawResponseItems,
           rawInteractionSteps: response.rawInteractionSteps,
           interactionId: response.interactionId,
+          responsesSession: response.responsesSession,
           toolCalls: response.toolCalls,
         ),
       );

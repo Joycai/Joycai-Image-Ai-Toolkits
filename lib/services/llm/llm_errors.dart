@@ -64,6 +64,19 @@ class LLMApiException implements Exception {
   String toString() => message;
 }
 
+/// The Responses endpoint rejected the configured storage or continuation feature.
+class LLMServerSessionUnsupported extends LLMApiException {
+  LLMServerSessionUnsupported(int? statusCode)
+    : super(
+        'This provider rejected Responses server-side sessions.',
+        statusCode: statusCode,
+        isEnvelope: statusCode == null,
+      );
+
+  @override
+  bool get isTransient => false;
+}
+
 /// The `finish_reason` every chat wire publishes when the provider's content
 /// filter intercepted the generation. ① sends it natively; ④ and ③ translate
 /// their own vocabularies into it (`anthropicFinishReason`,
