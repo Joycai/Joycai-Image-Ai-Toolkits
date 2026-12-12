@@ -71,7 +71,7 @@ class GoogleServiceAccountAuth {
     }
     final cached = _cache[key.cacheKey];
     if (cached != null && cached.expiry.subtract(_refreshMargin).isAfter(_clock())) {
-      return config.withApiKey(cached.token);
+      return config.withApiKey(cached.token, sameAccount: true);
     }
     var pending = _inFlight[key.cacheKey];
     if (pending == null) {
@@ -80,7 +80,7 @@ class GoogleServiceAccountAuth {
     }
     try {
       final minted = await pending;
-      return config.withApiKey(minted.token);
+      return config.withApiKey(minted.token, sameAccount: true);
     } finally {
       if (identical(_inFlight[key.cacheKey], pending)) _inFlight.remove(key.cacheKey)?.ignore();
     }

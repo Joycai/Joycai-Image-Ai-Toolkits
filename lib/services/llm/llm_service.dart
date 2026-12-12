@@ -564,7 +564,7 @@ class LLMService {
       rawThinkingBlocks: rawThinkingBlocks,
       rawContentBlocks: rawContentBlocks,
       rawModelParts: rawModelParts,
-      rawResponseItems: rawResponseItems,
+      rawResponseItems: cancelledMidStream ? null : rawResponseItems,
       rawInteractionSteps: rawInteractionSteps,
       interactionId: interactionId,
       responsesSession: cancelledMidStream ? null : responsesSession,

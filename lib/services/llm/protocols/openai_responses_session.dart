@@ -39,6 +39,8 @@ class _ResponsesRequest {
         revision: config.responsesConnectionRevision,
       ),
       config.modelId,
+      if (config.responsesConnectionRevision == null)
+        unmanagedResponsesCredentialScope(config.apiKey),
     ]);
     final full = _buildResponsesPayload(
       target,
@@ -140,10 +142,26 @@ final _staleResponsesMessage = RegExp(
   caseSensitive: false,
 );
 
+final _stalePreviousResponseMessage = RegExp(
+  r'\b(?:previous response(?: id)?|previous_response_id)\b[^\r\n.!?]{0,180}'
+  r'\b(?:not found|cannot be found|does not exist|no longer exists|expired)\b',
+  caseSensitive: false,
+);
+
 final _unsupportedResponsesMessage = RegExp(
   r'\b(?:unsupported|not supported|not implemented|does not support|unknown parameter|unrecognized parameter)\b',
   caseSensitive: false,
 );
+
+final _namedResponsesSessionParam = RegExp(
+  r'''\bprevious_response_id\b|['"`](?:store|previous_response_id)['"`]|\bstore\s+parameter\b|\bparameter\s*:?\s+store\b|\bstore\s+is\s+(?:unsupported|not supported)\b''',
+  caseSensitive: false,
+);
+
+bool _unsupportedResponsesCode(Object? code) => switch (code) {
+  'unsupported_parameter' || 'unsupported_value' || 'not_supported' || 'unknown_parameter' => true,
+  _ => false,
+};
 
 bool _genericResponsesError(Object? code) =>
     code == null ||
@@ -161,6 +179,13 @@ bool _rejectedResponsesAnchor(Map<String, dynamic>? error) => switch (error) {
   {'param': 'previous_response_id', 'message': final String message}
       when _genericResponsesError(error['code']) =>
     _staleResponsesMessage.hasMatch(message),
+  {'message': final String message}
+      when error['param'] == null &&
+          (_genericResponsesError(error['code']) ||
+              error['code'] == 'response_not_found' ||
+              error['code'] == 'not_found' ||
+              error['code'] == 'response_expired') =>
+    _stalePreviousResponseMessage.hasMatch(message),
   _ => false,
 };
 
@@ -174,5 +199,9 @@ bool _unsupportedResponsesSession(Map<String, dynamic>? error) => switch (error)
   {'param': 'store' || 'previous_response_id', 'message': final String message}
       when _genericResponsesError(error['code']) =>
     _unsupportedResponsesMessage.hasMatch(message),
+  {'message': final String message}
+      when error['param'] == null && _namedResponsesSessionParam.hasMatch(message) =>
+    _unsupportedResponsesCode(error['code']) ||
+        (_genericResponsesError(error['code']) && _unsupportedResponsesMessage.hasMatch(message)),
   _ => false,
 };

@@ -73,11 +73,10 @@ String responsesInstructions(List<LLMMessage> history) => history
 /// * user → `{role: user, content: [input_text, input_image…]}`, the image a
 ///   data URL in `image_url` — a string beside the part's other keys, never
 ///   an object the way ① nests it;
-/// * a tool-calling assistant turn → its [LLMMessage.rawResponseItems]
-///   verbatim when [modelId] produced them, **instead of** the rebuilt calls;
-///   otherwise any text as an assistant message and one bare `function_call`
-///   per call. Never both: the verbatim items already contain the calls, and
-///   sending them twice duplicates every call id;
+/// * a stateless tool-calling turn → its [LLMMessage.rawResponseItems] when
+///   [modelId] produced them. These items already contain the calls.
+/// * a stored tool-calling turn → locally rebuilt text and calls. Encrypted
+///   reasoning may also be replayed within the original connection.
 /// * plain assistant text → `{role: assistant, content: "…"}` — the easy
 ///   input message form, whose content may be a string;
 /// * tool result → `{type: function_call_output, call_id, output}`.
@@ -113,15 +112,17 @@ List<Map<String, dynamic>> buildResponsesInput(
             // Full replay must stand on its own after the provider expires
             // a stored response. Keep only locally replayable reasoning.
             if (item['type'] == 'item_reference') continue;
-            if (link != null &&
-                item['type'] == 'reasoning' &&
-                (item['encrypted_content'] is! String ||
-                    (item['encrypted_content'] as String).isEmpty)) {
-              continue;
+            if (link != null) {
+              final encrypted = item['encrypted_content'];
+              if (item['type'] != 'reasoning' || encrypted is! String || encrypted.isEmpty) {
+                continue;
+              }
             }
             input.add((jsonDecode(jsonEncode(item)) as Map).cast<String, dynamic>());
           }
-          continue;
+          // Stored turns rebuild text and calls from local records. Raw
+          // function items may still reference the expired response by ID.
+          if (link == null) continue;
         }
         if (msg.content.isNotEmpty) {
           input.add({'role': 'assistant', 'content': msg.content});

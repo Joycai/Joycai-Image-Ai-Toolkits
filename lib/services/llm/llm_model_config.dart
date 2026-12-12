@@ -41,7 +41,8 @@ class LLMModelConfig {
   final String? generationProfile;
   final int? channelId;
 
-  final int responsesConnectionRevision;
+  /// Null for callers that do not resolve credentials from a stored channel.
+  final int? responsesConnectionRevision;
   final int? id; // Database Primary Key
   final String modelId;
 
@@ -190,7 +191,7 @@ class LLMModelConfig {
   LLMModelConfig({
     this.generationProfile,
     this.channelId,
-    this.responsesConnectionRevision = 0,
+    this.responsesConnectionRevision,
     this.id,
     required this.modelId,
     required this.channelType,
@@ -238,9 +239,10 @@ class LLMModelConfig {
   /// ([wireProtocol], [faceBases]) included, carried over.
   LLMModelConfig withModelId(String newModelId) => _copy(modelId: newModelId);
 
-  /// This config carrying [newApiKey] instead — used to swap a service-account
-  /// document for the access token minted from it, for one call only.
-  LLMModelConfig withApiKey(String newApiKey) => _copy(apiKey: newApiKey);
+  /// Replace the credential. Storage remains authorized only for the same
+  /// account, such as when a service account mints a short-lived access token.
+  LLMModelConfig withApiKey(String newApiKey, {bool sameAccount = false}) =>
+      _copy(apiKey: newApiKey, serverSession: sameAccount || newApiKey == apiKey ? null : false);
 
   LLMModelConfig withoutServerSession() => serverSession ? _copy(serverSession: false) : this;
 
@@ -253,7 +255,9 @@ class LLMModelConfig {
   }) => LLMModelConfig(
     generationProfile: generationProfile,
     channelId: channelId,
-    responsesConnectionRevision: responsesConnectionRevision,
+    responsesConnectionRevision: apiKey == null || apiKey == this.apiKey
+        ? responsesConnectionRevision
+        : null,
     id: id,
     modelId: modelId ?? this.modelId,
     channelType: channelType,

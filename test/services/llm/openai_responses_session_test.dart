@@ -22,7 +22,7 @@ void main() {
     bool store = true,
     int channelId = 1,
     String apiKey = 'test',
-    int revision = 0,
+    int? revision,
   }) => LLMModelConfig(
     modelId: 'gpt-5.5',
     channelId: channelId,
@@ -84,8 +84,8 @@ void main() {
   });
   tearDown(() => server.close(force: true));
 
-  Future<LLMMessage> savedReply() async {
-    final response = await dispatcher.generate(config(), [first]);
+  Future<LLMMessage> savedReply({LLMModelConfig? original}) async {
+    final response = await dispatcher.generate(original ?? config(), [first]);
     expect(response.responsesSession?.id, 'resp_1');
     return LLMMessage.fromJson(
       jsonDecode(
@@ -119,7 +119,7 @@ void main() {
     final reply = await savedReply();
     await dispatcher.generate(config(), [followup, reply, first]);
     await dispatcher.generate(config(channelId: 2), [first, reply, followup]);
-    await dispatcher.generate(config(apiKey: 'different', revision: 1), [first, reply, followup]);
+    await dispatcher.generate(config(apiKey: 'different'), [first, reply, followup]);
     await dispatcher.generate(config(revision: 1), [first, reply, followup]);
     final off = await dispatcher.generate(config(store: false), [first, reply, followup]);
     for (final request in requests.skip(1)) {
@@ -153,6 +153,27 @@ void main() {
       throwsA(isA<LLMApiException>()),
     );
     expect(requests, hasLength(2));
+  });
+
+  test('replacing a database-resolved key drops the previous replay scope', () async {
+    final original = config(revision: 0);
+    final reply = await savedReply(original: original);
+    await dispatcher.generate(original.withApiKey('replacement'), [first, reply, followup]);
+    expect(requests.last, isNot(contains('previous_response_id')));
+    expect(requests.last['store'], false);
+    expect(requests.last['input'], hasLength(3));
+  });
+
+  test('an explicit previous-response error without param retries once', () async {
+    final reply = await savedReply();
+    statusFor = (request) => request.containsKey('previous_response_id') ? 404 : 200;
+    errorFor = (_) => {
+      'code': 'response_not_found',
+      'message': "The previous response 'resp_1' was not found.",
+    };
+    await dispatcher.generate(config(), [first, reply, followup]);
+    expect(requests, hasLength(3));
+    expect(requests.last, isNot(contains('previous_response_id')));
   });
 
   for (final code in [null, 'invalid_request_error']) {
@@ -201,12 +222,32 @@ void main() {
     expect(requests, hasLength(2));
   });
 
+  test('an unsupported field named only in the error message is detected', () async {
+    final reply = await savedReply();
+    statusFor = (_) => 400;
+    errorFor = (_) => {
+      'code': 'unknown_parameter',
+      'message': "Unknown parameter: 'previous_response_id'.",
+    };
+    await expectLater(
+      dispatcher.generate(config(), [first, reply, followup]),
+      throwsA(isA<LLMServerSessionUnsupported>()),
+    );
+    expect(requests, hasLength(2));
+  });
+
   test('parallel tool results resume only when every call has one result', () async {
     outputOverride = [
       {'type': 'reasoning', 'id': 'rs_expired', 'summary': []},
       {'type': 'reasoning', 'id': 'rs_encrypted', 'summary': [], 'encrypted_content': 'opaque'},
       for (final id in ['call_a', 'call_b'])
-        {'type': 'function_call', 'call_id': id, 'name': 'lookup', 'arguments': '{}'},
+        {
+          'type': 'function_call',
+          'id': 'item_$id',
+          'call_id': id,
+          'name': 'lookup',
+          'arguments': '{}',
+        },
     ];
     final turn = await dispatcher.generate(config(), [first]);
     expect(requests.first, isNot(contains('include')));
@@ -232,13 +273,11 @@ void main() {
     final fallback = requests.last['input'] as List;
     expect(fallback.map((item) => item['id']), isNot(contains('rs_expired')));
     expect(fallback.map((item) => item['id']), contains('rs_encrypted'));
-    expect(fallback.where((item) => item['type'] == 'function_call'), hasLength(2));
+    final fallbackCalls = fallback.where((item) => item['type'] == 'function_call');
+    expect(fallbackCalls.map((item) => item['call_id']), ['call_a', 'call_b']);
+    expect(fallbackCalls.map((item) => item['id']), [null, null]);
 
-    await dispatcher.generate(config(apiKey: 'replacement', revision: 1), [
-      first,
-      reply,
-      ...results,
-    ]);
+    await dispatcher.generate(config(apiKey: 'replacement'), [first, reply, ...results]);
     expect(requests.last, isNot(contains('previous_response_id')));
     final acrossCredentials = requests.last['input'] as List;
     expect(acrossCredentials.where((item) => item['type'] == 'reasoning'), isEmpty);
@@ -274,7 +313,7 @@ void main() {
     final replay = requests.last['input'] as List;
     expect(replay.map((item) => item['id']), isNot(contains('rs_remote_only')));
     expect(replay.map((item) => item['id']), contains('rs_opaque'));
-    await dispatcher.generate(config(apiKey: 'replacement', revision: 1), [first, reply, result]);
+    await dispatcher.generate(config(apiKey: 'replacement'), [first, reply, result]);
     final across = requests.last['input'] as List;
     expect(across.where((item) => item['type'] == 'reasoning'), isEmpty);
     expect(across.where((item) => item['type'] == 'function_call'), hasLength(1));
