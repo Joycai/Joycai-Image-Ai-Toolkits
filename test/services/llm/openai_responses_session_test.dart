@@ -164,16 +164,32 @@ void main() {
     expect(requests.last['input'], hasLength(3));
   });
 
-  test('an explicit previous-response error without param retries once', () async {
+  for (final subject in ['The previous response', 'Response']) {
+    test('an explicit $subject error without param retries once', () async {
+      final reply = await savedReply();
+      statusFor = (request) => request.containsKey('previous_response_id') ? 404 : 200;
+      errorFor = (_) => {
+        'code': 'response_not_found',
+        'message': "$subject 'resp_1' was not found.",
+      };
+      await dispatcher.generate(config(), [first, reply, followup]);
+      expect(requests, hasLength(3));
+      expect(requests.last, isNot(contains('previous_response_id')));
+    });
+  }
+
+  test('a stale error naming a different response does not trigger replay', () async {
     final reply = await savedReply();
-    statusFor = (request) => request.containsKey('previous_response_id') ? 404 : 200;
+    statusFor = (_) => 404;
     errorFor = (_) => {
       'code': 'response_not_found',
-      'message': "The previous response 'resp_1' was not found.",
+      'message': "Response 'resp_10' was not found.",
     };
-    await dispatcher.generate(config(), [first, reply, followup]);
-    expect(requests, hasLength(3));
-    expect(requests.last, isNot(contains('previous_response_id')));
+    await expectLater(
+      dispatcher.generate(config(), [first, reply, followup]),
+      throwsA(isA<LLMApiException>()),
+    );
+    expect(requests, hasLength(2));
   });
 
   for (final code in [null, 'invalid_request_error']) {

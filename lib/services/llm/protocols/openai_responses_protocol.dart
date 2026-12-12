@@ -948,9 +948,10 @@ class OpenAIResponsesProtocol implements ChatProtocol {
       if (_unsupportedResponsesSession(error)) {
         throw LLMServerSessionUnsupported(response.statusCode);
       }
+      final previousId = payload['previous_response_id'];
       if (mayHaveStaleAnchor &&
-          payload.containsKey('previous_response_id') &&
-          _rejectedResponsesAnchor(error)) {
+          previousId is String &&
+          _rejectedResponsesAnchor(error, previousId)) {
         logger?.call(
           'Stored Responses turn unavailable. Replaying conversation history.',
           level: 'WARN',

@@ -217,9 +217,10 @@ class LLMConfigResolver {
       enableThinking: modelData.enableThinking,
       reasoningEffort: ReasoningEffort.tryParse(modelData.reasoningEffort),
       enableWebSearch: modelData.enableWebSearch,
-      serverSession: responsesGrant == null
-          ? modelData.serverSession
-          : responsesGrant == modelData.responsesSessionGrants[routed.route.id],
+      serverSession: routed.usesResponses(modelData)
+          ? responsesGrant != null &&
+                responsesGrant == modelData.responsesSessionGrants[routed.route.id]
+          : modelData.serverSession,
       wireProtocol: routed.wireProtocol,
       faceBases: routed.faceBases,
       tag: modelData.tag,

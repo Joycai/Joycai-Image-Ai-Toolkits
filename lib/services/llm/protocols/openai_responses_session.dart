@@ -180,7 +180,10 @@ bool _genericResponsesError(Object? code) =>
     code == 'invalid_parameter' ||
     code == 'invalid_value';
 
-bool _rejectedResponsesAnchor(Map<String, dynamic>? error) => switch (error) {
+bool _mentionsResponseId(String message, String id) =>
+    RegExp('(?:^|[^a-zA-Z0-9_-])${RegExp.escape(id)}(?:[^a-zA-Z0-9_-]|\$)').hasMatch(message);
+
+bool _rejectedResponsesAnchor(Map<String, dynamic>? error, String previousId) => switch (error) {
   {'code': 'previous_response_not_found' || 'previous_response_expired'} => true,
   {
     'param': 'previous_response_id',
@@ -196,7 +199,8 @@ bool _rejectedResponsesAnchor(Map<String, dynamic>? error) => switch (error) {
               error['code'] == 'response_not_found' ||
               error['code'] == 'not_found' ||
               error['code'] == 'response_expired') =>
-    _stalePreviousResponseMessage.hasMatch(message),
+    _stalePreviousResponseMessage.hasMatch(message) ||
+        (_staleResponsesMessage.hasMatch(message) && _mentionsResponseId(message, previousId)),
   _ => false,
 };
 

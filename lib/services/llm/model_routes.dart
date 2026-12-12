@@ -209,18 +209,18 @@ class RoutedChannel {
 
   Map<WireProtocol, String> get faceBases => routes.faceBases;
 
+  bool usesResponses(LLMModel model) =>
+      LLMDispatcher.resolvedChatFace(
+        channelType: channelType,
+        modelId: model.modelId,
+        tag: model.tag,
+        wireProtocol: wireProtocol,
+      ) ==
+      WireProtocol.openaiResponses;
+
   /// Null on other protocols or if the model's intended route is missing.
   String? responsesGrantFor(LLMChannel channel, LLMModel model) {
-    if (missing ||
-        LLMDispatcher.resolvedChatFace(
-              channelType: channelType,
-              modelId: model.modelId,
-              tag: model.tag,
-              wireProtocol: wireProtocol,
-            ) !=
-            WireProtocol.openaiResponses) {
-      return null;
-    }
+    if (missing || !usesResponses(model)) return null;
     final base = LLMDispatcher.protocolBase(
       WireProtocol.openaiResponses,
       endpoint,

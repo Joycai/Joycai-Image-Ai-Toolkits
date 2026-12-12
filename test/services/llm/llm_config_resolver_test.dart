@@ -147,6 +147,23 @@ void main() {
       final modelId = await db.addModel(model(interactions: true));
       final resolver = LLMConfigResolver(database: db);
       expect((await resolver.resolveConfig(modelId)).serverSession, isFalse);
+      final missingRoute = await db.addModel(
+        LLMModel(
+          modelId: 'fallback-candidate',
+          modelName: 'Fallback candidate',
+          tag: 'chat',
+          channelId: channelId,
+          activeRoute: RouteKind.geminiInteractions.id,
+          serverSession: true,
+        ),
+      );
+      await expectLater(
+        resolver.resolveConfig(missingRoute),
+        throwsA(
+          isA<LLMConfigException>().having((e) => e.kind, 'kind', LLMConfigErrorKind.routeNotFound),
+        ),
+      );
+      await db.deleteModel(missingRoute);
       final first = (await db.getChannel(channelId))!;
       final grant = RoutedChannel.forModel(first, model()).responsesGrantFor(first, model());
       expect(grant, isNotNull);
