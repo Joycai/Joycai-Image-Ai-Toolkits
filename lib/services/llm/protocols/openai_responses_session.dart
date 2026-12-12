@@ -30,20 +30,26 @@ class _ResponsesRequest {
     List<LLMTool>? tools,
   }) {
     final config = target.config;
+    final connection = responsesConnectionScope(
+      channelId: config.channelId,
+      channelType: config.channelType,
+      base: config.endpoint,
+      revision: config.responsesConnectionRevision,
+      route: config.responsesRoute,
+    );
     final scope = _digest([
       config.id,
-      responsesConnectionScope(
-        channelId: config.channelId,
-        channelType: config.channelType,
-        base: config.endpoint,
-        revision: config.responsesConnectionRevision,
-        route: config.responsesRoute,
-      ),
+      connection,
       config.modelId,
       if (config.responsesConnectionRevision == null)
         unmanagedResponsesCredentialScope(config.apiKey),
     ]);
-    final offsets = config.serverSession ? <int>[] : null;
+    final store =
+        config.serverSession &&
+        (config.responsesSessionGrant == null
+            ? config.responsesConnectionRevision == null
+            : config.responsesSessionGrant == connection);
+    final offsets = store ? <int>[] : null;
     final input = buildResponsesInput(
       history,
       modelId: config.modelId,
@@ -55,6 +61,7 @@ class _ResponsesRequest {
       history,
       isStreaming: isStreaming,
       input: input,
+      store: store,
       options: options,
       tools: tools,
     );
@@ -216,6 +223,7 @@ bool _rejectedResponsesAnchor(Map<String, dynamic>? error, String previousId) {
 bool _matchesStaleResponsesError(Map<String, dynamic>? error, String previousId) => switch (error) {
   {'code': 'previous_response_not_found' || 'previous_response_expired'} => true,
   {'param': 'previous_response_id', 'code': 'response_not_found' || 'response_expired'} => true,
+  {'param': 'previous_response_id', 'code': 'not_found'} when error['message'] == null => true,
   {'message': final String message}
       when (error['param'] == null || error['param'] == 'previous_response_id') &&
           (_genericResponsesError(error['code']) ||

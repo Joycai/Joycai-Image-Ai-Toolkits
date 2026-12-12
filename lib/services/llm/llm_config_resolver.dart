@@ -189,6 +189,9 @@ class LLMConfigResolver {
     final apiKey = channelData.apiKey;
     final channelType = routed.channelType;
     final responsesGrant = routed.responsesGrantFor(channelData, modelData);
+    final responsesAuthorized =
+        responsesGrant != null &&
+        responsesGrant == modelData.responsesSessionGrants[routed.route.id];
 
     requireApiKey(
       channelType: channelType,
@@ -208,6 +211,7 @@ class LLMConfigResolver {
       channelId: channelData.id,
       responsesConnectionRevision: channelData.responsesRevisionForRoute(routed.route.id),
       responsesRoute: routed.route.id,
+      responsesSessionGrant: responsesAuthorized ? responsesGrant : null,
       id: modelData.id,
       modelId: modelId,
       channelType: channelType,
@@ -218,8 +222,7 @@ class LLMConfigResolver {
       reasoningEffort: ReasoningEffort.tryParse(modelData.reasoningEffort),
       enableWebSearch: modelData.enableWebSearch,
       serverSession: routed.usesResponses(modelData)
-          ? responsesGrant != null &&
-                responsesGrant == modelData.responsesSessionGrants[routed.route.id]
+          ? responsesAuthorized
           : modelData.serverSession,
       wireProtocol: routed.wireProtocol,
       faceBases: routed.faceBases,

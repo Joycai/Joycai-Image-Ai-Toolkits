@@ -191,6 +191,7 @@ Map<String, dynamic> _buildResponsesPayload(
   Map<String, dynamic>? options,
   required bool isStreaming,
   required List<Map<String, dynamic>> input,
+  required bool store,
   List<LLMTool>? tools,
 }) {
   final config = target.config;
@@ -201,7 +202,7 @@ Map<String, dynamic> _buildResponsesPayload(
     'model': config.modelId,
     'instructions': responsesInstructions(history),
     'input': input,
-    'store': config.serverSession,
+    'store': store,
     if (tools != null && tools.isNotEmpty) ...{
       'tools': [
         for (final t in tools)
@@ -216,10 +217,7 @@ Map<String, dynamic> _buildResponsesPayload(
       'tool_choice': responsesToolChoice(options?['toolChoice']),
     },
     'reasoning': ?reasoning,
-    if (target.vendor.includesResponsesEncryptedReasoning(
-      config.endpoint,
-      stored: config.serverSession,
-    ))
+    if (target.vendor.includesResponsesEncryptedReasoning(config.endpoint, stored: store))
       'include': const [responsesEncryptedReasoningInclude],
     'max_output_tokens': ?maxTokens,
     if (isStreaming) 'stream': true,
@@ -788,7 +786,8 @@ class OpenAIResponsesProtocol implements ChatProtocol {
         await LLMDebugLogger.finish(debugFile);
       }
       final data = decodeJsonBody(response, apiName: _apiName, checkEnvelope: false);
-      if (config.serverSession && _unsupportedResponsesSession(_responsesErrorField(data))) {
+      if (request.historyDigest != null &&
+          _unsupportedResponsesSession(_responsesErrorField(data))) {
         throw LLMServerSessionUnsupported(null);
       }
       throwIfEnvelopeError(data);
@@ -889,7 +888,8 @@ class OpenAIResponsesProtocol implements ChatProtocol {
           continue; // Non-JSON SSE noise.
         }
         if (event == null) continue;
-        if (config.serverSession && _unsupportedResponsesSession(_responsesEventError(event))) {
+        if (request.historyDigest != null &&
+            _unsupportedResponsesSession(_responsesEventError(event))) {
           throw LLMServerSessionUnsupported(null);
         }
         if (request.historyDigest != null && event['type'] == 'response.completed') {

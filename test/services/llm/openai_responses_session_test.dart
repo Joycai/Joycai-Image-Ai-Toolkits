@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:joycai_image_ai_toolkits/services/llm/llm_dispatcher.dart';
 import 'package:joycai_image_ai_toolkits/services/llm/llm_types.dart';
+import 'package:joycai_image_ai_toolkits/services/llm/responses_session_scope.dart';
 import 'package:joycai_image_ai_toolkits/services/llm/vendors/vendors.dart';
 
 void main() {
@@ -24,16 +25,28 @@ void main() {
     int channelId = 1,
     String apiKey = 'test',
     int? revision,
-  }) => LLMModelConfig(
-    modelId: 'gpt-5.5',
-    channelId: channelId,
-    responsesConnectionRevision: revision,
-    channelType: Vendors.openAIRest,
-    endpoint: 'http://127.0.0.1:${server.port}/v1',
-    apiKey: apiKey,
-    serverSession: store,
-    wireProtocol: WireProtocol.openaiResponses.id,
-  );
+  }) {
+    final endpoint = 'http://127.0.0.1:${server.port}/v1';
+    return LLMModelConfig(
+      modelId: 'gpt-5.5',
+      channelId: channelId,
+      responsesConnectionRevision: revision,
+      responsesSessionGrant: revision == null
+          ? null
+          : responsesConnectionScope(
+              channelId: channelId,
+              channelType: Vendors.openAIRest,
+              base: endpoint,
+              revision: revision,
+              route: null,
+            ),
+      channelType: Vendors.openAIRest,
+      endpoint: endpoint,
+      apiKey: apiKey,
+      serverSession: store,
+      wireProtocol: WireProtocol.openaiResponses.id,
+    );
+  }
 
   setUp(() async {
     requests.clear();
@@ -170,6 +183,25 @@ void main() {
     expect(requests.last, isNot(contains('previous_response_id')));
     expect(requests.last['store'], false);
     expect(requests.last['input'], hasLength(3));
+  });
+
+  test('an endpoint override cannot carry the original storage grant', () async {
+    final original = config(revision: 0);
+    final reply = await savedReply(original: original);
+    expect(requests.first['store'], true);
+    final replaced = original.withEndpoint('${original.endpoint}/replacement');
+    await dispatcher.generate(replaced, [first, reply, followup]);
+    expect(requests.last['store'], false);
+    expect(requests.last, isNot(contains('previous_response_id')));
+  });
+
+  test('a structured not-found for previous_response_id retries without a message', () async {
+    final reply = await savedReply();
+    statusFor = (request) => request.containsKey('previous_response_id') ? 404 : 200;
+    errorFor = (_) => {'code': 'not_found', 'param': 'previous_response_id'};
+    await dispatcher.generate(config(), [first, reply, followup]);
+    expect(requests, hasLength(3));
+    expect(requests.last, isNot(contains('previous_response_id')));
   });
 
   for (final subject in ['The previous response', 'Response']) {
