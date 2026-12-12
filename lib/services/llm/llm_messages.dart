@@ -97,7 +97,8 @@ class LLMToolCall {
 }
 
 class ResponsesSessionLink {
-  final String id;
+  /// A turn with opaque replay items can have a scope without a usable ID.
+  final String? id;
   final String scope;
   final String historyDigest;
   final String replyDigest;
@@ -109,7 +110,7 @@ class ResponsesSessionLink {
     required this.replyDigest,
   });
 
-  Map<String, String> toJson() => {
+  Map<String, Object?> toJson() => {
     'id': id,
     'scope': scope,
     'historyDigest': historyDigest,
@@ -119,12 +120,12 @@ class ResponsesSessionLink {
   static ResponsesSessionLink? fromJson(Object? json) {
     if (json
         case {
-          'id': final String id,
+          'id': final String? id,
           'scope': final String scope,
           'historyDigest': final String historyDigest,
           'replyDigest': final String replyDigest,
         }
-        when id.isNotEmpty) {
+        when id == null || id.isNotEmpty) {
       return ResponsesSessionLink(
         id: id,
         scope: scope,

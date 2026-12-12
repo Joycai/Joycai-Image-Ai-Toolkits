@@ -789,7 +789,7 @@ class OpenAIResponsesProtocol implements ChatProtocol {
         sentEffort: (payload['reasoning'] as Map?)?['effort'] as String?,
         requestLabel: '$_apiName (${redactUrl(url)})',
         logger: logger,
-        sessionLink: request.completedLink,
+        sessionLink: request.replayLink,
       );
     } finally {
       client.close();
@@ -899,7 +899,7 @@ class OpenAIResponsesProtocol implements ChatProtocol {
     final calls = <LLMToolCall>[];
     List<Map<String, dynamic>>? items;
     for (final chunk in finalChunks) {
-      if (completed != null) {
+      if (request.historyDigest != null) {
         if (chunk.textPart != null) text.write(chunk.textPart);
         if (chunk.toolCallPart != null) calls.add(chunk.toolCallPart!);
         items = chunk.rawResponseItems ?? items;
@@ -908,9 +908,7 @@ class OpenAIResponsesProtocol implements ChatProtocol {
     }
     yield LLMResponseChunk(
       isDone: true,
-      responsesSession: completed == null
-          ? null
-          : request.completedLink(completed, text.toString(), calls, items),
+      responsesSession: request.replayLink(completed ?? const {}, text.toString(), calls, items),
     );
   }
 

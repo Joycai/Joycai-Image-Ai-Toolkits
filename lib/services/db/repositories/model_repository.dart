@@ -146,11 +146,11 @@ class ModelRepository {
     );
   }
 
-  static (String, String?, String)? _responsesConnection(LLMChannel channel) {
+  static (String, String, String) _responsesConnection(LLMChannel channel) {
     final routes = ChannelRoutes.resolve(channel.type, channel.endpoint, channel.routes);
-    final base = routes.addressOf(RouteKind.responses);
-    if (base == null) return null;
-    return (trimBaseUrl(base), routes.vendorOf(RouteKind.responses), channel.apiKey);
+    final base = routes.addressOf(RouteKind.responses) ?? routes.primaryAddress;
+    final vendor = routes.vendorOf(RouteKind.responses) ?? routes.primaryVendorId;
+    return (trimBaseUrl(base), vendor, channel.apiKey);
   }
 
   /// [channel] with its route document resolved against its flat columns and

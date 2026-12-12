@@ -13,6 +13,7 @@ void main() {
   late int Function(Map<String, dynamic>) statusFor;
   late Map<String, String> Function(int) errorFor;
   late List<Map<String, dynamic>>? outputOverride;
+  late bool omitResponseId;
   final dispatcher = LLMDispatcher();
   final first = LLMMessage(role: LLMRole.user, content: 'first');
   final followup = LLMMessage(role: LLMRole.user, content: 'next');
@@ -38,6 +39,7 @@ void main() {
     statusFor = (_) => 200;
     errorFor = (status) => {'code': status == 400 ? 'previous_response_not_found' : 'not_found'};
     outputOverride = null;
+    omitResponseId = false;
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((request) async {
       final body = jsonDecode(await utf8.decoder.bind(request).join()) as Map<String, dynamic>;
@@ -60,7 +62,7 @@ void main() {
               },
             ];
         final result = {
-          'id': 'resp_${requests.length}',
+          if (!omitResponseId) 'id': 'resp_${requests.length}',
           'status': 'completed',
           'store': body['store'],
           'output': output,
@@ -153,6 +155,15 @@ void main() {
     expect(requests, hasLength(2));
   });
 
+  test('an explicit uncoded stale ID error retries local history once', () async {
+    final reply = await savedReply();
+    statusFor = (request) => request.containsKey('previous_response_id') ? 404 : 200;
+    errorFor = (_) => {'param': 'previous_response_id', 'message': 'Previous response not found.'};
+    await dispatcher.generate(config(), [first, reply, followup]);
+    expect(requests, hasLength(3));
+    expect(requests.last, isNot(contains('previous_response_id')));
+  });
+
   test('unsupported storage reports a distinct error without silently retrying', () async {
     statusFor = (_) => 400;
     errorFor = (_) => {'param': 'store', 'code': 'unsupported_value'};
@@ -214,5 +225,38 @@ void main() {
     expect(acrossCredentials.where((item) => item['type'] == 'function_call'), hasLength(2));
     await dispatcher.generate(config(), [first, reply, results.first]);
     expect(requests.last, isNot(contains('previous_response_id')));
+  });
+
+  test('a stored tool turn without a response ID retains replay scope', () async {
+    omitResponseId = true;
+    outputOverride = [
+      {'type': 'reasoning', 'id': 'rs_remote_only', 'summary': []},
+      {'type': 'reasoning', 'id': 'rs_opaque', 'summary': [], 'encrypted_content': 'opaque'},
+      {'type': 'function_call', 'call_id': 'call_a', 'name': 'lookup', 'arguments': '{}'},
+    ];
+    final turn = await dispatcher.generate(config(), [first]);
+    expect(turn.responsesSession, isNotNull);
+    expect(turn.responsesSession!.id, isNull);
+    final reply = LLMMessage.fromJson(
+      LLMMessage(
+        role: LLMRole.assistant,
+        content: turn.text,
+        toolCalls: turn.toolCalls,
+        rawResponseItems: turn.rawResponseItems,
+        rawThinkingModelId: turn.rawThinkingModelId,
+        responsesSession: turn.responsesSession,
+      ).toJson(),
+    );
+    final result = LLMMessage(role: LLMRole.tool, toolCallId: 'call_a', content: 'result');
+    outputOverride = null;
+    await dispatcher.generate(config(), [first, reply, result]);
+    expect(requests.last, isNot(contains('previous_response_id')));
+    final replay = requests.last['input'] as List;
+    expect(replay.map((item) => item['id']), isNot(contains('rs_remote_only')));
+    expect(replay.map((item) => item['id']), contains('rs_opaque'));
+    await dispatcher.generate(config(apiKey: 'replacement'), [first, reply, result]);
+    final across = requests.last['input'] as List;
+    expect(across.where((item) => item['type'] == 'reasoning'), isEmpty);
+    expect(across.where((item) => item['type'] == 'function_call'), hasLength(1));
   });
 }

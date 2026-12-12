@@ -73,7 +73,7 @@ class _ResponsesRequest {
     if (index < 0) return null;
     final message = history[index];
     final link = message.responsesSession;
-    if (link == null || link.scope != scope || message.truncated) return null;
+    if (link == null || link.id == null || link.scope != scope || message.truncated) return null;
 
     final tail = history.skip(index + 1).where((m) => m.role != LLMRole.system);
     if (tail.isEmpty) return null;
@@ -98,23 +98,25 @@ class _ResponsesRequest {
     return index;
   }
 
-  ResponsesSessionLink? completedLink(
+  ResponsesSessionLink? replayLink(
     Map<String, dynamic> body,
     String text,
     List<LLMToolCall> calls,
     List<Map<String, dynamic>>? items,
   ) {
     final digest = historyDigest;
-    final id = body['id'];
-    if (digest == null ||
-        body['status'] != 'completed' ||
-        body['incomplete_details'] != null ||
-        body['store'] == false ||
-        (calls.isNotEmpty && items == null) ||
-        id is! String ||
-        id.isEmpty) {
-      return null;
-    }
+    if (digest == null) return null;
+    final rawId = body['id'];
+    final id =
+        body['status'] == 'completed' &&
+            body['incomplete_details'] == null &&
+            body['store'] != false &&
+            (calls.isEmpty || items != null) &&
+            rawId is String &&
+            rawId.isNotEmpty
+        ? rawId
+        : null;
+    if (id == null && items == null) return null;
     return ResponsesSessionLink(
       id: id,
       scope: scope,
@@ -134,6 +136,11 @@ Map<String, dynamic>? _responsesError(List<int> bytes) {
   return null;
 }
 
+final _staleResponsesMessage = RegExp(
+  r'\b(?:not found|cannot be found|does not exist|no longer exists|expired)\b',
+  caseSensitive: false,
+);
+
 bool _rejectedResponsesAnchor(Map<String, dynamic>? error) => switch (error) {
   {'code': 'previous_response_not_found' || 'previous_response_expired'} => true,
   {
@@ -141,6 +148,8 @@ bool _rejectedResponsesAnchor(Map<String, dynamic>? error) => switch (error) {
     'code': 'response_not_found' || 'not_found' || 'response_expired',
   } =>
     true,
+  {'param': 'previous_response_id', 'message': final String message} when error['code'] == null =>
+    _staleResponsesMessage.hasMatch(message),
   _ => false,
 };
 
