@@ -22,7 +22,9 @@ git show 59e392c:docs/plans/2026-09-large-file-split.md          # 大文件拆�
 ## 2026-12-12 · NB3 抠图、分割、拆图层接入任务队列
 
 - 三种处理模式共用任务队列，每一步保存独立检查点。工作台和任务列表能恢复同一任务，迟到结果不会覆盖已采用版本。持久化、恢复和文件保留规则见[任务架构](../architecture/image-decomposition.md)。
-- [执行清单](2026-12-nb3-processing-queue.md)保留本机四张控件 golden 的基线差异及验证记录。
+- 分支复审覆盖了数据库写入失败、历史记录损坏、缺失图层重新关联和关闭审核后重启。
+  最终格式与静态分析通过，全量测试 4063 项通过、8 项跳过，控件 golden 按要求临时停用。
+  阶段验收和本机 golden 基线对比留在[已归档的执行清单](https://github.com/Joycai/Joycai-Image-Ai-Toolkits/blob/bb58c66ea271242d0f8170cf91fad4cf898e7ca6/docs/plans/2026-12-nb3-processing-queue.md)。
 
 ## 2026-12-11 · Vertex AI 服务账号 JSON 认证
 
