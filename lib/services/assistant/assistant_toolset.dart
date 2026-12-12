@@ -1,5 +1,15 @@
 part of 'prompt_optimizer_agent.dart';
 
+final _requestImageGenerationTool = LLMTool(
+  name: 'request_image_generation',
+  description:
+      'Prepare the hosted image tool when the user asks for an actual image to be '
+      'created or edited. For an edit, first obtain the source from the references '
+      'or the conversation, or ask the user to attach it. Do not call this when '
+      'the user wants a written image prompt. This preparation does not generate an image.',
+  parameters: {'type': 'object', 'properties': <String, dynamic>{}},
+);
+
 final List<LLMTool> _tools = [
   LLMTool(
     name: 'list_reference_images',

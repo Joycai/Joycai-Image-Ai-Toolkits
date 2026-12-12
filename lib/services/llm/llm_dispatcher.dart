@@ -1613,6 +1613,9 @@ class LLMDispatcher {
     );
   }
 
+  bool supportsResponsesImageGeneration(LLMModelConfig config) =>
+      _responsesImageTool(resolveTarget(config), const {responsesImageGenerationKey: true});
+
   bool _streamIsSingleShot(LLMTarget target) {
     if (_imageStreamIsLive(target) || _openAIImageStreamIsLive(target)) return false;
     switch (target.vendor.family) {

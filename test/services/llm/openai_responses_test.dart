@@ -2,6 +2,9 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:joycai_image_ai_toolkits/models/token_usage.dart';
 import 'package:joycai_image_ai_toolkits/services/llm/llm_dispatcher.dart';
 import 'package:joycai_image_ai_toolkits/services/llm/llm_service.dart';
 import 'package:joycai_image_ai_toolkits/services/llm/llm_types.dart';
@@ -78,6 +81,7 @@ void main() {
         {'type': 'image_generation', 'output_format': 'png'},
       ]);
       expect(body['tool_choice'], 'auto');
+      expect(body['instructions'], contains('ask the user to attach it without calling'));
       expect(payload([user], t: official), isNot(contains('tools')));
       expect(payload([user], options: options), isNot(contains('tools')));
       expect(
@@ -287,20 +291,25 @@ void main() {
     const image = {'type': 'image_generation_call', 'status': 'completed', 'result': png};
 
     test('an image-only synchronous response is a complete reply', () {
-      final response = responsesResponseFromBody({
-        'status': 'completed',
-        'output': [image],
-      }, modelId: 'gpt-5.5');
+      final response = responsesResponseFromBody(
+        {
+          'status': 'completed',
+          'output': [image],
+        },
+        modelId: 'gpt-5.5',
+        acceptHostedImages: true,
+      );
       expect(response.text, isEmpty);
       expect(response.generatedImages.single, base64Decode(png));
       expect(response.toolCalls, isEmpty);
       expect(response.rawResponseItems, isNull);
       expect(response.metadata['finish_reason'], 'stop');
+      expect(response.metadata[responsesHostedImagesKey], 1);
     });
 
     for (final sendsItemDone in [false, true]) {
       test('SSE returns a final image exactly once (item.done = $sendsItemDone)', () {
-        final assembler = ResponsesStreamAssembler();
+        final assembler = ResponsesStreamAssembler(acceptHostedImages: true);
         final chunks = [
           ...assembler.feed({
             'type': 'response.image_generation_call.partial_image',
@@ -326,7 +335,7 @@ void main() {
     }
 
     test('a partial image or malformed result is not delivered', () {
-      final assembler = ResponsesStreamAssembler();
+      final assembler = ResponsesStreamAssembler(acceptHostedImages: true);
       assembler.feed({
         'type': 'response.image_generation_call.partial_image',
         'partial_image_b64': png,
@@ -340,6 +349,59 @@ void main() {
         },
       });
       expect(assembler.finish, throwsA(isA<LLMApiException>()));
+    });
+
+    test('an unrequested hosted image item cannot deliver bytes or affect accounting', () {
+      final response = responsesResponseFromBody({
+        'status': 'completed',
+        'output': [
+          image,
+          {
+            'type': 'message',
+            'status': 'completed',
+            'content': [
+              {'type': 'output_text', 'text': 'hello'},
+            ],
+          },
+        ],
+      }, modelId: 'gpt-5.5');
+      expect(response.text, 'hello');
+      expect(response.generatedImages, isEmpty);
+      expect(response.metadata, isNot(contains(responsesHostedImagesKey)));
+    });
+
+    test('a completed hosted tool item is accounted for when the stream is cut', () async {
+      final rows = <TokenUsage>[];
+      LLMClientPool.disposeAll();
+      LLMService.configResolverOverride = (_) =>
+          target(endpoint: 'https://api.openai.com/v1').config;
+      LLMService.usageSinkOverride = (row) async => rows.add(row);
+      addTearDown(() {
+        LLMClientPool.disposeAll();
+        LLMService.configResolverOverride = null;
+        LLMService.usageSinkOverride = null;
+      });
+      var requests = 0;
+      await http.runWithClient(
+        () async {
+          await expectLater(
+            LLMService().request(
+              modelIdentifier: 'gpt-5.5',
+              messages: [user],
+              options: const {responsesImageGenerationKey: true, 'retryCount': 2},
+            ),
+            throwsA(isA<LLMApiException>()),
+          );
+        },
+        () => MockClient((_) async {
+          requests++;
+          final event = {'type': 'response.output_item.done', 'output_index': 0, 'item': image};
+          return http.Response('data: ${jsonEncode(event)}\n\n', 200);
+        }),
+      );
+      expect(requests, 1);
+      expect(rows.single.costIncomplete, isTrue);
+      expect(rows.single.accounting!.quantities['hosted_images'], 1);
     });
   });
 

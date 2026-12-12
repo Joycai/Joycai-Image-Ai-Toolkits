@@ -442,6 +442,7 @@ class PromptOptimizerAgent {
     required List<Map<String, String>> referenceImages,
     bool forceViewAllImages = false,
     bool acceptsImageInput = true,
+    bool supportsHostedImages = false,
     String? knowledgeRoot,
     String? knowledgeEntryContent,
     String? contextId,
@@ -510,6 +511,7 @@ class PromptOptimizerAgent {
     /// Reset by any reply that was not cut; see [maxTruncatedRounds].
     var truncatedRounds = 0;
     var generatedImageThisTurn = false;
+    var imageGenerationRequested = false;
 
     // Built once: it is identical on every request of this turn, and both the
     // budget check and the request itself must see the same string — it is the
@@ -565,13 +567,20 @@ class PromptOptimizerAgent {
         final finalRound = turn == maxTurns - 1;
         final activeTools = finalRound
             ? const <LLMTool>[]
-            : toolsetFor(
-                acceptsImageInput: acceptsImageInput,
-                knowledgeMode: knowledgeMode,
-                editMode: editMode,
-                delegateKinds: delegateKinds,
-                contextExhausted: contextExhausted,
-              );
+            : [
+                ...toolsetFor(
+                  acceptsImageInput: acceptsImageInput,
+                  knowledgeMode: knowledgeMode,
+                  editMode: editMode,
+                  delegateKinds: delegateKinds,
+                  contextExhausted: contextExhausted,
+                ),
+                if (supportsHostedImages &&
+                    !distillTurn &&
+                    !imageGenerationRequested &&
+                    turn < maxTurns - 2)
+                  _requestImageGenerationTool,
+              ];
 
         // What this request actually offers. Dispatch is gated on it below.
         final offered = {for (final t in activeTools) t.name};
@@ -609,7 +618,7 @@ class PromptOptimizerAgent {
             tools: finalRound ? null : activeTools,
             contextId: contextId,
             options: {
-              if (!finalRound && !distillTurn && !generatedImageThisTurn)
+              if (!finalRound && imageGenerationRequested && !generatedImageThisTurn)
                 responsesImageGenerationKey: true,
               // Transient relay/proxy disconnects (e.g. errno 10054) should
               // not kill the whole agent turn — retry a couple of times.
@@ -682,8 +691,13 @@ class PromptOptimizerAgent {
         // generated after the press or merely delivered after it.
         if (isCancelled?.call() ?? false) return;
 
-        final images = await repo.saveGeneratedImages(session.id, response.generatedImages);
-        if (isCancelled?.call() ?? false) return;
+        final images = response.metadata[responsesHostedImagesKey] is int
+            ? await repo.saveGeneratedImages(session.id, response.generatedImages)
+            : const <LLMAttachment>[];
+        if (isCancelled?.call() ?? false) {
+          await repo.discardGeneratedImages(images);
+          return;
+        }
         generatedImageThisTurn |= images.isNotEmpty;
 
         // Calibrate against what this request actually cost. Providers may
@@ -954,6 +968,9 @@ class PromptOptimizerAgent {
               toolName: call.name,
             ),
           );
+          if (call.name == _requestImageGenerationTool.name && result['status'] == 'ready') {
+            imageGenerationRequested = true;
+          }
         }
 
         for (final view in pendingViews) {

@@ -125,6 +125,9 @@ class GeneratedImageLayer {
 /// Gives an opted-in Responses caller access to the hosted image tool.
 const responsesImageGenerationKey = 'responsesImageGeneration';
 
+/// Trusted adapter evidence of completed Responses hosted image calls.
+const responsesHostedImagesKey = 'responses_hosted_images';
+
 class LLMResponse {
   final String text;
   final List<Uint8List> generatedImages;

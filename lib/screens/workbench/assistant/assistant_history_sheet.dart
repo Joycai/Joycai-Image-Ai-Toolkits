@@ -111,11 +111,17 @@ extension _AssistantHistorySheet on _WorkbenchScreenState {
                             ),
                           ],
                         );
-                        if (confirmed == true) {
+                        if (confirmed != true) return;
+                        try {
                           await workbenchUIState.deleteAssistantSession(meta.id);
-                          sessions.removeAt(index);
-                          setSheetState(() {});
+                        } catch (error) {
+                          if (sheetContext.mounted) {
+                            AppSnackBar.error(sheetContext, l10n.deleteFailed(error.toString()));
+                          }
+                          return;
                         }
+                        if (!sheetContext.mounted) return;
+                        setSheetState(() => sessions.removeWhere((item) => item.id == meta.id));
                       },
                     ),
                   ],

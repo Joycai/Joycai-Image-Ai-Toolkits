@@ -85,4 +85,27 @@ void main() {
     expect(row.unmatched, isFalse);
     expect(row.cost, closeTo(0.06, 1e-12));
   });
+
+  test(
+    'hosted Responses images keep the chat subtotal and leave the tool cost incomplete',
+    () async {
+      final row = await record(
+        LLMModelConfig(
+          modelId: 'gpt-5.5',
+          channelType: 'openai-rest',
+          endpoint: 'https://api.openai.com/v1',
+          apiKey: 'k',
+          inputFee: 2,
+          outputFee: 8,
+        ),
+        {responsesHostedImagesKey: 1, 'input_tokens': 100, 'output_tokens': 50},
+      );
+      expect(row.outputTokens, 50);
+      expect(row.cost, closeTo((100 * 2 + 50 * 8) / 1e6, 1e-12));
+      expect(row.costIncomplete, isTrue);
+      final tool = row.accounting!.components.singleWhere((c) => c.meter == 'hosted_images');
+      expect(tool.quantity, 1);
+      expect(tool.price, isNull);
+    },
+  );
 }

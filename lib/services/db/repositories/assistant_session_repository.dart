@@ -341,18 +341,29 @@ class AssistantSessionRepository {
     return attachments;
   }
 
+  /// Discard only files created for a response that was cancelled before delivery.
+  Future<void> discardGeneratedImages(List<LLMAttachment> images) async {
+    for (final image in images) {
+      final path = image.path;
+      if (path == null) continue;
+      try {
+        final file = File(path);
+        if (await file.exists()) await file.delete();
+      } on FileSystemException catch (error) {
+        debugPrint('Could not discard a cancelled assistant image: $error');
+      }
+    }
+  }
+
   Future<void> deleteSession(String id) async {
     final db = await _getDb();
-    await db.delete('assistant_messages', where: 'session_id = ?', whereArgs: [id]);
-    // Sub-agent notes are session-scoped and die with the session (v34; no
-    // FK, deletion is manual like assistant_messages).
-    await db.delete('assistant_notes', where: 'session_id = ?', whereArgs: [id]);
-    await db.delete('assistant_sessions', where: 'id = ?', whereArgs: [id]);
-    try {
-      await _sessionMedia(db)?.deleteAssistantImages(id);
-    } on FileSystemException catch (error) {
-      debugPrint('Could not delete assistant images: $error');
-    }
+    // A locked image on Windows must leave a session the user can retry.
+    await _sessionMedia(db)?.deleteAssistantImages(id);
+    await db.transaction((txn) async {
+      await txn.delete('assistant_messages', where: 'session_id = ?', whereArgs: [id]);
+      await txn.delete('assistant_notes', where: 'session_id = ?', whereArgs: [id]);
+      await txn.delete('assistant_sessions', where: 'id = ?', whereArgs: [id]);
+    });
   }
 
   /// Keeps the [keep] most recently updated sessions, deleting the rest.

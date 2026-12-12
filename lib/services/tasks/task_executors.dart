@@ -416,6 +416,8 @@ extension TaskExecutors on TaskQueueService {
         outputKind: PresetOutputKind.parse(task.parameters['outputKind']),
         forceViewAllImages: forceViewAll,
         acceptsImageInput: acceptsImageInput,
+        supportsHostedImages: await LLMService(database: _db)
+            .supportsResponsesImageGeneration(task.modelDbId ?? task.modelId),
         knowledgeRoot: knowledgeRoot,
         knowledgeEntryContent: knowledgeEntry,
         referenceImages: task.imagePaths
