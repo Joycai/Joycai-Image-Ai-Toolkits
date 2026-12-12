@@ -159,7 +159,7 @@ void main() {
 
   test('unknown continuation parameter is reported as unsupported', () async {
     final reply = await savedReply();
-    statusFor = (_) => 400;
+    statusFor = (_) => 422;
     errorFor = (_) => {'param': 'previous_response_id', 'code': 'unknown_parameter'};
     await expectLater(
       dispatcher.generate(config(), [first, reply, followup]),
@@ -200,6 +200,12 @@ void main() {
     expect(fallback.map((item) => item['id']), isNot(contains('rs_expired')));
     expect(fallback.map((item) => item['id']), contains('rs_encrypted'));
     expect(fallback.where((item) => item['type'] == 'function_call'), hasLength(2));
+
+    await dispatcher.generate(config(apiKey: 'replacement'), [first, reply, ...results]);
+    expect(requests.last, isNot(contains('previous_response_id')));
+    final acrossCredentials = requests.last['input'] as List;
+    expect(acrossCredentials.where((item) => item['type'] == 'reasoning'), isEmpty);
+    expect(acrossCredentials.where((item) => item['type'] == 'function_call'), hasLength(2));
     await dispatcher.generate(config(), [first, reply, results.first]);
     expect(requests.last, isNot(contains('previous_response_id')));
   });

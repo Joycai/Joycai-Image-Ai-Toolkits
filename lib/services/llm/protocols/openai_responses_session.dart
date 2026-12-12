@@ -29,15 +29,6 @@ class _ResponsesRequest {
     Map<String, dynamic>? options,
     List<LLMTool>? tools,
   }) {
-    final full = _buildResponsesPayload(
-      target,
-      history,
-      isStreaming: isStreaming,
-      options: options,
-      tools: tools,
-    );
-    if (full['store'] != true) return _ResponsesRequest._(full, '', null, full);
-
     final config = target.config;
     final scope = _digest([
       config.id,
@@ -49,13 +40,27 @@ class _ResponsesRequest {
       ),
       config.modelId,
     ]);
+    final full = _buildResponsesPayload(
+      target,
+      history,
+      isStreaming: isStreaming,
+      sessionScope: scope,
+      options: options,
+      tools: tools,
+    );
+    if (full['store'] != true) return _ResponsesRequest._(full, scope, null, full);
+
     final anchor = _matchingAnchor(history, scope, config.modelId);
     final payload = anchor == null
         ? full
         : {
             ...full,
             'previous_response_id': history[anchor].responsesSession!.id,
-            'input': buildResponsesInput(history.sublist(anchor + 1), modelId: config.modelId),
+            'input': buildResponsesInput(
+              history.sublist(anchor + 1),
+              modelId: config.modelId,
+              sessionScope: scope,
+            ),
           };
     return _ResponsesRequest._(full, scope, _digest(full['input']), payload);
   }
@@ -84,7 +89,9 @@ class _ResponsesRequest {
         link.replyDigest !=
             _replyDigest(message.content, message.toolCalls, message.rawResponseItems) ||
         link.historyDigest !=
-            _digest(buildResponsesInput(history.sublist(0, index), modelId: modelId))) {
+            _digest(
+              buildResponsesInput(history.sublist(0, index), modelId: modelId, sessionScope: scope),
+            )) {
       return null;
     }
     return index;

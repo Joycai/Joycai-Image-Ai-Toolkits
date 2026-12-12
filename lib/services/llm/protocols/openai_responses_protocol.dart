@@ -84,6 +84,7 @@ String responsesInstructions(List<LLMMessage> history) => history
 List<Map<String, dynamic>> buildResponsesInput(
   List<LLMMessage> history, {
   required String modelId,
+  String? sessionScope,
 }) {
   final input = <Map<String, dynamic>>[];
   for (final msg in history) {
@@ -98,11 +99,13 @@ List<Map<String, dynamic>> buildResponsesInput(
         });
       case LLMRole.assistant:
         final raw = msg.rawResponseItems;
+        final link = msg.responsesSession;
         final replayRaw =
             msg.toolCalls.isNotEmpty &&
             raw != null &&
             raw.isNotEmpty &&
-            msg.rawThinkingModelId == modelId;
+            msg.rawThinkingModelId == modelId &&
+            (link == null || link.scope == sessionScope);
         if (replayRaw) {
           // A deep copy, so nothing downstream of the payload can write into
           // stored history.
@@ -110,7 +113,7 @@ List<Map<String, dynamic>> buildResponsesInput(
             // Full replay must stand on its own after the provider expires
             // a stored response. Keep only locally replayable reasoning.
             if (item['type'] == 'item_reference') continue;
-            if (msg.responsesSession != null &&
+            if (link != null &&
                 item['type'] == 'reasoning' &&
                 (item['encrypted_content'] is! String ||
                     (item['encrypted_content'] as String).isEmpty)) {
@@ -184,6 +187,7 @@ Map<String, dynamic> _buildResponsesPayload(
   List<LLMMessage> history, {
   Map<String, dynamic>? options,
   required bool isStreaming,
+  required String sessionScope,
   List<LLMTool>? tools,
 }) {
   final config = target.config;
@@ -193,7 +197,7 @@ Map<String, dynamic> _buildResponsesPayload(
   return {
     'model': config.modelId,
     'instructions': responsesInstructions(history),
-    'input': buildResponsesInput(history, modelId: config.modelId),
+    'input': buildResponsesInput(history, modelId: config.modelId, sessionScope: sessionScope),
     'store': config.serverSession,
     if (tools != null && tools.isNotEmpty) ...{
       'tools': [
@@ -934,12 +938,15 @@ class OpenAIResponsesProtocol implements ChatProtocol {
     var payload = request.payload;
     while (true) {
       final response = await send(payload);
-      if (payload['store'] != true || (response.statusCode != 400 && response.statusCode != 404)) {
+      final mayHaveStaleAnchor = response.statusCode == 400 || response.statusCode == 404;
+      if (payload['store'] != true || (!mayHaveStaleAnchor && response.statusCode != 422)) {
         return response;
       }
       final bytes = await response.stream.toBytes();
       final error = _responsesError(bytes);
-      if (payload.containsKey('previous_response_id') && _rejectedResponsesAnchor(error)) {
+      if (mayHaveStaleAnchor &&
+          payload.containsKey('previous_response_id') &&
+          _rejectedResponsesAnchor(error)) {
         logger?.call(
           'Stored Responses turn unavailable. Replaying conversation history.',
           level: 'WARN',
