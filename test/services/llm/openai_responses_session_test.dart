@@ -192,6 +192,20 @@ void main() {
     expect(requests, hasLength(2));
   });
 
+  test('a missing tool in the prior response does not trigger replay', () async {
+    final reply = await savedReply();
+    statusFor = (_) => 400;
+    errorFor = (_) => {
+      'code': 'invalid_request_error',
+      'message': "Tool call 'call_a' was not found in response 'resp_1'.",
+    };
+    await expectLater(
+      dispatcher.generate(config(), [first, reply, followup]),
+      throwsA(isA<LLMApiException>()),
+    );
+    expect(requests, hasLength(2));
+  });
+
   for (final code in [null, 'invalid_request_error']) {
     test('an explicit stale ID error with code $code retries local history once', () async {
       final reply = await savedReply();
@@ -217,15 +231,17 @@ void main() {
     expect(requests, hasLength(1));
   });
 
-  test('explicit storage refusal also works when the provider omits a code', () async {
-    statusFor = (_) => 400;
-    errorFor = (_) => {'message': 'store=true is not supported.'};
-    await expectLater(
-      dispatcher.generate(config(), [first]),
-      throwsA(isA<LLMServerSessionUnsupported>()),
-    );
-    expect(requests, hasLength(1));
-  });
+  for (final message in ['This endpoint does not support store.', 'store=true is not supported.']) {
+    test('explicit message-only storage refusal: $message', () async {
+      statusFor = (_) => 400;
+      errorFor = (_) => {'message': message};
+      await expectLater(
+        dispatcher.generate(config(), [first]),
+        throwsA(isA<LLMServerSessionUnsupported>()),
+      );
+      expect(requests, hasLength(1));
+    });
+  }
 
   test('a provider requiring store false gets an explicit opt-out error', () async {
     statusFor = (_) => 400;

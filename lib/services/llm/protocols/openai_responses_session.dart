@@ -43,34 +43,45 @@ class _ResponsesRequest {
       if (config.responsesConnectionRevision == null)
         unmanagedResponsesCredentialScope(config.apiKey),
     ]);
+    final offsets = config.serverSession ? <int>[] : null;
+    final input = buildResponsesInput(
+      history,
+      modelId: config.modelId,
+      sessionScope: scope,
+      messageOffsets: offsets,
+    );
     final full = _buildResponsesPayload(
       target,
       history,
       isStreaming: isStreaming,
-      sessionScope: scope,
+      input: input,
       options: options,
       tools: tools,
     );
-    if (full['store'] != true) return _ResponsesRequest._(full, scope, null, full);
+    if (offsets == null) return _ResponsesRequest._(full, scope, null, full);
 
-    final anchor = _matchingAnchor(history, scope, config.modelId);
+    // Hash each serialized item once. Prefix validation and the new link
+    // then hash only its short hashes, even when old items include images.
+    final itemDigests = input.map(_digest).toList(growable: false);
+    final anchor = _matchingAnchor(history, scope, offsets, itemDigests);
     final payload = anchor == null
         ? full
         : {
             ...full,
             'previous_response_id': history[anchor].responsesSession!.id,
-            'input': buildResponsesInput(
-              history.sublist(anchor + 1),
-              modelId: config.modelId,
-              sessionScope: scope,
-            ),
+            'input': input.sublist(offsets[anchor + 1]),
           };
-    return _ResponsesRequest._(full, scope, _digest(full['input']), payload);
+    return _ResponsesRequest._(full, scope, _digest(itemDigests), payload);
   }
 
   _ResponsesRequest._(this.fullPayload, this.scope, this.historyDigest, this.payload);
 
-  static int? _matchingAnchor(List<LLMMessage> history, String scope, String modelId) {
+  static int? _matchingAnchor(
+    List<LLMMessage> history,
+    String scope,
+    List<int> offsets,
+    List<String> itemDigests,
+  ) {
     final index = history.lastIndexWhere((message) => message.role == LLMRole.assistant);
     if (index < 0) return null;
     final message = history[index];
@@ -91,10 +102,7 @@ class _ResponsesRequest {
     if (pending.isNotEmpty ||
         link.replyDigest !=
             _replyDigest(message.content, message.toolCalls, message.rawResponseItems) ||
-        link.historyDigest !=
-            _digest(
-              buildResponsesInput(history.sublist(0, index), modelId: modelId, sessionScope: scope),
-            )) {
+        link.historyDigest != _digest(itemDigests.sublist(0, offsets[index]))) {
       return null;
     }
     return index;
@@ -143,9 +151,11 @@ final _staleResponsesMessage = RegExp(
   caseSensitive: false,
 );
 
-final _stalePreviousResponseMessage = RegExp(
-  r'\b(?:previous response(?: id)?|previous_response_id)\b[^\r\n.!?]{0,180}'
-  r'\b(?:not found|cannot be found|does not exist|no longer exists|expired)\b',
+final _staleResponseSubject = RegExp(
+  r'''\b(?<subject>(?:previous )?response(?: id)?|previous_response_id)\b'''
+  r'''(?:\s+(?:with\s+id\s+)?(?:['"`][a-z0-9_.:-]+['"`]|resp_[a-z0-9_-]+))?'''
+  r'''\s*[:=]?\s*(?:(?:was|is|has)\s+)?'''
+  r'''(?:not found|cannot be found|could not be found|does not exist|no longer exists|expired)\b''',
   caseSensitive: false,
 );
 
@@ -155,7 +165,7 @@ final _unsupportedResponsesMessage = RegExp(
 );
 
 final _namedResponsesSessionParam = RegExp(
-  r'''\bprevious_response_id\b|['"`](?:store|previous_response_id)['"`]|\bstore\s+parameter\b|\bparameter\s*:?\s+store\b|\bstore\s*=\s*true\b|\bstore\s+is\s+(?:unsupported|not supported)\b''',
+  r'''\bprevious_response_id\b|['"`](?:store|previous_response_id)['"`]|\bstore\s+parameter\b|\bparameter\s*:?\s+store\b|\bstore\s*=\s*true\b|\bdoes\s+not\s+support\s+store\b|\bstore\s+is\s+(?:unsupported|not supported)\b''',
   caseSensitive: false,
 );
 
@@ -213,8 +223,13 @@ bool _matchesStaleResponsesError(Map<String, dynamic>? error, String previousId)
               error['code'] == 'response_not_found' ||
               error['code'] == 'not_found' ||
               error['code'] == 'response_expired') =>
-    _stalePreviousResponseMessage.hasMatch(message) ||
-        (_staleResponsesMessage.hasMatch(message) && _mentionsResponseId(message, previousId)),
+    _staleResponseSubject
+        .allMatches(message)
+        .any(
+          (match) =>
+              match.namedGroup('subject')!.toLowerCase().startsWith('previous') ||
+              _mentionsResponseId(match[0]!, previousId),
+        ),
   _ => false,
 };
 

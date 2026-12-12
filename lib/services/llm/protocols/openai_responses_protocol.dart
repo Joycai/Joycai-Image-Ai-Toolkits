@@ -84,9 +84,11 @@ List<Map<String, dynamic>> buildResponsesInput(
   List<LLMMessage> history, {
   required String modelId,
   String? sessionScope,
+  List<int>? messageOffsets,
 }) {
   final input = <Map<String, dynamic>>[];
   for (final msg in history) {
+    messageOffsets?.add(input.length);
     switch (msg.role) {
       case LLMRole.system:
         continue;
@@ -188,7 +190,7 @@ Map<String, dynamic> _buildResponsesPayload(
   List<LLMMessage> history, {
   Map<String, dynamic>? options,
   required bool isStreaming,
-  required String sessionScope,
+  required List<Map<String, dynamic>> input,
   List<LLMTool>? tools,
 }) {
   final config = target.config;
@@ -198,7 +200,7 @@ Map<String, dynamic> _buildResponsesPayload(
   return {
     'model': config.modelId,
     'instructions': responsesInstructions(history),
-    'input': buildResponsesInput(history, modelId: config.modelId, sessionScope: sessionScope),
+    'input': input,
     'store': config.serverSession,
     if (tools != null && tools.isNotEmpty) ...{
       'tools': [
