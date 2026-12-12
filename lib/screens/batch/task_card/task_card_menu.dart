@@ -69,9 +69,12 @@ class _TaskMenuButtonState extends State<TaskMenuButton> {
     final queue = Provider.of<AppState>(context, listen: false).taskQueue;
 
     final canCancel = _isActive(task);
+    final decomposition = task.decomposition;
     final canRetry =
         task.canRemove &&
-        task.decomposition?.disposition != DecompositionDisposition.discarded &&
+        (task.type != TaskType.imageDecomposition ||
+            decomposition != null &&
+                decomposition.disposition != DecompositionDisposition.discarded) &&
         (task.status == TaskStatus.failed || task.status == TaskStatus.cancelled);
     final canRemove = _isTerminal(task);
     final videoResults = task.resultPaths.where(

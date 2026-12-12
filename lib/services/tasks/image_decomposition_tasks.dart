@@ -368,24 +368,33 @@ extension ImageDecompositionQueue on TaskQueueService {
       if (data.needsConfirmation && !confirmResend) {
         throw const DecompositionFailure('confirmationRequired');
       }
+      // Stage permission and the pending status in a single write. The live
+      // task stays terminal until both are durable.
+      final pending = TaskItem.fromMap(task.toMap());
       // Persisted permission covers this one resend. A subsequent interruption
       // leaves a new sending checkpoint and requires a fresh confirmation.
       if (data.needsConfirmation) {
-        await _saveDecomposition(
-          task,
-          data.update(
-            steps: [
-              for (final step in data.steps)
-                if (step.needsConfirmation)
-                  DecompositionStep(step.slot, attempt: step.attempt)
-                else
-                  step,
-            ],
-          ),
-        );
+        pending.parameters[ImageDecompositionTaskData.key] = data
+            .update(
+              steps: [
+                for (final step in data.steps)
+                  if (step.needsConfirmation)
+                    DecompositionStep(step.slot, attempt: step.attempt)
+                  else
+                    step,
+              ],
+            )
+            .toJson();
       }
-      if (!queue.any((t) => t.id == id)) _setQueue([...queue, task]);
-      await _requeue(task);
+      _prepareRequeue(pending);
+      await _db.saveTask(pending);
+      final index = queue.indexWhere((task) => task.id == id);
+      _setQueue(
+        index < 0 ? [...queue, pending] : [...queue]
+          ..[index] = pending,
+      );
+      _notify();
+      _attemptNextExecution();
     });
   }
 

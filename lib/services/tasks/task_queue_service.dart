@@ -70,6 +70,7 @@ class TaskQueueService extends ChangeNotifier {
   final Set<String> _batchCancels = {};
   Future<void> _decompositionSerial = Future.value();
   final _decompositionRuns = <String, Completer<void>>{};
+  final _decompositionFinishing = <String>{};
   DateTime? _lastBatchSubmit;
   final Future<ImageBatchSession> Function(TaskItem)? batchSessionFactory;
   final Future<Map<String, dynamic>> Function(TaskItem)? batchPayloadBuilder;
@@ -402,6 +403,7 @@ class TaskQueueService extends ChangeNotifier {
   Future<void> get ready => _loadFuture;
 
   Future<void> cancelTask(String taskId) async {
+    if (_decompositionFinishing.contains(taskId)) return;
     final batch = _queue.where((t) => t.id == taskId && t.isBatch).firstOrNull;
     if (batch != null) {
       await _cancelBatchTask(batch);
@@ -494,18 +496,23 @@ class TaskQueueService extends ChangeNotifier {
   }
 
   Future<void> _requeue(TaskItem task) async {
-    task.error = null;
-    task.warnings = [];
-    task.status = TaskStatus.pending;
-    task.progress = task.decomposition == null
-        ? null
-        : task.decomposition!.completed / task.decomposition!.steps.length;
-    task.startTime = null;
-    task.endTime = null;
-    task.addLog('Task re-queued by user.');
+    _prepareRequeue(task);
     await _db.saveTask(task);
     _notify();
     _attemptNextExecution();
+  }
+
+  void _prepareRequeue(TaskItem task) {
+    task.error = null;
+    task.warnings = [];
+    task.status = TaskStatus.pending;
+    final decomposition = task.decomposition;
+    task.progress = decomposition == null
+        ? null
+        : decomposition.completed / decomposition.steps.length;
+    task.startTime = null;
+    task.endTime = null;
+    task.addLog('Task re-queued by user.');
   }
 
   /// Removes a finished task — completed, failed or cancelled — from the
@@ -571,6 +578,7 @@ class TaskQueueService extends ChangeNotifier {
     }
 
     final decompositionRun = task.type == TaskType.imageDecomposition ? Completer<void>() : null;
+    var decompositionSucceeded = false;
     if (decompositionRun != null) _decompositionRuns[task.id] = decompositionRun;
     task.error = null;
     task.imagePreview = null;
@@ -608,15 +616,14 @@ class TaskQueueService extends ChangeNotifier {
       }
 
       if (task.status != TaskStatus.cancelled) {
-        if (task.type == TaskType.imageDecomposition) _completeDecomposition(task);
-        task.status = TaskStatus.completed;
-        _emit(task.id, TaskEventType.statusChanged, task.status);
-        task.addLog('Task completed successfully.');
-        onLogAdded?.call(
-          'Task ${task.id.substring(0, 8)} finished.',
-          level: 'SUCCESS',
-          taskId: task.id,
-        );
+        if (decompositionRun == null) {
+          task.status = TaskStatus.completed;
+          _emit(task.id, TaskEventType.statusChanged, task.status);
+          task.addLog('Task completed successfully.');
+          _reportTaskCompletion(task);
+        } else {
+          decompositionSucceeded = true;
+        }
       }
     } catch (e) {
       if (task.type == TaskType.imageProcess && e is LLMApiException && e.isJobEnded) {
@@ -663,15 +670,46 @@ class TaskQueueService extends ChangeNotifier {
 
       if (decompositionRun == null) _runningCount--;
       try {
-        await _db.saveTask(task);
-        if (task.isTerminal) onTaskFinished?.call(task);
-      } catch (error) {
-        if (decompositionRun == null) rethrow;
-        task.status = TaskStatus.failed;
-        task.error = taskFailure(error);
-        task.addLog('Could not save image processing task state: $error');
+        var saved = false;
+        try {
+          if (decompositionSucceeded) {
+            _decompositionFinishing.add(task.id);
+            final completed = TaskItem.fromMap(task.toMap())
+              ..status = TaskStatus.completed
+              ..endTime = DateTime.now()
+              ..addLog('Task completed successfully.');
+            _completeDecomposition(completed);
+            await _db.saveTask(completed);
+            task
+              ..status = completed.status
+              ..endTime = completed.endTime
+              ..logs = completed.logs;
+            task.parameters
+              ..clear()
+              ..addAll(completed.parameters);
+          } else {
+            await _db.saveTask(task);
+          }
+          saved = true;
+        } catch (error) {
+          if (decompositionRun == null) rethrow;
+          if (task.status != TaskStatus.cancelled) task.status = TaskStatus.failed;
+          task.endTime ??= DateTime.now();
+          task.error = taskFailure(error);
+          task.addLog('Could not save image processing task state: $error');
+          _emit(task.id, TaskEventType.statusChanged, task.status);
+          _emit(task.id, TaskEventType.error, error.toString());
+        }
+        if (saved && task.isTerminal) {
+          if (decompositionRun != null && task.status == TaskStatus.completed) {
+            _emit(task.id, TaskEventType.statusChanged, task.status);
+            _reportTaskCompletion(task);
+          }
+          onTaskFinished?.call(task);
+        }
       } finally {
         if (decompositionRun != null) {
+          _decompositionFinishing.remove(task.id);
           _runningCount--;
           _decompositionRuns.remove(task.id);
           decompositionRun.complete();
@@ -681,6 +719,14 @@ class TaskQueueService extends ChangeNotifier {
         _attemptNextExecution();
       }
     }
+  }
+
+  void _reportTaskCompletion(TaskItem task) {
+    onLogAdded?.call(
+      'Task ${task.id.substring(0, 8)} finished.',
+      level: 'SUCCESS',
+      taskId: task.id,
+    );
   }
 
   Future<void> _handleEstimationCheckpoint(int modelDbId) async {

@@ -9,6 +9,7 @@ import 'package:http/testing.dart';
 import 'package:image/image.dart' as img;
 import 'package:joycai_image_ai_toolkits/models/image_decomposition_task_data.dart';
 import 'package:joycai_image_ai_toolkits/models/image_processing.dart';
+import 'package:joycai_image_ai_toolkits/services/db/repositories/task_repository.dart';
 import 'package:joycai_image_ai_toolkits/services/db/repositories/usage_repository.dart';
 import 'package:joycai_image_ai_toolkits/services/files/persistent_media_service.dart';
 import 'package:joycai_image_ai_toolkits/services/llm/llm_types.dart';
@@ -156,6 +157,87 @@ void main() {
     await queue.resumePendingTasks();
     await waitForDecomposition(queue, id, TaskStatus.completed);
     expect(fixture.service.slots, [0]);
+  });
+
+  test('a rejected completion write leaves the initial result open until retry', () async {
+    final fixture = await fixtureForTest();
+    final queue = fixture.createQueue();
+    addTearDown(queue.dispose);
+    final db = await fixture.db.database;
+    await db.execute('''
+      CREATE TRIGGER fail_decomposition_completion BEFORE INSERT ON tasks
+      WHEN NEW.type = 'imageDecomposition' AND NEW.status = 'completed'
+      BEGIN SELECT RAISE(ABORT, 'fixture disk failure'); END
+    ''');
+    final id = await cutout(queue, fixture);
+    await waitForDecomposition(queue, id, TaskStatus.failed);
+    expect(queue.queue.single.decomposition!.disposition, DecompositionDisposition.open);
+    expect(queue.queue.single.decomposition!.completed, 1);
+    expect(
+      (await TaskRepository(db: fixture.db).getTask(id))!.decomposition!.disposition,
+      DecompositionDisposition.open,
+    );
+
+    await db.execute('DROP TRIGGER fail_decomposition_completion');
+    await File(fixture.sourcePath).delete();
+    await queue.retryTask(id);
+    await waitForDecomposition(queue, id, TaskStatus.completed);
+    expect(fixture.service.slots, [0]);
+    expect(queue.queue.single.decomposition!.disposition, DecompositionDisposition.adopted);
+  });
+
+  test('a rejected retry write preserves the failed state and resend confirmation', () async {
+    final fixture = await fixtureForTest();
+    final queue = fixture.createQueue();
+    addTearDown(queue.dispose);
+    fixture.service.onProcess = (_) async => throw StateError('uncertain response');
+    final id = await cutout(queue, fixture);
+    await waitForDecomposition(queue, id, TaskStatus.failed);
+    final db = await fixture.db.database;
+    await db.execute('''
+      CREATE TRIGGER fail_decomposition_requeue BEFORE INSERT ON tasks
+      WHEN NEW.type = 'imageDecomposition' AND NEW.status = 'pending'
+      BEGIN SELECT RAISE(ABORT, 'fixture disk failure'); END
+    ''');
+    await expectLater(
+      queue.retryTask(id, confirmDecompositionResend: true),
+      throwsA(isA<DatabaseException>()),
+    );
+    expect(queue.queue.single.status, TaskStatus.failed);
+    expect(queue.queue.single.decomposition!.needsConfirmation, isTrue);
+    expect(
+      (await TaskRepository(db: fixture.db).getTask(id))!.decomposition!.needsConfirmation,
+      isTrue,
+    );
+
+    await db.execute('DROP TRIGGER fail_decomposition_requeue');
+    await expectLater(queue.retryTask(id), throwsA(isA<DecompositionFailure>()));
+    expect(fixture.service.slots, [0]);
+    fixture.service.onProcess = null;
+    await queue.retryTask(id, confirmDecompositionResend: true);
+    await waitForDecomposition(queue, id, TaskStatus.completed);
+    expect(fixture.service.slots, [0, 0]);
+  });
+
+  test('a malformed row does not stop task history or workspace loading', () async {
+    final fixture = await fixtureForTest();
+    final queue = fixture.createQueue();
+    addTearDown(queue.dispose);
+    final id = await cutout(queue, fixture);
+    await waitForDecomposition(queue, id, TaskStatus.completed);
+    final task = queue.queue.single;
+    final db = await fixture.db.database;
+    const malformedId = '00000000-0000-0000-0000-000000000001';
+    await db.insert('tasks', {...task.toMap(), 'id': malformedId, 'parameters': '{invalid'});
+
+    final reloaded = fixture.createQueue();
+    addTearDown(reloaded.dispose);
+    await reloaded.ready;
+    expect(reloaded.queue.map((row) => row.id), unorderedEquals([id, malformedId]));
+    final history = await reloaded.decompositionHistory(
+      workspaceId: task.decomposition!.workspaceId,
+    );
+    expect(history.single.id, id);
   });
 
   test('missing output is reconciled locally first and only that slot is resent', () async {

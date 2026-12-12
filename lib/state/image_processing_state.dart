@@ -106,13 +106,15 @@ class ImageProcessingState extends ChangeNotifier {
   String _correction = '';
   String get correction => _correction;
   void setCorrection(String value) => _correction = value;
-  bool get busy =>
-      _submitting ||
-      task?.status == TaskStatus.pending ||
-      task?.status == TaskStatus.processing ||
-      (taskId != null && _queue.isDecompositionExecuting(taskId!)) ||
-      (_missingOwnerId != null && _queue.isDecompositionExecuting(_missingOwnerId!));
-  bool get queued => task?.status == TaskStatus.pending;
+  bool get busy => _submitting || _isActive(task) || _isActive(_recoveryTask);
+
+  bool _isActive(TaskItem? item) =>
+      item != null &&
+      (item.status == TaskStatus.pending ||
+          item.status == TaskStatus.processing ||
+          _queue.isDecompositionExecuting(item.id));
+
+  bool get queued => _progressTask?.status == TaskStatus.pending;
   bool get submitting => _submitting;
   bool _submitting = false;
   bool _loading = false;
@@ -120,34 +122,48 @@ class ImageProcessingState extends ChangeNotifier {
   bool _disposed = false;
   int _revision = 0;
   bool _restored = false;
-  String? _missingOwnerId;
-  bool get _outputMissing => _missingOwnerId != null;
-  String? get retryTaskId => _missingOwnerId ?? taskId;
+  TaskItem? _missingOwner;
+  bool get _outputMissing => _missingOwner != null;
+  TaskItem? get _recoveryTask {
+    final owner = _missingOwner;
+    if (owner == null) return task;
+    return _queue.queue.where((row) => row.id == owner.id).firstOrNull ?? owner;
+  }
+
+  TaskItem? get _progressTask => _isActive(_recoveryTask) ? _recoveryTask : task;
+  String? get retryTaskId => _recoveryTask?.id;
   bool get canRetry =>
       task != null &&
       taskData?.disposition != DecompositionDisposition.discarded &&
       (task!.status == TaskStatus.cancelled || task!.status == TaskStatus.failed || _outputMissing);
-  int get completed => taskData?.completed ?? 0;
-  int get total => taskData?.steps.length ?? 0;
+  int get completed => _progressTask?.decomposition?.completed ?? 0;
+  int get total => _progressTask?.decomposition?.steps.length ?? 0;
   ImageProcessingTarget? get currentTarget {
-    final data = taskData;
+    final data = _progressTask?.decomposition;
     if (data == null) return null;
     final index = data.steps.indexWhere((s) => s.status != DecompositionStepStatus.saved);
     return index < 0 ? null : data.targets[index];
   }
 
   Object? _error;
-  Object? get error =>
-      _error ??
-      (_outputMissing
-          ? const DecompositionFailure('outputMissing')
-          : (task?.status == TaskStatus.failed
-                ? DecompositionFailure(
-                    taskData?.steps.where((step) => step.error != null).firstOrNull?.error ??
-                        task?.error?['code'] as String? ??
-                        'generationFailed',
-                  )
-                : null));
+  Object? get error {
+    if (_error != null) return _error;
+    if (_outputMissing) {
+      final recovery = _recoveryTask;
+      if (_isActive(recovery)) return null;
+      return switch (recovery?.error?['code']) {
+        final String code when code == 'inputChanged' || code == 'inputUnavailable' =>
+          DecompositionFailure(code),
+        _ => const DecompositionFailure('outputMissing'),
+      };
+    }
+    if (task?.status != TaskStatus.failed) return null;
+    return DecompositionFailure(
+      taskData?.steps.where((step) => step.error != null).firstOrNull?.error ??
+          task?.error?['code'] as String? ??
+          'generationFailed',
+    );
+  }
 
   Future<void> _refreshing = Future.value();
   @visibleForTesting
@@ -159,7 +175,7 @@ class ImageProcessingState extends ChangeNotifier {
 
   void _queueChanged() {
     if (_loading) return;
-    final current = _queue.queue.where((row) => row.id == _missingOwnerId).firstOrNull ?? task;
+    final current = _recoveryTask;
     final data = current?.parameters[ImageDecompositionTaskData.key];
     final executing = current != null && _queue.isDecompositionExecuting(current.id);
     if (identical(_seenTask, current) &&
@@ -206,7 +222,7 @@ class ImageProcessingState extends ChangeNotifier {
       final active = focused?.decomposition;
       final formal = active?.disposition == DecompositionDisposition.adopted ? focused : approved;
       final cache = <(String, int, int, int), ImageProcessingResult>{};
-      String? missingOwner;
+      TaskItem? missingOwner;
       Future<ImageProcessingResult?> load(TaskItem owner, int index, int version) async {
         final data = owner.readDecomposition();
         final step = data.steps[index];
@@ -217,7 +233,7 @@ class ImageProcessingState extends ChangeNotifier {
         }
         final bytes = cached == null ? await _queue.decompositionOutput(owner, step) : null;
         if (bytes == null) {
-          missingOwner ??= owner.id;
+          missingOwner ??= owner;
           return null;
         }
         return cache[key] = ImageProcessingResult(
@@ -292,7 +308,7 @@ class ImageProcessingState extends ChangeNotifier {
       _previewCache = cache;
       _candidates = active?.initial == false ? List.unmodifiable(previews) : const [];
       _partial = List.unmodifiable(previews);
-      _missingOwnerId = missingOwner;
+      _missingOwner = missingOwner;
       _notify();
     } on Object catch (error) {
       if (current()) {
@@ -371,7 +387,7 @@ class ImageProcessingState extends ChangeNotifier {
 
   Future<void> addSource(String path, {bool relink = false}) async {
     if (navigationLocked) return;
-    final previousTask = task;
+    final previousTask = _recoveryTask;
     _revision++;
     _loading = true;
     _error = null;
@@ -420,7 +436,7 @@ class ImageProcessingState extends ChangeNotifier {
     _approved = null;
     _partial = const [];
     _candidates = const [];
-    _missingOwnerId = null;
+    _missingOwner = null;
     _error = null;
     _reviewing = false;
     _reviewTargets = null;
@@ -605,12 +621,7 @@ class ImageProcessingState extends ChangeNotifier {
     (id) => _queue.retryTask(id, confirmDecompositionResend: confirmResend),
     targetId: retryTaskId,
   );
-  Future<void> cancelRun() => _taskAction(
-    _queue.cancelTask,
-    targetId: _missingOwnerId != null && _queue.isDecompositionExecuting(_missingOwnerId!)
-        ? _missingOwnerId
-        : null,
-  );
+  Future<void> cancelRun() => _taskAction(_queue.cancelTask, targetId: _progressTask?.id);
 
   Future<void> adopt() async {
     if (!canAdopt) return;
@@ -635,6 +646,9 @@ class ImageProcessingState extends ChangeNotifier {
   void closeReview() {
     if (!reviewing) return;
     _reviewing = false;
+    _reviewSlot = null;
+    _reviewTargets = null;
+    _correction = '';
     _notify();
   }
 

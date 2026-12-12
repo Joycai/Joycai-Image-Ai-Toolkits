@@ -11,6 +11,10 @@ class TaskRepository {
 
   Future<Database> get _db async => _dbService.database;
 
+  // Imported rows can contain malformed JSON. Keep them readable through
+  // TaskItem's forgiving decoder and out of workspace matching.
+  static const _validParameters = "CASE WHEN json_valid(parameters) THEN parameters ELSE '{}' END";
+
   /// Stores [task] — never with the cookies a download was queued with
   /// (S3): those are session credentials, and task rows outlive every
   /// retention setting and survive a data reset.
@@ -68,7 +72,9 @@ class TaskRepository {
     final db = await _db;
     final recent = await db.query(
       'tasks',
-      where: "type != 'imageDecomposition' OR COALESCE(json_extract(parameters, '\$.decompositionHistoryHidden'), 0) != 1",
+      where:
+          "type IS NOT 'imageDecomposition' OR "
+          "COALESCE(json_extract($_validParameters, '\$.decompositionHistoryHidden'), 0) != 1",
       orderBy: 'COALESCE(created_at, start_time, end_time) DESC',
       limit: limit,
     );
@@ -96,7 +102,10 @@ class TaskRepository {
   Future<List<TaskItem>> getDecompositions({String? workspaceId}) async {
     final rows = await (await _db).query(
       'tasks',
-      where: workspaceId == null ? "type = 'imageDecomposition'" : "type = 'imageDecomposition' AND json_extract(parameters, '\$.imageDecomposition.workspaceId') = ?",
+      where: workspaceId == null
+          ? "type = 'imageDecomposition'"
+          : "type = 'imageDecomposition' AND "
+                "json_extract($_validParameters, '\$.imageDecomposition.workspaceId') = ?",
       whereArgs: workspaceId == null ? null : [workspaceId],
       orderBy: 'COALESCE(created_at, start_time, end_time) DESC, rowid DESC',
     );

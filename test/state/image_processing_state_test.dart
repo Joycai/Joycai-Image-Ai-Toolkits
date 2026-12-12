@@ -8,6 +8,7 @@ import 'package:joycai_image_ai_toolkits/services/db/database_service.dart';
 import 'package:joycai_image_ai_toolkits/services/tasks/task_queue_service.dart';
 import 'package:joycai_image_ai_toolkits/state/app_state.dart';
 import 'package:joycai_image_ai_toolkits/state/image_processing_state.dart';
+import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../support/image_decomposition_fixture.dart';
@@ -134,5 +135,66 @@ void main() {
     expect(state.draft.results.map((r) => r.version), [2, 2, 2, 2]);
     state.showComposite();
     expect(state.draft.composite, isTrue);
+  });
+
+  test('restarting from the workspace uses the current draft after closing review', () async {
+    state.selectMode(ImageProcessingMode.segment);
+    state.setName(0, 'Chair');
+    state.setName(1, 'Lamp');
+    await state.run(fixture.modelId);
+    await finish();
+
+    expect(state.openReview(slot: 1), isTrue);
+    fixture.service.failSlot = 1;
+    await state.run(fixture.modelId, correction: 'Keep the cable');
+    await finish(TaskStatus.failed);
+    state.closeReview();
+
+    state.setName(1, 'Desk');
+    fixture.service.failSlot = null;
+    await state.run(fixture.modelId, restart: true);
+    await finish();
+    expect(state.taskData!.single, isFalse);
+    expect(state.taskData!.correction, isEmpty);
+    expect(state.candidates.map((result) => result.target.subject), ['Chair', 'Desk']);
+  });
+
+  test('relink repairs the ancestor that owns a missing slot', () async {
+    state.selectMode(ImageProcessingMode.segment);
+    state.setName(0, 'Chair');
+    state.setName(1, 'Lamp');
+    await state.run(fixture.modelId);
+    await finish();
+    final ancestor = state.task!;
+
+    expect(state.openReview(slot: 1), isTrue);
+    await state.run(fixture.modelId);
+    await finish();
+    await state.adopt();
+    final adoptedId = state.taskId!;
+
+    final replacement = await File(fixture.sourcePath).copy(p.join(root.path, 'relinked.png'));
+    await File(fixture.sourcePath).delete();
+    await File(
+      p.join(root.path, 'media', 'decomposition', ancestor.decomposition!.steps.first.output!),
+    ).delete();
+    await state.showTask(adoptedId);
+    expect(state.retryTaskId, ancestor.id);
+
+    await state.retry(confirmResend: true);
+    await waitForDecomposition(queue, ancestor.id, TaskStatus.failed);
+    await state.viewReady;
+    expect(state.needsRelink, isTrue);
+    await state.addSource(replacement.path, relink: true);
+    expect(state.taskId, adoptedId);
+    expect(
+      (await queue.decompositionSource((await queue.decompositionTask(ancestor.id))!)).path,
+      replacement.path,
+    );
+
+    await state.retry();
+    await waitForDecomposition(queue, ancestor.id, TaskStatus.completed);
+    await state.viewReady;
+    expect(state.draft.results.map((result) => result.version), [1, 2]);
   });
 }
