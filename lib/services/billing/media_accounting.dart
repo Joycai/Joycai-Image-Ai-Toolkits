@@ -177,6 +177,13 @@ class MediaAccounting {
     } else {
       valid = false;
     }
+    // Responses exposes the completed calls, without a separate, complete
+    // set of image-tool token counters. Keep the main model subtotal and
+    // mark the additional meter unpriced.
+    final hostedImages = number('hosted_images');
+    if (hostedImages != null && hostedImages > 0) {
+      add('hosted_images', 'spec', hostedImages, null);
+    }
     return UsageAccounting(
       components: parts,
       pricing: {

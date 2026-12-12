@@ -9,9 +9,12 @@
 library;
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:joycai_image_ai_toolkits/core/constants.dart';
+import 'package:joycai_image_ai_toolkits/services/assistant/prompt_optimizer_agent.dart';
+import 'package:joycai_image_ai_toolkits/services/llm/llm_types.dart';
 import 'package:joycai_image_ai_toolkits/state/app_state.dart';
 import 'package:joycai_image_ai_toolkits/state/workbench_ui_state.dart';
 import 'package:material_ui/material_ui.dart';
@@ -24,6 +27,42 @@ import 'harness/suite.dart';
 void main() {
   late FixtureEnv env;
   setUpScreenSuite((FixtureEnv e) => env = e);
+
+  for (final size in kShotSizes) {
+    for (final brightness in Brightness.values) {
+      testWidgets('assistant generated image ${size.label} ${brightness.name}', (tester) async {
+        await shoot(
+          tester,
+          env: env,
+          screen: AppScreen.workbench,
+          size: size,
+          brightness: brightness,
+          suffix: 'assistant_generated_image',
+          before: (_) async {
+            final state = AppState();
+            state.setWorkbenchTab(4);
+            state.workbenchUIState.adoptOptimizerSession(
+              PromptOptimizerSession.fromStored(
+                id: 'fixture-assistant-generated-image',
+                mode: AssistantMode.systemPrompt,
+                history: [
+                  LLMMessage(role: LLMRole.user, content: '请生成一张图片'),
+                  LLMMessage(
+                    role: LLMRole.assistant,
+                    content: '',
+                    generatedImages: [
+                      LLMAttachment.fromFile(File(env.fixtureImagePaths.first), 'image/png'),
+                    ],
+                  ),
+                ],
+              ),
+              const [],
+            );
+          },
+        );
+      });
+    }
+  }
 
   // The workbench is eight screens wearing one nav entry, and the matrix
   // only ever photographs tab 0. The crop editor and the prompt assistant —

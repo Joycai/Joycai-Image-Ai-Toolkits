@@ -18,6 +18,38 @@ export 'model_family.dart' show GeminiThinkingGeneration;
 /// of this layer — protocols (layer 1) and vendors (layer 2) must never call
 /// them directly; they receive a resolved descriptor instead.
 class ModelDescriptor {
+  /// Mainline models documented for the OpenAI Responses image tool.
+  bool get supportsResponsesImageGeneration => const {
+    'chat-latest',
+    'gpt-4.1',
+    'gpt-4.1-mini',
+    'gpt-4.1-nano',
+    'gpt-4o',
+    'gpt-4o-mini',
+    'gpt-5.2',
+    'gpt-5.2-pro',
+    'gpt-5.4',
+    'gpt-5.4-mini',
+    'gpt-5.4-pro',
+    'gpt-5.5',
+    'gpt-5.5-pro',
+    'gpt-5.6-cyber',
+    'gpt-5.6-luna',
+    'gpt-5.6-sol',
+    'gpt-5.6-terra',
+    'gpt-6-astra',
+    'gpt-6-cyber',
+    'gpt-6-luna',
+    'gpt-6-sol',
+    'gpt-6.1-sol',
+    'gpt-6.1-terra',
+    'gpt-6.2-astra',
+    'gpt-6.2-sol',
+    'gpt-6.3-astra',
+  }.contains(modelId.replaceFirst(_snapshotDate, ''));
+
+  static final _snapshotDate = RegExp(r'-\d{4}-\d{2}-\d{2}$');
+
   /// Explicit official Batch model allowlist, not permissive relay classification.
   bool get supportsImageBatch => const {
     'gpt-image-2',

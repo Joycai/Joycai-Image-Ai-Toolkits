@@ -42,6 +42,17 @@ class LLMService {
   final LLMConfigResolver _configResolver;
   final LLMDispatcher _dispatcher = LLMDispatcher();
 
+  Future<bool> supportsResponsesImageGeneration(dynamic modelIdentifier) async {
+    try {
+      return _dispatcher.supportsResponsesImageGeneration(
+        await _configResolver.resolveConfig(modelIdentifier),
+      );
+    } on LLMConfigException {
+      // The regular request path reports configuration problems to the caller.
+      return false;
+    }
+  }
+
   Future<ImageBatchSession> imageBatchSession(
     dynamic modelIdentifier, {
     Map<String, dynamic>? snapshot,
@@ -190,7 +201,7 @@ class LLMService {
     final int maxRetries = options?['retryCount'] ?? 0;
     // Asked once: on a route that bills at acceptance only failures provably
     // before acceptance are retried — see [shouldRetry].
-    final billedOnSubmit = _dispatcher.isBilledOnSubmit(config);
+    final billedOnSubmit = _dispatcher.isBilledOnSubmit(config, options: options);
     int attempt = 0;
     void log(String msg, {String level = 'INFO'}) =>
         _emitLog(msg, level: level, contextId: contextId);
@@ -241,6 +252,8 @@ class LLMService {
         ...?requestOptions,
         llmAbortTriggerKey: abort.future,
       };
+      Map<String, dynamic>? hostedImageEvidence;
+      var usageSettled = false;
       try {
         final LLMResponse response;
         var cancelledMidStream = false;
@@ -260,6 +273,9 @@ class LLMService {
               isCancelled: cancelProbe,
               log: log,
               onToolArgumentChars: onToolArgumentChars,
+              onHostedImageEvidence: attemptOptions[responsesImageGenerationKey] == true
+                  ? (metadata) => hostedImageEvidence = metadata
+                  : null,
             ),
           );
           response = streamed.response;
@@ -318,6 +334,7 @@ class LLMService {
             rowId: usageRowId == null ? null : '$usageRowId:${parts.length}',
           );
         }
+        usageSettled = true;
 
         if (!warnedMissingUsage && usageMissing(config, response.metadata)) {
           warnedMissingUsage = true;
@@ -364,6 +381,9 @@ class LLMService {
 
         return mergeTurnParts(parts);
       } catch (e) {
+        if (e is LLMHostedImageDeliveryFailed) {
+          hostedImageEvidence = mergeChunkMetadata(hostedImageEvidence, e.usage);
+        }
         await LLMDebugLogger.appendSummaries(correlation, null, error: e);
         // An abort the cancellation fired is a cancellation, not a transport
         // failure — and an aborted attempt is never retried.
@@ -400,6 +420,17 @@ class LLMService {
         // non-streaming request, a single-shot generation behind a stream
         // whose first-chunk guard expired. No effect on a finished one.
         if (!abort.isCompleted) abort.complete();
+        if (!usageSettled && hostedImageEvidence != null) {
+          await _recordUsage(
+            config.modelId,
+            config,
+            hostedImageEvidence!,
+            modelDbId: modelIdentifier is int ? modelIdentifier : null,
+            taskTag: options?['usageTag']?.toString(),
+            options: options,
+            rowId: usageRowId == null ? null : '$usageRowId:${parts.length}',
+          );
+        }
       }
     }
   }
@@ -419,6 +450,7 @@ class LLMService {
     required bool Function()? isCancelled,
     required void Function(String msg, {String level}) log,
     void Function(int chars)? onToolArgumentChars,
+    required void Function(Map<String, dynamic>)? onHostedImageEvidence,
   }) async {
     String accumulatedText = '';
     String accumulatedReasoning = '';
@@ -450,11 +482,16 @@ class LLMService {
       stream,
       first: _firstChunkGapFor(config, options),
       subsequent: _dispatcher.imageStreamChunkGap(config, options: options),
-      firstIsDeadline: _firstChunkIsDeadline(config),
+      firstIsDeadline: _firstChunkIsDeadline(config, options),
       onSlowResponse: _dispatcher.keepsLateImageResults(config)
           ? () => _slowImageResponse(LLMDebugLogger.currentCorrelation, log)
           : null,
     )) {
+      final chunkMetadata = chunk.metadata;
+      if (chunkMetadata != null && chunkMetadata.containsKey(responsesHostedImagesKey)) {
+        finalMetadata = mergeChunkMetadata(finalMetadata, chunkMetadata);
+        onHostedImageEvidence?.call(finalMetadata!);
+      }
       if (isCancelled?.call() ?? false) {
         // Leaving the loop is the abort. `await for` cancels its
         // subscription on break, which propagates to the response
@@ -540,7 +577,9 @@ class LLMService {
       // Merged, not replaced: ③ can send a trailing usage-only chunk after
       // the one that carried `finishReason`, and replacing lost the finish —
       // a `content_filter` among them, which then passed as success.
-      finalMetadata = mergeChunkMetadata(finalMetadata, chunk.metadata);
+      if (chunkMetadata == null || !chunkMetadata.containsKey(responsesHostedImagesKey)) {
+        finalMetadata = mergeChunkMetadata(finalMetadata, chunkMetadata);
+      }
     }
 
     if (toolBearing && accumulatedText.isNotEmpty) {
@@ -681,8 +720,9 @@ class LLMService {
 
   /// Whether the first-chunk gap is a generation deadline ([LLMDeadlineExceeded],
   /// never retried) rather than a liveness check.
-  bool _firstChunkIsDeadline(LLMModelConfig config) =>
-      _dispatcher.streamIsSingleShot(config) || _dispatcher.imageStreamChunkGap(config) != null;
+  bool _firstChunkIsDeadline(LLMModelConfig config, Map<String, dynamic>? options) =>
+      _dispatcher.streamIsSingleShot(config) ||
+      _dispatcher.imageStreamChunkGap(config, options: options) != null;
 
   @visibleForTesting
   static Stream<T> idleGuardedForTest<T>(
@@ -918,7 +958,7 @@ class LLMService {
     final int maxRetries = options?['retryCount'] ?? 0;
     // The workbench's Retry Count reaches image tasks through here — see
     // [shouldRetry] for why a billed route retries almost nothing.
-    final billedOnSubmit = _dispatcher.isBilledOnSubmit(config);
+    final billedOnSubmit = _dispatcher.isBilledOnSubmit(config, options: options);
     int attempt = 0;
     // Chunks already yielded to the consumer cannot be retracted, and there
     // is no reset signal in the chunk protocol — a retry after the first
@@ -986,7 +1026,7 @@ class LLMService {
           stream,
           first: _firstChunkGapFor(config, options),
           subsequent: _dispatcher.imageStreamChunkGap(config, options: options),
-          firstIsDeadline: _firstChunkIsDeadline(config),
+          firstIsDeadline: _firstChunkIsDeadline(config, options),
           onSlowResponse: _dispatcher.keepsLateImageResults(config)
               ? () => _slowImageResponse(
                   correlation,
@@ -1098,6 +1138,9 @@ class LLMService {
 
         return; // Success, exit retry loop
       } catch (e) {
+        if (e is LLMHostedImageDeliveryFailed) {
+          finalMetadata = mergeChunkMetadata(finalMetadata, e.usage);
+        }
         await LLMDebugLogger.appendSummaries(correlation, null, error: e);
         if (e is http.RequestAbortedException) {
           if (streamProbe?.call() ?? false) throw const LLMCancelled();
@@ -1139,7 +1182,11 @@ class LLMService {
         // out or was abandoned: those pictures were drawn and billed (Ark
         // streams them one by one, and the executor has already saved
         // them), so they are recorded — the success path above never ran.
-        if (!usageSettled && billedOnSubmit && imageCount > 0) {
+        if (!usageSettled &&
+            billedOnSubmit &&
+            (imageCount > 0 ||
+                (options?[responsesImageGenerationKey] == true &&
+                    finalMetadata?.containsKey(responsesHostedImagesKey) == true))) {
           _emitLog(
             'Stream ended early after $imageCount image(s); recording their '
             'usage.',
@@ -1149,7 +1196,7 @@ class LLMService {
           await _recordUsage(
             config.modelId,
             config,
-            {...?finalMetadata, 'image_count': imageCount},
+            {...?finalMetadata, if (imageCount > 0) 'image_count': imageCount},
             modelDbId: modelIdentifier is int ? modelIdentifier : null,
             options: options,
             imageCount: imageCount,

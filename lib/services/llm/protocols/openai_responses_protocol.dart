@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 
+import '../../../core/image_magic.dart';
 import '../image_compression.dart';
 import '../llm_debug_logger.dart';
 import '../llm_types.dart';
@@ -16,6 +18,15 @@ part 'openai_responses_session.dart';
 /// reasoning on each reasoning item — sent only where the vendor declares it
 /// needs asking (`VendorProfile.responsesIncludeEncryptedReasoning`).
 const String responsesEncryptedReasoningInclude = 'reasoning.encrypted_content';
+
+bool offersResponsesImageGeneration(LLMTarget target, Map<String, dynamic>? options) {
+  if (options?[responsesImageGenerationKey] != true ||
+      !target.model.supportsResponsesImageGeneration) {
+    return false;
+  }
+  final endpoint = Uri.tryParse(target.config.endpoint);
+  return endpoint?.scheme == 'https' && endpoint?.host == 'api.openai.com';
+}
 
 /// The Responses API's spelling of the app's reasoning vocabulary, or null
 /// for "send nothing" (reasoning 03 §7.1).
@@ -99,6 +110,12 @@ List<Map<String, dynamic>> buildResponsesInput(
           'output': msg.content,
         });
       case LLMRole.assistant:
+        final imageContext = msg.generatedImageContext;
+        if (imageContext.isNotEmpty) {
+          // Keep the delivery fact on full replay, and keep client function
+          // calls adjacent to their outputs. The image itself stays local.
+          input.add({'role': 'assistant', 'content': imageContext});
+        }
         final raw = msg.rawResponseItems;
         final link = msg.responsesSession;
         final replayRaw =
@@ -198,14 +215,25 @@ Map<String, dynamic> _buildResponsesPayload(
   final reasoning = responsesReasoningField(config.effectiveReasoningEffort);
   // The probe's one token or the model's stored cap; see [outputCapFor].
   final maxTokens = outputCapFor(target, options);
+  final imageGeneration = offersResponsesImageGeneration(target, options);
+  final instructions = responsesInstructions(history);
+  final functions = tools ?? const <LLMTool>[];
   return {
     'model': config.modelId,
-    'instructions': responsesInstructions(history),
+    'instructions': imageGeneration
+        ? '$instructions\n\nUse image_generation when the user explicitly asks you to create '
+              'or edit an actual image. For an edit, use the source image from the input or '
+              'the continued Responses conversation. If you cannot access the source image, '
+              'ask the user to attach it without calling image_generation. A text description '
+              'or a notice that an image was generated does not supply the source image. '
+              'When asked to write or refine a text prompt, '
+              'follow the existing prompt workflow.'
+        : instructions,
     'input': input,
     'store': store,
-    if (tools != null && tools.isNotEmpty) ...{
+    if (functions.isNotEmpty || imageGeneration) ...{
       'tools': [
-        for (final t in tools)
+        for (final t in functions)
           {
             'type': 'function',
             'name': t.name,
@@ -213,6 +241,7 @@ Map<String, dynamic> _buildResponsesPayload(
             'parameters': t.parameters,
             'strict': false,
           },
+        if (imageGeneration) const {'type': 'image_generation', 'output_format': 'png'},
       ],
       'tool_choice': responsesToolChoice(options?['toolChoice']),
     },
@@ -267,8 +296,10 @@ class ResponsesStreamAssembler {
   final String requestLabel;
 
   final LLMLogger? logger;
+  final bool acceptHostedImages;
 
   ResponsesStreamAssembler({
+    this.acceptHostedImages = false,
     this.sentEffort,
     this.requestLabel = 'OpenAI Responses API',
     this.logger,
@@ -276,11 +307,14 @@ class ResponsesStreamAssembler {
 
   final Map<int, _PendingResponsesCall> _calls = {};
   final Map<int, Map<String, dynamic>> _items = {};
+  final Map<int, String> _imageResults = {};
+  final Set<int> _completedImageCalls = {};
   final Set<int> _textStreamed = {};
   final Set<int> _reasoningStreamed = {};
 
   bool _sawEvent = false;
   bool _sawOutput = false;
+  bool _sawHostedImageActivity = false;
 
   /// Whether a `refusal` content part arrived, by event or inside an item.
   bool _refused = false;
@@ -297,6 +331,7 @@ class ResponsesStreamAssembler {
 
   /// Whether a single protocol event arrived.
   bool get sawEvent => _sawEvent;
+  bool get receivedTerminal => _terminal;
 
   static int _index(Map<String, dynamic> event) {
     final raw = event['output_index'];
@@ -353,6 +388,10 @@ class ResponsesStreamAssembler {
 
       case 'response.output_item.added':
         final item = event['item'];
+        if (acceptHostedImages && item is Map && item['type'] == 'image_generation_call') {
+          _sawHostedImageActivity = true;
+          return [LLMResponseChunk()];
+        }
         if (item is Map && item['type'] == 'function_call') {
           final call = _calls.putIfAbsent(_index(event), _PendingResponsesCall.new);
           call.callId = item['call_id']?.toString() ?? call.callId;
@@ -387,23 +426,36 @@ class ResponsesStreamAssembler {
         if (raw is! Map) return const [];
         return _itemDone(_index(event), raw.cast<String, dynamic>());
 
+      case 'response.image_generation_call.in_progress':
+      case 'response.image_generation_call.generating':
+      case 'response.image_generation_call.partial_image':
+        _sawHostedImageActivity |= acceptHostedImages;
+        return [LLMResponseChunk()];
+      case 'response.image_generation_call.completed':
+        _sawHostedImageActivity |= acceptHostedImages;
+        return acceptHostedImages && _completedImageCalls.add(_index(event))
+            ? [_imageEvidence()]
+            : [LLMResponseChunk()];
+
       case 'response.completed':
       case 'response.incomplete':
         _readTerminal(event['response'], type);
-        return const [];
+        return _completedImageCalls.isNotEmpty ? [_imageEvidence()] : const [];
 
       case 'response.failed':
         _terminal = true;
         final response = event['response'];
+        if (response is Map) _readTerminalEvidence(response);
         final error = response is Map ? response['error'] : null;
         final message = error is Map
             ? '${error['message'] ?? error}'
                   '${error['code'] == null ? '' : ' (${error['code']})'}'
             : 'no error detail';
-        throw LLMApiException(
-          '$requestLabel reported the response as failed: $message',
-          isEnvelope: true,
-        );
+        final failure = '$requestLabel reported the response as failed: $message';
+        if (_completedImageCalls.isNotEmpty) {
+          throw LLMHostedImageDeliveryFailed(failure, _hostedImageUsage());
+        }
+        throw LLMApiException(failure, isEnvelope: true);
 
       case 'error':
         _terminal = true;
@@ -422,6 +474,12 @@ class ResponsesStreamAssembler {
   List<LLMResponseChunk> _itemDone(int index, Map<String, dynamic> item) {
     final chunks = <LLMResponseChunk>[];
     switch (item['type']) {
+      case 'image_generation_call':
+        final countBefore = _completedImageCalls.length;
+        _recordImage(index, item);
+        if (_completedImageCalls.length > countBefore) {
+          chunks.add(_imageEvidence());
+        }
       case 'function_call':
         final call = _calls.putIfAbsent(index, _PendingResponsesCall.new);
         call.callId = item['call_id']?.toString() ?? call.callId;
@@ -468,11 +526,40 @@ class ResponsesStreamAssembler {
     return chunks;
   }
 
+  void _recordImage(int index, Map item) {
+    if (!acceptHostedImages || item['type'] != 'image_generation_call') return;
+    _sawHostedImageActivity = true;
+    final status = item['status'];
+    final result = item['result'];
+    if (status == 'completed') _completedImageCalls.add(index);
+    if ((status == 'completed' || status == null) && result is String && result.isNotEmpty) {
+      _completedImageCalls.add(index);
+      _imageResults[index] = result;
+    }
+  }
+
+  LLMResponseChunk _imageEvidence() => LLMResponseChunk(metadata: _hostedImageUsage());
+
+  Map<String, dynamic> _hostedImageUsage() => {
+    ...?_usage,
+    responsesHostedImagesKey: _completedImageCalls.length,
+  };
+
+  void _readTerminalEvidence(Map response) {
+    final output = response['output'];
+    if (output is List) {
+      for (final (index, item) in output.indexed) {
+        if (item is Map) _recordImage(index, item);
+      }
+    }
+    final usage = response['usage'];
+    if (usage is Map) _usage = responsesUsageMetadata(usage.cast<String, dynamic>());
+  }
+
   void _readTerminal(Object? raw, String type) {
     _terminal = true;
     final response = raw is Map ? raw.cast<String, dynamic>() : const <String, dynamic>{};
-    final usage = response['usage'];
-    if (usage is Map) _usage = responsesUsageMetadata(usage.cast<String, dynamic>());
+    _readTerminalEvidence(response);
 
     final details = response['incomplete_details'];
     final reason = details is Map ? details['reason']?.toString() : null;
@@ -517,11 +604,10 @@ class ResponsesStreamAssembler {
       // Ends without response.completed happen (protocol 02 §7.2). Text is
       // delivered, marked as truncated like ①'s cut stream; a turn with
       // calls is not — nothing proves the batch was whole.
-      if (_calls.isNotEmpty) {
+      if (_sawHostedImageActivity || _calls.isNotEmpty) {
         throw LLMApiException(
-          '$requestLabel stream closed without a terminal event while function '
-          'calls were in flight — the stream was truncated, and a batch that '
-          'may be missing calls must not be executed.',
+          '$requestLabel stream closed without a terminal event while tool calls were '
+          'in flight. The incomplete tool results cannot be delivered.',
         );
       }
       logger?.call(
@@ -542,14 +628,38 @@ class ResponsesStreamAssembler {
       );
     }
 
+    final chunks = <LLMResponseChunk>[];
+    for (final index in _imageResults.keys.toList()..sort()) {
+      if (_finishReason == contentFilterFinishReason) break;
+      try {
+        final bytes = base64Decode(_imageResults[index]!);
+        if (imageMimeFromBytes(bytes) != null) {
+          _sawOutput = true;
+          chunks.add(LLMResponseChunk(imagePart: bytes));
+        }
+      } on FormatException {
+        // An invalid result cannot be shown as a generated image.
+      }
+    }
+    final undeliveredImages = _completedImageCalls.length - chunks.length;
+    if (_finishReason != contentFilterFinishReason &&
+        _completedImageCalls.isNotEmpty &&
+        chunks.isEmpty &&
+        _calls.isEmpty &&
+        _textStreamed.isEmpty &&
+        !_items.values.any((item) => _messageText(item).isNotEmpty)) {
+      throw LLMHostedImageDeliveryFailed(
+        '$requestLabel completed an image call without a usable image.',
+        _hostedImageUsage(),
+      );
+    }
     if (!_sawOutput && _finishReason != 'length' && _finishReason != contentFilterFinishReason) {
       throw LLMApiException(
-        '$requestLabel returned no content — no text, reasoning or function '
+        '$requestLabel returned no content — no image, text, reasoning or function '
         'calls (usage: ${_usage ?? 'none'}).',
       );
     }
 
-    final chunks = <LLMResponseChunk>[];
     final indices = _calls.keys.toList()..sort();
     final calls = <LLMToolCall>[];
     for (final index in indices) {
@@ -587,6 +697,9 @@ class ResponsesStreamAssembler {
       LLMResponseChunk(
         metadata: {
           ...?_usage,
+          if (undeliveredImages > 0) responsesUndeliveredImagesKey: undeliveredImages,
+          if (_completedImageCalls.isNotEmpty)
+            responsesHostedImagesKey: _completedImageCalls.length,
           'finish_reason': calls.isNotEmpty && _finishReason == 'stop'
               ? 'tool_calls'
               : _finishReason,
@@ -670,6 +783,7 @@ Map<String, dynamic> responsesUsageMetadata(Map<String, dynamic> usage) {
 /// body itself as the terminal event its `status` names.
 LLMResponse responsesResponseFromBody(
   Map<String, dynamic> body, {
+  bool acceptHostedImages = false,
   required String modelId,
   String? sentEffort,
   String requestLabel = 'OpenAI Responses API',
@@ -683,6 +797,7 @@ LLMResponse responsesResponseFromBody(
   sessionLink,
 }) {
   final assembler = ResponsesStreamAssembler(
+    acceptHostedImages: acceptHostedImages,
     sentEffort: sentEffort,
     requestLabel: requestLabel,
     logger: logger,
@@ -714,6 +829,7 @@ LLMResponse responsesResponseFromBody(
   final text = StringBuffer();
   final reasoning = StringBuffer();
   final calls = <LLMToolCall>[];
+  final images = <Uint8List>[];
   List<Map<String, dynamic>>? items;
   Map<String, dynamic> metadata = const {};
   for (final chunk in chunks) {
@@ -723,11 +839,13 @@ LLMResponse responsesResponseFromBody(
       reasoning.write(chunk.reasoningPart);
     }
     if (chunk.toolCallPart != null) calls.add(chunk.toolCallPart!);
+    if (chunk.imagePart != null) images.add(chunk.imagePart!);
     if (chunk.rawResponseItems != null) items = chunk.rawResponseItems;
     if (chunk.metadata != null) metadata = chunk.metadata!;
   }
   return LLMResponse(
     text: text.toString(),
+    generatedImages: images,
     metadata: metadata,
     reasoningContent: reasoning.isEmpty ? null : reasoning.toString(),
     rawResponseItems: items,
@@ -789,9 +907,11 @@ class OpenAIResponsesProtocol implements ChatProtocol {
           _unsupportedResponsesSession(_responsesErrorField(data))) {
         throw LLMServerSessionUnsupported(null);
       }
-      throwIfEnvelopeError(data);
+      final acceptHostedImages = offersResponsesImageGeneration(target, options);
+      if (!acceptHostedImages || data['status'] != 'failed') throwIfEnvelopeError(data);
       return responsesResponseFromBody(
         data,
+        acceptHostedImages: acceptHostedImages,
         modelId: config.modelId,
         sentEffort: (payload['reasoning'] as Map?)?['effort'] as String?,
         requestLabel: '$_apiName (${redactUrl(url)})',
@@ -865,6 +985,7 @@ class OpenAIResponsesProtocol implements ChatProtocol {
     await LLMDebugLogger.appendLine(debugFile, 'Status: ${response.statusCode}');
 
     final assembler = ResponsesStreamAssembler(
+      acceptHostedImages: offersResponsesImageGeneration(target, options),
       sentEffort: (payload['reasoning'] as Map?)?['effort'] as String?,
       requestLabel: '$_apiName (${redactUrl(url)})',
       logger: logger,
@@ -902,6 +1023,7 @@ class OpenAIResponsesProtocol implements ChatProtocol {
           if (request.historyDigest != null && chunk.textPart != null) text.write(chunk.textPart);
           yield chunk;
         }
+        if (assembler.acceptHostedImages && assembler.receivedTerminal) break;
       }
     } finally {
       client.close();

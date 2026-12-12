@@ -91,6 +91,7 @@ class DatabaseMigration {
     // Bootstrap migration/validation remains in DatabaseService.
     if (oldVersion < 55) await _createV55Columns(db);
     if (oldVersion < 56) await _createV56Columns(db);
+    if (oldVersion < 57) await _createV57Tables(db);
   }
 
   static Future<void> onCreate(Database db) async {
@@ -150,8 +151,13 @@ class DatabaseMigration {
     // v54 Windows envelopes use the same bootstrap boundary (no SQL change).
     await _createV55Columns(db);
     await _createV56Columns(db);
+    await _createV57Tables(db);
     // Presets are synchronized in DatabaseService
   }
+
+  static Future<void> _createV57Tables(Database db) => db.execute(
+    'CREATE TABLE IF NOT EXISTS assistant_media_cleanup (session_id TEXT PRIMARY KEY NOT NULL)',
+  );
 
   static Future<void> _createV56Columns(Database db) async {
     if (await _tableExists(db, 'llm_channels')) {

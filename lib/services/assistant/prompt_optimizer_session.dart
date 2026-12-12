@@ -682,11 +682,16 @@ class PromptOptimizerSession extends ChangeNotifier {
             entries.add(OptimizerChatEntry(kind: OptimizerEntryKind.user, text: msg.content));
           }
         case LLMRole.assistant:
-          if (msg.content.trim().isNotEmpty) {
+          if (msg.content.trim().isNotEmpty ||
+              msg.hasGeneratedImage ||
+              msg.generatedImageUnavailable) {
             entries.add(
               OptimizerChatEntry(
                 kind: OptimizerEntryKind.assistant,
                 text: msg.content.trim(),
+                generatedImages: msg.generatedImages,
+                generatedImageUnavailable: msg.generatedImageUnavailable,
+                generatedImageUnsaved: msg.generatedImageUnsaved,
                 truncated: msg.truncated,
                 deliverable: msg.deliverable,
                 modelDbId: msg.modelDbId,

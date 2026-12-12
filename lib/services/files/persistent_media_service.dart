@@ -36,6 +36,26 @@ class PersistentMediaService {
     return await dir.exists() ? dir : null;
   }
 
+  Future<Directory> _assistantImagesDirectory(String sessionId) async {
+    final key = const Uuid().v5(Namespace.url.value, sessionId);
+    return Directory(p.join(await _dataDirectory(), 'media', 'assistant', key));
+  }
+
+  Future<File> saveAssistantImage(String sessionId, Uint8List bytes, String extension) async {
+    final dir = await _assistantImagesDirectory(sessionId);
+    await dir.create(recursive: true);
+    return saveResult(
+      bytes,
+      p.join(dir.path, '${const Uuid().v4()}$extension'),
+      allowFallback: false,
+    );
+  }
+
+  Future<void> deleteAssistantImages(String sessionId) async {
+    final dir = await _assistantImagesDirectory(sessionId);
+    if (await dir.exists()) await dir.delete(recursive: true);
+  }
+
   /// Deterministic destination makes a copy completed before a crash reusable.
   /// Sibling image/text sidecars retain the same stem. Never overwrite a result.
   Future<String> migrateResult(String source) async {

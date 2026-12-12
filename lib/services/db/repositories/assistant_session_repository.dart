@@ -1,9 +1,13 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../../../core/image_magic.dart';
 import '../../assistant/prompt_optimizer_agent.dart';
+import '../../files/persistent_media_service.dart';
 import '../../llm/llm_types.dart';
 import '../database_service.dart';
 
@@ -66,9 +70,11 @@ class StoredAssistantMessage {
 /// compaction summary keep `compacted = 1` so the full history stays
 /// inspectable while replay skips them.
 class AssistantSessionRepository {
-  AssistantSessionRepository({DatabaseService? db}) : _dbService = db ?? DatabaseService();
+  AssistantSessionRepository({DatabaseService? db, this._media})
+    : _dbService = db ?? DatabaseService();
 
   final DatabaseService _dbService;
+  final PersistentMediaService? _media;
 
   Future<Database> _getDb() async => _dbService.database;
 
@@ -186,6 +192,7 @@ class AssistantSessionRepository {
 
   Future<List<AssistantSessionMeta>> listSessions() async {
     final db = await _getDb();
+    await _cleanDeletedImages(db);
     final rows = await db.query('assistant_sessions', orderBy: 'updated_at DESC');
     return rows.map(AssistantSessionMeta.fromRow).toList();
   }
@@ -310,19 +317,118 @@ class AssistantSessionRepository {
     await db.update('assistant_sessions', {'title': title}, where: 'id = ?', whereArgs: [id]);
   }
 
+  PersistentMediaService? _sessionMedia(Database db) {
+    if (_media != null) return _media;
+    if (db.path.contains(':memory:') || db.path.contains('mode=memory')) return null;
+    return PersistentMediaService(dataDirectory: () async => p.dirname(db.path));
+  }
+
+  Future<List<LLMAttachment>> saveGeneratedImages(String id, List<Uint8List> images) async {
+    if (images.isEmpty) return const [];
+    final db = await _getDb();
+    final media = _sessionMedia(db);
+    final attachments = <LLMAttachment>[];
+    try {
+      await db.transaction((txn) async {
+        // Serialize publishing files with session deletion. A response that
+        // arrives after the delete must not recreate the session directory.
+        final session = await txn.query(
+          'assistant_sessions',
+          columns: ['id'],
+          where: 'id = ?',
+          whereArgs: [id],
+          limit: 1,
+        );
+        if (session.isEmpty) return;
+        for (final bytes in images) {
+          final mime = imageMimeFromBytes(bytes);
+          final extension = extensionForImageMime(mime);
+          if (mime == null || extension == null) continue;
+          if (media != null) {
+            try {
+              final file = await media.saveAssistantImage(id, bytes, extension);
+              attachments.add(LLMAttachment.fromFile(file, mime));
+              continue;
+            } on FileSystemException catch (error) {
+              debugPrint('Could not save an assistant image: $error');
+            }
+          }
+          attachments.add(LLMAttachment.fromBytes(bytes, mime));
+        }
+      });
+    } catch (_) {
+      await discardGeneratedImages(attachments);
+      rethrow;
+    }
+    return attachments;
+  }
+
+  /// Discard only files created for a response that was cancelled before delivery.
+  Future<void> discardGeneratedImages(List<LLMAttachment> images) async {
+    for (final image in images) {
+      final path = image.path;
+      if (path == null) continue;
+      try {
+        final file = File(path);
+        if (await file.exists()) await file.delete();
+      } on FileSystemException catch (error) {
+        debugPrint('Could not discard a cancelled assistant image: $error');
+      }
+    }
+  }
+
   Future<void> deleteSession(String id) async {
     final db = await _getDb();
-    await db.delete('assistant_messages', where: 'session_id = ?', whereArgs: [id]);
-    // Sub-agent notes are session-scoped and die with the session (v34; no
-    // FK, deletion is manual like assistant_messages).
-    await db.delete('assistant_notes', where: 'session_id = ?', whereArgs: [id]);
-    await db.delete('assistant_sessions', where: 'id = ?', whereArgs: [id]);
+    await db.transaction((txn) async {
+      await txn.delete('assistant_messages', where: 'session_id = ?', whereArgs: [id]);
+      await txn.delete('assistant_notes', where: 'session_id = ?', whereArgs: [id]);
+      await txn.delete('assistant_sessions', where: 'id = ?', whereArgs: [id]);
+      if (_sessionMedia(db) != null) {
+        await txn.insert('assistant_media_cleanup', {
+          'session_id': id,
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      }
+    });
+    await _cleanDeletedImages(db, sessionId: id);
+  }
+
+  /// The deletion transaction queues cleanup before touching files. A failed
+  /// transaction leaves the session and its images intact. A locked file or
+  /// an interruption after commit leaves a record for a later attempt.
+  Future<void> _cleanDeletedImages(Database db, {String? sessionId}) async {
+    final media = _sessionMedia(db);
+    if (media == null) return;
+    try {
+      await db.transaction((txn) async {
+        final rows = await txn.rawQuery(
+          'SELECT session_id FROM assistant_media_cleanup '
+          'WHERE NOT EXISTS (SELECT 1 FROM assistant_sessions WHERE id = session_id) '
+          '${sessionId == null ? '' : 'AND session_id = ?'}',
+          sessionId == null ? null : [sessionId],
+        );
+        for (final row in rows) {
+          final id = row['session_id'] as String;
+          try {
+            await media.deleteAssistantImages(id);
+          } on FileSystemException catch (error) {
+            debugPrint('Could not clean up deleted assistant images: $error');
+            continue;
+          }
+          await txn.delete('assistant_media_cleanup', where: 'session_id = ?', whereArgs: [id]);
+        }
+      });
+    } on DatabaseException catch (error) {
+      // The session deletion committed separately. The queue transaction
+      // retains its records if this cleanup attempt could not finish.
+      debugPrint('Could not finish assistant image cleanup: $error');
+    }
   }
 
   /// Keeps the [keep] most recently updated sessions, deleting the rest.
   Future<void> enforceRetention(int keep) async {
-    if (keep <= 0) return;
     final db = await _getDb();
+    await _cleanDeletedImages(db);
+    if (keep <= 0) return;
     final rows = await db.query('assistant_sessions', orderBy: 'updated_at DESC', columns: ['id']);
     for (final row in rows.skip(keep)) {
       await deleteSession(row['id'] as String);

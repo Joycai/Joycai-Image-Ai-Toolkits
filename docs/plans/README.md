@@ -1,5 +1,11 @@
 # 方案与审计台账
 
+## 2026-12-13 · 提示词助手 Responses 出图
+
+官方 OpenAI Responses 支持的主模型可在现有助手聊天中调用内置 `image_generation`。
+纯图片回复可随会话恢复，图片文件随会话删除。协议细节与适用范围见
+[Responses](../api/responses.md#assistant-image-generation)。真实 OpenAI 出图未实测。
+
 ## 2026-12-13 · OpenAI Responses 服务端会话
 
 模型编辑卡片按线路选择，默认关闭。启用后校验来源和本地历史，再用

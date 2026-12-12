@@ -157,6 +157,11 @@ Future<Map<String, dynamic>?> _dispatchToolCall(
           'did not run. '
           '${offered.isEmpty ? 'No tools are available right now — answer in plain text.' : 'Available tools: ${offered.join(', ')}.'}',
     };
+  } else if (call.name == _requestImageGenerationTool.name) {
+    result = {
+      'status': 'ready',
+      'message': 'The next request can use image_generation to produce the requested image.',
+    };
   } else if (call.name == 'ask_user') {
     if (!PromptOptimizerAgent.canStageAskUser(batch)) {
       result = {

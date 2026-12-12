@@ -953,6 +953,7 @@ class LLMDispatcher {
       return const Duration(minutes: 11);
     }
     if (keepsLateImageResults(config)) return GptImageTimeout.fromOptions(options);
+    if (_responsesImageTool(target, options)) return GptImageTimeout.fromOptions(options);
     // Routes whose single request runs the generation to completion upstream
     // (DashScope's synchronous image surface). Declared per model in layer 3
     // rather than derived from the family, because the same family also
@@ -1060,6 +1061,7 @@ class LLMDispatcher {
     }
     options = await _generationOptions(config, history, options);
     final target = resolveTarget(config);
+    history = _historyForTarget(target, history);
     switch (target.vendor.family) {
       case ProtocolFamily.midjourney:
         return _midjourney.generate(
@@ -1428,6 +1430,7 @@ class LLMDispatcher {
   }) async* {
     options = await _generationOptions(config, history, options);
     final target = resolveTarget(config);
+    history = _historyForTarget(target, history);
     switch (target.vendor.family) {
       case ProtocolFamily.midjourney:
         yield* _midjourney.generateStream(target, history, options: options, logger: logger);
@@ -1582,12 +1585,44 @@ class LLMDispatcher {
   ///
   /// Routing knowledge, so it lives here with [streamIsSingleShot] rather
   /// than being re-derived at the call site.
-  bool isBilledOnSubmit(LLMModelConfig config) {
+  bool isBilledOnSubmit(LLMModelConfig config, {Map<String, dynamic>? options}) {
     final target = resolveTarget(config);
+    if (_responsesImageTool(target, options)) return true;
     if (target.vendor.family == ProtocolFamily.midjourney) return true;
     if (_streamIsSingleShot(target)) return true;
     return surfaceForModel(config.modelId, tag: config.tag) != Surface.chat;
   }
+
+  List<LLMMessage> _historyForTarget(LLMTarget target, List<LLMMessage> history) {
+    if (!history.any((message) => message.generatedImageContext.isNotEmpty) ||
+        _chatFace(target) == WireProtocol.openaiResponses) {
+      return history;
+    }
+    return [
+      for (final message in history) ...[
+        // Put the note before the whole client function exchange so its
+        // call and output remain adjacent on every destination protocol.
+        if (message.generatedImageContext.isNotEmpty)
+          LLMMessage(role: LLMRole.assistant, content: message.generatedImageContext),
+        if (!message.isImageOnlyReply) message,
+      ],
+    ];
+  }
+
+  bool _responsesImageTool(LLMTarget target, Map<String, dynamic>? options) {
+    if (options?[responsesImageGenerationKey] != true ||
+        surfaceForModel(target.config.modelId, tag: target.config.tag) != Surface.chat ||
+        _chatFace(target) != WireProtocol.openaiResponses) {
+      return false;
+    }
+    return offersResponsesImageGeneration(
+      _faceTarget(target, WireProtocol.openaiResponses),
+      options,
+    );
+  }
+
+  bool supportsResponsesImageGeneration(LLMModelConfig config) =>
+      _responsesImageTool(resolveTarget(config), const {responsesImageGenerationKey: true});
 
   bool _streamIsSingleShot(LLMTarget target) {
     if (_imageStreamIsLive(target) || _openAIImageStreamIsLive(target)) return false;
@@ -1643,6 +1678,7 @@ class LLMDispatcher {
   /// single-image deadline instead.
   Duration? imageStreamChunkGap(LLMModelConfig config, {Map<String, dynamic>? options}) {
     final target = resolveTarget(config);
+    if (_responsesImageTool(target, options)) return GptImageTimeout.fromOptions(options);
     if (!_imageStreamIsLive(target) &&
         !_openAIImageStreamIsLive(target) &&
         _pinnedProtocol(target, Surface.imageGen) != WireProtocol.geminiInteractionsImage) {

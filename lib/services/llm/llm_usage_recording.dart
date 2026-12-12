@@ -59,7 +59,13 @@ extension _UsageRecording on LLMService {
     int imageCount = 0,
     String? rowId,
   }) async {
-    final spec = LLMService.specUsageFor(config, options, metadata, imageCount: imageCount);
+    final hostedImages =
+        options?[responsesImageGenerationKey] == true &&
+            _dispatcher.supportsResponsesImageGeneration(config)
+        ? metadata[responsesHostedImagesKey]
+        : null;
+    final ownImageCount = hostedImages == null ? imageCount : 0;
+    final spec = LLMService.specUsageFor(config, options, metadata, imageCount: ownImageCount);
 
     // Standardize metadata keys. Three spellings are in play: Google
     // (`promptTokenCount`), OpenAI chat (`prompt_tokens`) and the OpenAI
@@ -78,13 +84,14 @@ extension _UsageRecording on LLMService {
         ...normalizeTokenUsage(
           metadata,
           imageOutput: metadata['image_token_output'] == true,
-          hasGeneratedImages: imageCount > 0,
+          hasGeneratedImages: ownImageCount > 0,
         ),
         'channel_id': config.channelId,
         'model_id': config.modelId,
         'protocol': config.wireProtocol ?? config.channelType,
-        'images': billedImageCountOf(metadata) ?? (imageCount > 0 ? imageCount : null),
+        'images': billedImageCountOf(metadata) ?? (ownImageCount > 0 ? ownImageCount : null),
         'images_source': billedImageCountOf(metadata) == null ? 'estimated' : 'reported',
+        'hosted_images': ?hostedImages,
         'input_images': inputImageCountOf(metadata),
         if (metadata['operation'] == 'submit') ...{
           'input_seconds': metadata['input_video_seconds'],
