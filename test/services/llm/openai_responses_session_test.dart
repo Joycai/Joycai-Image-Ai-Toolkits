@@ -17,16 +17,21 @@ void main() {
   final first = LLMMessage(role: LLMRole.user, content: 'first');
   final followup = LLMMessage(role: LLMRole.user, content: 'next');
 
-  LLMModelConfig config({bool store = true, int channelId = 1, String apiKey = 'test'}) =>
-      LLMModelConfig(
-        modelId: 'gpt-5.5',
-        channelId: channelId,
-        channelType: Vendors.openAIRest,
-        endpoint: 'http://127.0.0.1:${server.port}/v1',
-        apiKey: apiKey,
-        serverSession: store,
-        wireProtocol: WireProtocol.openaiResponses.id,
-      );
+  LLMModelConfig config({
+    bool store = true,
+    int channelId = 1,
+    String apiKey = 'test',
+    int revision = 0,
+  }) => LLMModelConfig(
+    modelId: 'gpt-5.5',
+    channelId: channelId,
+    responsesConnectionRevision: revision,
+    channelType: Vendors.openAIRest,
+    endpoint: 'http://127.0.0.1:${server.port}/v1',
+    apiKey: apiKey,
+    serverSession: store,
+    wireProtocol: WireProtocol.openaiResponses.id,
+  );
 
   setUp(() async {
     requests.clear();
@@ -113,6 +118,7 @@ void main() {
     await dispatcher.generate(config(), [followup, reply, first]);
     await dispatcher.generate(config(channelId: 2), [first, reply, followup]);
     await dispatcher.generate(config(apiKey: 'different'), [first, reply, followup]);
+    await dispatcher.generate(config(revision: 1), [first, reply, followup]);
     final off = await dispatcher.generate(config(store: false), [first, reply, followup]);
     for (final request in requests.skip(1)) {
       expect(request, isNot(contains('previous_response_id')));

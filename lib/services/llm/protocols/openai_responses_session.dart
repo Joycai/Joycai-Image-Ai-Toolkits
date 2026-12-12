@@ -37,6 +37,7 @@ class _ResponsesRequest {
         channelType: config.channelType,
         base: config.endpoint,
         credential: config.apiKey,
+        revision: config.responsesConnectionRevision,
       ),
       config.modelId,
     ]);

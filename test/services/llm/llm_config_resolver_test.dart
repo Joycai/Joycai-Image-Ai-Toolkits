@@ -151,6 +151,8 @@ void main() {
       expect(grant, isNotNull);
       await db.updateModel(modelId, model(grant: grant));
       expect((await resolver.resolveConfig(modelId)).serverSession, isTrue);
+      await db.updateChannel(channelId, channel('first.example', 'key-one'));
+      expect((await resolver.resolveConfig(modelId)).serverSession, isTrue);
 
       await db.updateChannel(channelId, channel('first.example', 'key-two'));
       expect((await resolver.resolveConfig(modelId)).serverSession, isFalse);
@@ -158,6 +160,17 @@ void main() {
       // Saving an editor that still held the old grant cannot restore the opt-in.
       await db.updateModel(modelId, model(grant: grant));
       expect((await resolver.resolveConfig(modelId)).serverSession, isFalse);
+
+      await db.updateChannel(channelId, channel('first.example', 'key-one'));
+      expect((await resolver.resolveConfig(modelId)).serverSession, isFalse);
+      final restored = (await db.getChannel(channelId))!;
+      expect(restored.responsesConnectionRevision, greaterThan(first.responsesConnectionRevision));
+      final freshGrant = RoutedChannel.forModel(
+        restored,
+        model(),
+      ).responsesGrantFor(restored, model());
+      await db.updateModel(modelId, model(grant: freshGrant));
+      expect((await resolver.resolveConfig(modelId)).serverSession, isTrue);
     });
 
     test('resolves a configured cache rate, keeping 0.0 distinct from unset', () async {

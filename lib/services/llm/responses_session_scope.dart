@@ -12,9 +12,10 @@ String responsesConnectionScope({
   required String channelType,
   required String base,
   required String credential,
+  required int revision,
 }) {
   final connection = utf8.encode(
-    jsonEncode(['responses-session-v1', channelId, channelType, trimBaseUrl(base)]),
+    jsonEncode(['responses-session-v1', channelId, channelType, trimBaseUrl(base), revision]),
   );
   return Hmac(sha256, utf8.encode(credential)).convert(connection).toString();
 }

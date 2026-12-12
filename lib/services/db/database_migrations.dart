@@ -154,6 +154,14 @@ class DatabaseMigration {
   }
 
   static Future<void> _createV56Columns(Database db) async {
+    if (await _tableExists(db, 'llm_channels')) {
+      await _addColumnIfNotExists(
+        db,
+        'llm_channels',
+        'responses_connection_revision',
+        'INTEGER NOT NULL DEFAULT 0',
+      );
+    }
     if (await _tableExists(db, 'llm_models')) {
       await _addColumnIfNotExists(db, 'llm_models', 'responses_session_grant', 'TEXT');
     }

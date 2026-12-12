@@ -36,6 +36,10 @@ class LLMChannel {
   /// round-trip.
   final String? routes;
 
+  /// Changes whenever the repository changes this channel's Responses connection.
+  /// The repository owns this value, so a channel editor cannot write it back.
+  final int responsesConnectionRevision;
+
   LLMChannel({
     this.id,
     required this.displayName,
@@ -48,6 +52,7 @@ class LLMChannel {
     this.defaultFeeGroupId,
     this.sortOrder = 0,
     this.routes,
+    this.responsesConnectionRevision = 0,
   });
 
   factory LLMChannel.fromMap(Map<String, dynamic> map) {
@@ -63,6 +68,7 @@ class LLMChannel {
       defaultFeeGroupId: map['default_fee_group_id'] as int?,
       sortOrder: map['sort_order'] as int? ?? 0,
       routes: map['routes'] as String?,
+      responsesConnectionRevision: map['responses_connection_revision'] as int? ?? 0,
     );
   }
 
@@ -81,6 +87,7 @@ class LLMChannel {
         defaultFeeGroupId: defaultFeeGroupId,
         sortOrder: sortOrder,
         routes: routes,
+        responsesConnectionRevision: responsesConnectionRevision,
       );
 
   Map<String, dynamic> toMap({bool includeId = true}) {

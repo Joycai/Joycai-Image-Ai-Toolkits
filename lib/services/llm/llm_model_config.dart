@@ -40,6 +40,8 @@ enum ReasoningEffort {
 class LLMModelConfig {
   final String? generationProfile;
   final int? channelId;
+
+  final int responsesConnectionRevision;
   final int? id; // Database Primary Key
   final String modelId;
 
@@ -188,6 +190,7 @@ class LLMModelConfig {
   LLMModelConfig({
     this.generationProfile,
     this.channelId,
+    this.responsesConnectionRevision = 0,
     this.id,
     required this.modelId,
     required this.channelType,
@@ -250,6 +253,7 @@ class LLMModelConfig {
   }) => LLMModelConfig(
     generationProfile: generationProfile,
     channelId: channelId,
+    responsesConnectionRevision: responsesConnectionRevision,
     id: id,
     modelId: modelId ?? this.modelId,
     channelType: channelType,

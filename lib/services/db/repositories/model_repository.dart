@@ -5,6 +5,8 @@ import '../../../models/llm_model.dart';
 import '../../../models/pricing_group.dart';
 import '../../llm/channel_routes.dart';
 import '../../llm/channel_upload_config.dart';
+import '../../llm/protocols/protocol.dart' show trimBaseUrl;
+import '../../llm/vendors/platforms.dart';
 import '../database_service.dart';
 
 class ModelRepository {
@@ -121,29 +123,34 @@ class ModelRepository {
   /// primary route moved, and the channel's other routes survive the save.
   Future<void> updateChannel(int id, LLMChannel channel) async {
     final db = await _db;
-    var incoming = channel;
-    if (incoming.routes == null) {
-      final stored = await db.query(
-        'llm_channels',
-        columns: ['routes'],
-        where: 'id = ?',
-        whereArgs: [id],
-      );
-      final doc = stored.isEmpty ? null : stored.first['routes'] as String?;
-      if (doc != null) {
-        incoming = incoming.withRoutes(
-          type: incoming.type,
-          endpoint: incoming.endpoint,
-          routes: doc,
-        );
-      }
-    }
+    await db.transaction((txn) => _writeChannel(txn, id, channel));
+  }
+
+  Future<void> _writeChannel(DatabaseExecutor db, int id, LLMChannel channel) async {
+    final stored = await db.query('llm_channels', where: 'id = ?', whereArgs: [id]);
+    if (stored.isEmpty) return;
+    final previous = await _revealedChannel(stored.single);
+    final doc = previous.routes;
+    final incoming = channel.routes != null || doc == null
+        ? channel
+        : channel.withRoutes(type: channel.type, endpoint: channel.endpoint, routes: doc);
+    final changed = _responsesConnection(previous) != _responsesConnection(incoming);
     await db.update(
       'llm_channels',
-      await _protectedChannel(incoming),
+      {
+        ...await _protectedChannel(incoming),
+        'responses_connection_revision': previous.responsesConnectionRevision + (changed ? 1 : 0),
+      },
       where: 'id = ?',
       whereArgs: [id],
     );
+  }
+
+  static (String, String?, String)? _responsesConnection(LLMChannel channel) {
+    final routes = ChannelRoutes.resolve(channel.type, channel.endpoint, channel.routes);
+    final base = routes.addressOf(RouteKind.responses);
+    if (base == null) return null;
+    return (trimBaseUrl(base), routes.vendorOf(RouteKind.responses), channel.apiKey);
   }
 
   /// [channel] with its route document resolved against its flat columns and
@@ -195,12 +202,7 @@ class ModelRepository {
       if (active.isNotEmpty) {
         throw StateError('Unfinished Batch tasks prevent merging these channels.');
       }
-      await txn.update(
-        'llm_channels',
-        await _protectedChannel(channel),
-        where: 'id = ?',
-        whereArgs: [channel.id],
-      );
+      await _writeChannel(txn, channel.id!, channel);
       // Only the columns a merge changes: the plan was computed from a
       // snapshot, and a whole row would revert anything written since (an
       // edit, the task queue's duration estimate).
