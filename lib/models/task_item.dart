@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'image_decomposition_task_data.dart';
+
 /// Data model and enums for the task queue.
 ///
 /// Extracted from `task_queue_service.dart` so the queue/executor logic stays
@@ -11,7 +13,14 @@ enum TaskStatus { pending, processing, awaitingRemote, completed, failed, cancel
 
 enum TaskExecutionMode { immediate, batch }
 
-enum TaskType { imageProcess, imageDownload, promptRefine, aiRename, videoGenerate }
+enum TaskType {
+  imageProcess,
+  imageDownload,
+  promptRefine,
+  aiRename,
+  videoGenerate,
+  imageDecomposition,
+}
 
 enum TaskEventType { textChunk, imageResult, imagePreview, progress, statusChanged, error }
 
@@ -49,6 +58,23 @@ class TaskItem {
   bool get canRemove => isTerminal && (!isBatch || batchState?['settled'] == true);
   bool get canRefresh =>
       isBatch && !isTerminal && status != TaskStatus.pending && status != TaskStatus.processing;
+
+  /// History can still display an unrecognized document. The executor reads
+  /// it strictly and rejects the job before making any request.
+  ImageDecompositionTaskData? get decomposition {
+    if (type != TaskType.imageDecomposition) return null;
+    try {
+      return readDecomposition();
+    } on Object {
+      return null;
+    }
+  }
+
+  ImageDecompositionTaskData readDecomposition() => ImageDecompositionTaskData.fromJson(
+    parameters[ImageDecompositionTaskData.key] as Map<String, dynamic>,
+  );
+
+  bool get hidesFromHistory => parameters['decompositionHistoryHidden'] == true;
   TaskStatus status;
   List<String> logs;
   List<String> resultPaths;

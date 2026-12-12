@@ -24,6 +24,18 @@ class PersistentMediaService {
     return dir;
   }
 
+  /// Workspace outputs are owned media, outside the normal gallery scan.
+  Future<Directory> decompositionDirectory() async {
+    final dir = Directory(p.join(await _dataDirectory(), 'media', 'decomposition'));
+    await dir.create(recursive: true);
+    return dir;
+  }
+
+  Future<Directory?> existingDecompositionDirectory() async {
+    final dir = Directory(p.join(await _dataDirectory(), 'media', 'decomposition'));
+    return await dir.exists() ? dir : null;
+  }
+
   /// Deterministic destination makes a copy completed before a crash reusable.
   /// Sibling image/text sidecars retain the same stem. Never overwrite a result.
   Future<String> migrateResult(String source) async {

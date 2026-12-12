@@ -11,11 +11,15 @@ import '../../core/constants.dart';
 import '../../core/design_tokens.dart';
 import '../../core/file_utils.dart';
 import '../../l10n/app_localizations.dart';
+import '../../models/image_decomposition_task_data.dart';
+import '../../models/image_processing.dart';
 import '../../services/tasks/generation_task_data.dart';
 import '../../services/tasks/task_queue_service.dart';
 import '../../state/app_state.dart';
 import '../../widgets/glass/app_glass_menu.dart';
 import '../../widgets/glass/glass_controls.dart';
+import '../../widgets/shell/app_destinations.dart';
+import '../../widgets/tasks/decomposition_retry_dialog.dart';
 import '../../widgets/tasks/smooth_progress.dart';
 import '../../widgets/tasks/task_type_glyph.dart';
 import '../../widgets/ui/app_breathing_dot.dart';
@@ -131,7 +135,16 @@ List<String> taskFacts(TaskItem task, int position, AppLocalizations l10n) {
     if (task.status == TaskStatus.pending && position > 0) l10n.queuedPosition(position),
     // The image task is the ordinary case; naming the others says what the
     // plate's glyph means without a legend.
-    if (task.type != TaskType.imageProcess) task.type.name,
+    if (task.type == TaskType.imageDecomposition)
+      _decompositionLabel(task, l10n)
+    else if (task.type != TaskType.imageProcess)
+      task.type.name,
+    if (task.status == TaskStatus.completed)
+      if (task.decomposition case ImageDecompositionTaskData(
+        initial: false,
+        disposition: DecompositionDisposition.open,
+      ))
+        l10n.ipCandidate,
     if (task.status == TaskStatus.processing) ...[
       if (task.progress != null) '${(task.progress! * 100).round()}%',
       if (task.startTime != null) formatTaskDuration(DateTime.now().difference(task.startTime!)),
@@ -140,6 +153,37 @@ List<String> taskFacts(TaskItem task, int position, AppLocalizations l10n) {
         elapsed != null)
       l10n.tookDuration(elapsed),
   ];
+}
+
+String _decompositionLabel(TaskItem task, AppLocalizations l10n) =>
+    switch (task.decomposition?.mode) {
+      ImageProcessingMode.cutout => l10n.ipCutout,
+      ImageProcessingMode.segment => l10n.ipSegment,
+      ImageProcessingMode.layers => l10n.ipLayers,
+      null => l10n.wbImageProcessing,
+    };
+
+Future<void> _openDecompositionWorkspace(BuildContext context, TaskItem task) async {
+  final app = context.read<AppState>();
+  await app.imageProcessingState.showTask(task.id);
+  if (app.imageProcessingState.taskId != task.id) return;
+  app.setWorkbenchTab(AppConstants.workbenchImageProcessingTab);
+  app.navigateToScreen(AppDestination.workbench.index);
+}
+
+Future<void> _retryTaskFromCard(BuildContext context, TaskQueueService queue, TaskItem task) async {
+  try {
+    await queue.retryTask(task.id);
+  } on DecompositionFailure catch (error) {
+    if (!context.mounted) return;
+    if (error.code == 'confirmationRequired') {
+      if (await confirmDecompositionResend(context)) {
+        await queue.retryTask(task.id, confirmDecompositionResend: true);
+      }
+    } else {
+      AppSnackBar.error(context, AppLocalizations.of(context)!.ipFailed);
+    }
+  }
 }
 
 /// The line a collapsed row shows under `Latest log`: the newest line, or on a

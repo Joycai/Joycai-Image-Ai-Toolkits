@@ -1,6 +1,8 @@
 @Tags(['screenshots'])
 library;
 
+import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -11,16 +13,22 @@ import 'package:joycai_image_ai_toolkits/l10n/app_localizations.dart';
 import 'package:joycai_image_ai_toolkits/l10n/localizations_delegates.dart';
 import 'package:joycai_image_ai_toolkits/models/image_processing.dart';
 import 'package:joycai_image_ai_toolkits/screens/workbench/image_processing/image_processing_workspace.dart';
+import 'package:joycai_image_ai_toolkits/services/llm/llm_types.dart' show LLMApiException;
 import 'package:joycai_image_ai_toolkits/services/media/image_processing_workspace_service.dart';
+import 'package:joycai_image_ai_toolkits/services/tasks/task_queue_service.dart';
 import 'package:joycai_image_ai_toolkits/state/image_processing_state.dart';
 import 'package:joycai_image_ai_toolkits/widgets/ui/app_button.dart';
 import 'package:joycai_image_ai_toolkits/widgets/ui/app_dialog.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../support/image_decomposition_fixture.dart';
+import '../support/in_memory_database.dart';
 import '../support/real_async.dart';
 import 'harness/shoot.dart';
 
 void main() {
+  sqfliteFfiInit();
   final cases = [
     for (final size in kShotSizes)
       for (final brightness in Brightness.values) (size, brightness, const Locale('zh')),
@@ -33,17 +41,34 @@ void main() {
   ];
   for (final (size, brightness, locale) in cases) {
     testWidgets('processing ${size.label} ${brightness.name} $locale', (tester) async {
-      final state = ImageProcessingState(_PaintedImages());
-      addTearDown(state.dispose);
-      await state.addSource('studio-warm.png');
-      await state.addSource('studio-cool.png');
-      state.selectSource(state.sources.first);
-      state.selectMode(ImageProcessingMode.layers);
-      state.setName(0, '陶土花盆');
-      state.setName(1, '弧形台灯');
-      state.setName(2, '绿色叶片');
-      await state.run(1);
-      state.selectResult(3);
+      late ImageProcessingState state;
+      late TaskQueueService queue;
+      late ImageDecompositionFixture fixture;
+      final service = _PaintedImages();
+      await runAsyncRethrowing(tester, () async {
+        final db = await openTestDatabase();
+        final root = await Directory.systemTemp.createTemp('decomposition-shots-');
+        fixture = await ImageDecompositionFixture.create(db, root);
+        queue = fixture.createQueue(service: service);
+        state = ImageProcessingState(queue);
+        addTearDown(() async {
+          state.dispose();
+          queue.dispose();
+          await closeTestDatabase(db);
+          await root.delete(recursive: true);
+        });
+        await state.addSource('studio-warm.png');
+        await state.addSource('studio-cool.png');
+        state.selectSource(state.sources.first);
+        state.selectMode(ImageProcessingMode.layers);
+        state.setName(0, '陶土花盆');
+        state.setName(1, '弧形台灯');
+        state.setName(2, '绿色叶片');
+        await state.run(fixture.modelId);
+        await waitForDecomposition(queue, state.taskId!, TaskStatus.completed);
+        await state.viewReady;
+        state.selectResult(3);
+      });
       tester.view.physicalSize = size.size;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -65,15 +90,15 @@ void main() {
               backgroundColor: theme.colorScheme.surfaceContainer,
               body: ImageProcessingWorkspace(
                 state: state,
-                models: const [
+                models: [
                   ImageProcessingModel(
-                    id: 1,
+                    id: fixture.modelId,
                     model: 'Nano Banana 3',
                     channel: 'AI Studio',
                     modes: {ImageProcessingMode.layers},
                   ),
                   ImageProcessingModel(
-                    id: 2,
+                    id: fixture.modelId + 1,
                     model: 'Nano Banana 3',
                     channel: 'Vertex',
                     modes: {ImageProcessingMode.layers},
@@ -94,14 +119,37 @@ void main() {
         await tester.pumpAndSettle();
         await expectLater(find.byType(Scaffold), matchesGoldenFile('${shot}_config.png'));
       }
-      if (size == kShotSizes.first || size == kShotSizes.last) {
+      if (locale == const Locale('zh') || size == kShotSizes.first) {
         final item = find.widgetWithText(AppButton, l10n.ipRerun);
         await tester.ensureVisible(item);
         await tester.pumpAndSettle();
         await tester.tap(item);
         await tester.pumpAndSettle();
-        await tester.tap(find.widgetWithText(AppButton, l10n.ipGenerateCandidate));
-        await runAsyncRethrowing(tester, () => _settleImages(tester));
+        await runAsyncRethrowing(tester, () async {
+          service.pause = Completer<void>();
+          service.started = Completer<void>();
+          await state.run(fixture.modelId);
+          await service.started!.future.timeout(const Duration(seconds: 10));
+          await _settleImages(tester);
+        });
+        await expectLater(find.byType(AppDialog), matchesGoldenFile('${shot}_running.png'));
+        await runAsyncRethrowing(tester, () async {
+          service.fail = true;
+          final release = service.pause!;
+          service.pause = null;
+          release.complete();
+          await waitForDecomposition(queue, state.taskId!, TaskStatus.failed);
+          await state.viewReady;
+          await _settleImages(tester);
+        });
+        await expectLater(find.byType(AppDialog), matchesGoldenFile('${shot}_failed.png'));
+        await runAsyncRethrowing(tester, () async {
+          service.fail = false;
+          await state.retry();
+          await waitForDecomposition(queue, state.taskId!, TaskStatus.completed);
+          await state.viewReady;
+          await _settleImages(tester);
+        });
         await tester.pumpAndSettle();
         await expectLater(find.byType(AppDialog), matchesGoldenFile('${shot}_review.png'));
       }
@@ -123,6 +171,9 @@ class _PaintedImages extends ImageProcessingService {
   _PaintedImages() : super(request: (_, _, _, _) => throw StateError('Screenshot fixture only'));
 
   var _calls = 0;
+  Completer<void>? pause;
+  Completer<void>? started;
+  bool fail = false;
 
   @override
   Future<ImageProcessingSource> loadSource(String path) async => ImageProcessingSource(
@@ -140,7 +191,15 @@ class _PaintedImages extends ImageProcessingService {
     required int modelId,
     required bool Function() cancelled,
     String correction = '',
-  }) async => _art(target.slot, candidate: ++_calls > 4);
+    ImageProcessingExecution? execution,
+  }) async {
+    if (pause case final gate?) {
+      started!.complete();
+      await gate.future;
+    }
+    if (fail) throw LLMApiException('Fixture rejected', statusCode: 403);
+    return _art(target.slot, candidate: ++_calls > 4);
+  }
 }
 
 Uint8List _art(int layer, {bool all = false, bool cool = false, bool candidate = false}) {

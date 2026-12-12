@@ -4049,5 +4049,20 @@
   "ipBadOutput": "モデルから利用可能な画像が返りませんでした。",
   "ipBadAlpha": "返された画像が透過条件を満たしません。",
   "ipBadAlignment": "返されたキャンバスの比率が元画像と異なります。",
-  "ipFailed": "処理に失敗しました。モデル設定を確認するか、再試行してください。"
+  "ipFailed": "処理に失敗しました。モデル設定を確認するか、再試行してください。",
+  "ipRetryRemaining": "失敗した工程から再開",
+  "ipRestart": "最初からやり直す",
+  "ipOpenCandidate": "候補を確認",
+  "ipDiscardCandidate": "候補を破棄",
+  "ipViewWorkspace": "作業画面を開く",
+  "ipRelink": "元画像を再リンク",
+  "ipSavedSteps": "保存済みの工程",
+  "ipInputChanged": "元画像が見つからないか変更されています。同じ画像を再リンクしてください。",
+  "ipOutputMissing": "保存済みの結果ファイルが見つかりません。",
+  "ipBaseChanged": "現在のバージョンが変更されました。そのバージョンから新しい候補を生成してください。",
+  "ipRateLimited": "プロバイダーのレート制限に達しました。しばらくしてから再試行してください。",
+  "ipRouteChanged": "元のモデル、ルート、認証情報を確認してから再開してください。",
+  "ipAlreadyRunning": "この画像とモードの処理は待機中か実行中です。",
+  "ipResendCost": "この工程を再送すると、追加料金が発生する場合があります。",
+  "ipConfirmResend": "工程を再送"
 }

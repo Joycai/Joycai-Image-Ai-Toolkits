@@ -1,3 +1,7 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
+
 import '../../core/constants.dart' show ModelTag;
 import '../../models/image_processing.dart';
 import 'generation/generation_profiles.dart';
@@ -817,6 +821,45 @@ class LLMDispatcher {
   Set<ImageProcessingMode> imageProcessingModes(LLMModelConfig config) => canProcessImage(config)
       ? const {ImageProcessingMode.cutout, ImageProcessingMode.segment, ImageProcessingMode.layers}
       : const {};
+
+  /// The address actually used by the workspace, including a selected face.
+  String imageProcessingRouteDigest(LLMModelConfig config) {
+    final target = resolveTarget(config);
+    final address = _usesGeminiInteractions(target)
+        ? _faceTarget(target, WireProtocol.geminiInteractions).config.endpoint
+        : target.config.endpoint;
+    return sha256.convert(utf8.encode(address)).toString();
+  }
+
+  void validateImageProcessingRoute(
+    LLMModelConfig config, {
+    GenerationRequest? intent,
+    String? routeDigest,
+  }) {
+    final schema = generationSchemaFor(
+      channelType: config.channelType,
+      modelId: config.modelId,
+      tag: config.tag,
+      wireProtocol: config.wireProtocol,
+      profile: config.generationProfile,
+    );
+    if (!canProcessImage(config) ||
+        schema.configurationDiagnostics.isNotEmpty ||
+        routeDigest != null && routeDigest != imageProcessingRouteDigest(config) ||
+        intent != null &&
+            (intent.modelRowId != config.id ||
+                intent.channelRowId != config.channelId ||
+                !intent.matches(
+                  model: config.modelId,
+                  vendor: config.channelType,
+                  schema: schema,
+                ))) {
+      throw LLMApiException(
+        'The selected route changed or no longer supports image processing.',
+        statusCode: 409,
+      );
+    }
+  }
 
   /// The native image protocol serving this target — the model's pinned
   /// choice, else what auto resolves to (the vendor's first entry serving

@@ -55,6 +55,8 @@ Required reading before touching the subsystem each one covers.
 * **[Generation parameters and forms](architecture/generation-parameters.md)** —
   typed schemas, native alias profiles, request/task compatibility, isolated drafts,
   validation and extensible image/video editors within the existing design system.
+* **[Image decomposition tasks](architecture/image-decomposition.md)** documents
+  cutout, segmentation, layer checkpoints, recovery, and candidate retention.
 * **[Prompt Assistant context management](architecture/assistant-context.md)** —
   the elide/compact layers, the `context_window` tri-state, and how
   knowledge-base reads are budgeted and paged.

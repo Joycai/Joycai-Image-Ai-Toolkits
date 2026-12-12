@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
@@ -11,7 +12,9 @@ import 'package:uuid/uuid.dart';
 import '../../core/file_utils.dart';
 import '../../core/image_magic.dart';
 import '../../core/video_magic.dart';
+import '../../models/image_decomposition_task_data.dart';
 import '../../models/image_layer.dart';
+import '../../models/image_processing.dart';
 import '../../models/llm_model.dart';
 import '../../models/prompt.dart';
 import '../../models/task_item.dart';
@@ -20,19 +23,27 @@ import '../assistant/prompt_optimizer_agent.dart';
 import '../db/database_service.dart';
 import '../db/repositories/cookie_repository.dart';
 import '../db/repositories/image_layer_repository.dart';
+import '../db/repositories/task_repository.dart';
 import '../db/repositories/usage_repository.dart';
 import '../files/directory_access_service.dart';
 import '../files/persistent_media_service.dart';
 import '../llm/generation/generation_execution_context.dart';
 import '../llm/generation/generation_profile_store.dart';
+import '../llm/generation/generation_request.dart';
+import '../llm/generation/generation_schema.dart';
+import '../llm/generation/generation_value.dart';
 import '../llm/image_batch_session.dart';
 import '../llm/image_compression.dart';
 import '../llm/image_job.dart';
 import '../llm/job_poll.dart';
+import '../llm/llm_config_resolver.dart' show LLMConfigException;
+import '../llm/llm_dispatcher.dart';
 import '../llm/llm_service.dart';
 import '../llm/llm_types.dart';
 import '../llm/model_descriptor.dart';
+import '../llm/model_routes.dart';
 import '../llm/output_spec.dart' show reportedCostOf;
+import '../media/image_processing_workspace_service.dart';
 import '../media/web_scraper_service.dart';
 import '../privacy/ai_consent_service.dart';
 import 'ai_rename_agent.dart';
@@ -46,6 +57,7 @@ export '../../models/task_item.dart';
 
 part 'task_executors.dart';
 part 'image_batch_tasks.dart';
+part 'image_decomposition_tasks.dart';
 
 class TaskQueueService extends ChangeNotifier {
   /// Never edited in place: every change goes through [_setQueue], so the
@@ -56,6 +68,9 @@ class TaskQueueService extends ChangeNotifier {
   Future<void> _batchSerial = Future.value();
   final Map<String, Future<void>> _batchRefreshes = {};
   final Set<String> _batchCancels = {};
+  Future<void> _decompositionSerial = Future.value();
+  final _decompositionRuns = <String, Completer<void>>{};
+  final _decompositionFinishing = <String>{};
   DateTime? _lastBatchSubmit;
   final Future<ImageBatchSession> Function(TaskItem)? batchSessionFactory;
   final Future<Map<String, dynamic>> Function(TaskItem)? batchPayloadBuilder;
@@ -151,9 +166,11 @@ class TaskQueueService extends ChangeNotifier {
     this.batchPayloadBuilder,
     PersistentMediaService? mediaStorage,
     bool? preserveTaskInputs,
+    ImageProcessingService? imageProcessing,
   }) : _db = database ?? DatabaseService(),
        _media = mediaStorage ?? PersistentMediaService.instance,
        _preserveTaskInputs = preserveTaskInputs ?? (defaultTargetPlatform == TargetPlatform.macOS),
+       _imageProcessing = imageProcessing ?? ImageProcessingService(database: database),
        _llm = LLMService(database: database) {
     _loadFuture = _loadRecentTasks();
   }
@@ -165,6 +182,8 @@ class TaskQueueService extends ChangeNotifier {
   final LLMService _llm;
   final PersistentMediaService _media;
   final bool _preserveTaskInputs;
+  final ImageProcessingService _imageProcessing;
+  TaskRepository get _tasks => TaskRepository(db: _db);
 
   /// How many tasks come back from the database on launch.
   ///
@@ -182,6 +201,9 @@ class TaskQueueService extends ChangeNotifier {
     }
     await _db.cleanupStuckTasks();
     final tasks = await _relabelled(await _db.getRecentTasks(reloadLimit));
+    if (tasks.any((task) => task.type == TaskType.imageDecomposition)) {
+      await _cleanOrphanedDecompositionFiles();
+    }
     if (_preserveTaskInputs) {
       for (var i = 0; i < tasks.length; i++) {
         final task = tasks[i];
@@ -280,7 +302,10 @@ class TaskQueueService extends ChangeNotifier {
     int? channelColor;
     var taskParams = Map<String, dynamic>.of(params);
 
-    if (modelIdentifier is int || type == TaskType.imageProcess || type == TaskType.videoGenerate) {
+    if (modelIdentifier is int ||
+        type == TaskType.imageProcess ||
+        type == TaskType.videoGenerate ||
+        type == TaskType.imageDecomposition) {
       modelDbId = modelIdentifier is int ? modelIdentifier : null;
       // Fetch model and channel info for visual continuity in history
       final models = await _db.getModels();
@@ -317,6 +342,16 @@ class TaskQueueService extends ChangeNotifier {
       imagePaths = snapshot.images;
       taskParams = snapshot.parameters;
     }
+    if (type == TaskType.imageDecomposition) {
+      final intent = GenerationRequest.fromTask(taskParams);
+      if (intent == null || intent.modelRowId != modelDbId || modelDbId == null) {
+        throw const DecompositionFailure('configurationChanged');
+      }
+      final data = ImageDecompositionTaskData.fromJson(
+        taskParams[ImageDecompositionTaskData.key] as Map<String, dynamic>,
+      );
+      await _loadDecompositionSource(intent, data);
+    }
     if (_disposed) return;
 
     final task = TaskItem(
@@ -343,6 +378,8 @@ class TaskQueueService extends ChangeNotifier {
       task.addLog('AI Batch Rename task created for ${imagePaths.length} files using $modelIdStr.');
     } else if (type == TaskType.videoGenerate) {
       task.addLog('Video generation task created using $modelIdStr.');
+    } else if (type == TaskType.imageDecomposition) {
+      task.addLog('Image processing task created using $modelIdStr.');
     }
 
     if (task.isBatch) await _prepareBatchTask(task);
@@ -366,6 +403,7 @@ class TaskQueueService extends ChangeNotifier {
   Future<void> get ready => _loadFuture;
 
   Future<void> cancelTask(String taskId) async {
+    if (_decompositionFinishing.contains(taskId)) return;
     final batch = _queue.where((t) => t.id == taskId && t.isBatch).firstOrNull;
     if (batch != null) {
       await _cancelBatchTask(batch);
@@ -421,7 +459,12 @@ class TaskQueueService extends ChangeNotifier {
   }
 
   /// Re-queues a failed or cancelled task for another attempt.
-  Future<void> retryTask(String taskId) async {
+  Future<void> retryTask(String taskId, {bool confirmDecompositionResend = false}) async {
+    final decomposition = await _decompositionTaskForAction(taskId);
+    if (decomposition != null) {
+      await _retryDecomposition(taskId, confirmResend: confirmDecompositionResend);
+      return;
+    }
     final index = _queue.indexWhere((t) => t.id == taskId);
     if (index == -1) return;
     final task = _queue[index];
@@ -453,16 +496,23 @@ class TaskQueueService extends ChangeNotifier {
   }
 
   Future<void> _requeue(TaskItem task) async {
-    task.error = null;
-    task.warnings = [];
-    task.status = TaskStatus.pending;
-    task.progress = null;
-    task.startTime = null;
-    task.endTime = null;
-    task.addLog('Task re-queued by user.');
+    _prepareRequeue(task);
     await _db.saveTask(task);
     _notify();
     _attemptNextExecution();
+  }
+
+  void _prepareRequeue(TaskItem task) {
+    task.error = null;
+    task.warnings = [];
+    task.status = TaskStatus.pending;
+    final decomposition = task.decomposition;
+    task.progress = decomposition == null
+        ? null
+        : decomposition.completed / decomposition.steps.length;
+    task.startTime = null;
+    task.endTime = null;
+    task.addLog('Task re-queued by user.');
   }
 
   /// Removes a finished task — completed, failed or cancelled — from the
@@ -477,6 +527,10 @@ class TaskQueueService extends ChangeNotifier {
   /// An id that is not in the queue at all only has its row deleted — a stale
   /// row is still worth clearing.
   Future<void> removeTask(String taskId) async {
+    if (await _decompositionTaskForAction(taskId) != null) {
+      await _removeDecomposition(taskId);
+      return;
+    }
     final index = _queue.indexWhere((t) => t.id == taskId);
     if (index != -1) {
       final status = _queue[index].status;
@@ -508,7 +562,7 @@ class TaskQueueService extends ChangeNotifier {
       final nextTask = _queue.firstWhere((task) => task.status == TaskStatus.pending);
 
       _runningCount++;
-      _startProgressTimer();
+      if (nextTask.type != TaskType.imageDecomposition) _startProgressTimer();
       _executeTask(nextTask);
       _attemptNextExecution();
     } catch (e) {
@@ -523,6 +577,9 @@ class TaskQueueService extends ChangeNotifier {
       return;
     }
 
+    final decompositionRun = task.type == TaskType.imageDecomposition ? Completer<void>() : null;
+    var decompositionSucceeded = false;
+    if (decompositionRun != null) _decompositionRuns[task.id] = decompositionRun;
     task.error = null;
     task.imagePreview = null;
     task.status = TaskStatus.processing;
@@ -554,17 +611,19 @@ class TaskQueueService extends ChangeNotifier {
         await _executeAiRenameTask(task);
       } else if (task.type == TaskType.videoGenerate) {
         await _executeVideoGenerateTask(task);
+      } else if (task.type == TaskType.imageDecomposition) {
+        await _executeImageDecompositionTask(task);
       }
 
       if (task.status != TaskStatus.cancelled) {
-        task.status = TaskStatus.completed;
-        _emit(task.id, TaskEventType.statusChanged, task.status);
-        task.addLog('Task completed successfully.');
-        onLogAdded?.call(
-          'Task ${task.id.substring(0, 8)} finished.',
-          level: 'SUCCESS',
-          taskId: task.id,
-        );
+        if (decompositionRun == null) {
+          task.status = TaskStatus.completed;
+          _emit(task.id, TaskEventType.statusChanged, task.status);
+          task.addLog('Task completed successfully.');
+          _reportTaskCompletion(task);
+        } else {
+          decompositionSucceeded = true;
+        }
       }
     } catch (e) {
       if (task.type == TaskType.imageProcess && e is LLMApiException && e.isJobEnded) {
@@ -585,7 +644,9 @@ class TaskQueueService extends ChangeNotifier {
             task.status = TaskStatus.failed;
           }
         }
-        task.error = taskFailure(e);
+        task.error = e is DecompositionFailure
+            ? {'code': e.code, 'message': e.toString(), 'retrySafe': false}
+            : taskFailure(e);
         _emit(task.id, TaskEventType.statusChanged, task.status);
         _emit(task.id, TaskEventType.error, e.toString());
         task.addLog('Error: ${e.toString()}');
@@ -600,17 +661,72 @@ class TaskQueueService extends ChangeNotifier {
       if (task.isTerminal) task.endTime = DateTime.now();
 
       // Update Estimation Checkpoint
-      if (!task.isBatch && task.status == TaskStatus.completed && task.modelDbId != null) {
+      if (!task.isBatch &&
+          task.type != TaskType.imageDecomposition &&
+          task.status == TaskStatus.completed &&
+          task.modelDbId != null) {
         unawaited(_handleEstimationCheckpoint(task.modelDbId!));
       }
 
-      _runningCount--;
-      await _db.saveTask(task);
-      if (task.isTerminal) onTaskFinished?.call(task);
-      if (task.isBatch) _scheduleBatchPoll();
-      _notify();
-      _attemptNextExecution();
+      if (decompositionRun == null) _runningCount--;
+      try {
+        var saved = false;
+        try {
+          if (decompositionSucceeded) {
+            _decompositionFinishing.add(task.id);
+            final completed = TaskItem.fromMap(task.toMap())
+              ..status = TaskStatus.completed
+              ..endTime = DateTime.now()
+              ..addLog('Task completed successfully.');
+            _completeDecomposition(completed);
+            await _db.saveTask(completed);
+            task
+              ..status = completed.status
+              ..endTime = completed.endTime
+              ..logs = completed.logs;
+            task.parameters
+              ..clear()
+              ..addAll(completed.parameters);
+          } else {
+            await _db.saveTask(task);
+          }
+          saved = true;
+        } catch (error) {
+          if (decompositionRun == null) rethrow;
+          if (task.status != TaskStatus.cancelled) task.status = TaskStatus.failed;
+          task.endTime ??= DateTime.now();
+          task.error = taskFailure(error);
+          task.addLog('Could not save image processing task state: $error');
+          _emit(task.id, TaskEventType.statusChanged, task.status);
+          _emit(task.id, TaskEventType.error, error.toString());
+        }
+        if (saved && task.isTerminal) {
+          if (decompositionRun != null && task.status == TaskStatus.completed) {
+            _emit(task.id, TaskEventType.statusChanged, task.status);
+            _reportTaskCompletion(task);
+          }
+          onTaskFinished?.call(task);
+        }
+      } finally {
+        if (decompositionRun != null) {
+          _decompositionFinishing.remove(task.id);
+          _runningCount--;
+          _decompositionRuns.remove(task.id);
+          decompositionRun.complete();
+        }
+        if (task.isBatch) _scheduleBatchPoll();
+        _notify();
+        _attemptNextExecution();
+      }
     }
+  }
+
+  void _reportTaskCompletion(TaskItem task) {
+    onLogAdded?.call(
+      'Task ${task.id.substring(0, 8)} finished.',
+      level: 'SUCCESS',
+      taskId: task.id,
+    );
   }
 
   Future<void> _handleEstimationCheckpoint(int modelDbId) async {
@@ -650,7 +766,10 @@ class TaskQueueService extends ChangeNotifier {
     final models = _cachedModelsForProgress!;
 
     for (final task in _queue) {
-      if (!task.isBatch && task.status == TaskStatus.processing && task.startTime != null) {
+      if (!task.isBatch &&
+          task.type != TaskType.imageDecomposition &&
+          task.status == TaskStatus.processing &&
+          task.startTime != null) {
         hasActive = true;
         // Find checkpoint for this model
         final model = models.cast<LLMModel?>().firstWhere(

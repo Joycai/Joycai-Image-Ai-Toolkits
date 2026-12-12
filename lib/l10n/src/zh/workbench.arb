@@ -1466,5 +1466,20 @@
   "ipBadOutput": "模型未返回可用图像。",
   "ipBadAlpha": "返回图像的透明度不符合要求。",
   "ipBadAlignment": "返回画布的比例与原图不一致。",
-  "ipFailed": "处理失败。请检查模型配置或重试。"
+  "ipFailed": "处理失败。请检查模型配置或重试。",
+  "ipRetryRemaining": "重试失败项并继续",
+  "ipRestart": "重新开始",
+  "ipOpenCandidate": "查看候选",
+  "ipDiscardCandidate": "放弃候选",
+  "ipViewWorkspace": "查看工作区",
+  "ipRelink": "重新关联原图",
+  "ipSavedSteps": "已保存的步骤",
+  "ipInputChanged": "原图不可用或已变化，请重新关联同一张图后继续。",
+  "ipOutputMissing": "有已保存的结果文件缺失。",
+  "ipBaseChanged": "当前版本已变化，请基于当前版本生成新候选。",
+  "ipRateLimited": "请求达到服务限额，请稍后重试。",
+  "ipRouteChanged": "请检查原模型、线路和凭据后继续。",
+  "ipAlreadyRunning": "这张图在当前模式下已有任务排队或运行。",
+  "ipResendCost": "重新发送这一步可能产生额外费用。",
+  "ipConfirmResend": "重新发送"
 }

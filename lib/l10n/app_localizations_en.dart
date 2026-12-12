@@ -7665,4 +7665,51 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ipFailed => 'Processing failed. Check the model or try again.';
+
+  @override
+  String get ipRetryRemaining => 'Retry failed step and continue';
+
+  @override
+  String get ipRestart => 'Start over';
+
+  @override
+  String get ipOpenCandidate => 'Review candidate';
+
+  @override
+  String get ipDiscardCandidate => 'Discard candidate';
+
+  @override
+  String get ipViewWorkspace => 'Open workspace';
+
+  @override
+  String get ipRelink => 'Relink original';
+
+  @override
+  String get ipSavedSteps => 'Saved steps';
+
+  @override
+  String get ipInputChanged =>
+      'The original is unavailable or has changed. Relink the same image to continue.';
+
+  @override
+  String get ipOutputMissing => 'A saved output is missing.';
+
+  @override
+  String get ipBaseChanged =>
+      'The current version changed. Generate a new candidate from that version.';
+
+  @override
+  String get ipRateLimited => 'The provider rate limit was reached. Try again in a moment.';
+
+  @override
+  String get ipRouteChanged => 'Check the original model, route and credentials before continuing.';
+
+  @override
+  String get ipAlreadyRunning => 'Processing is already queued for this image and mode.';
+
+  @override
+  String get ipResendCost => 'Sending this step again may incur another charge.';
+
+  @override
+  String get ipConfirmResend => 'Resend step';
 }

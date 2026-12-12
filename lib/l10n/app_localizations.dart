@@ -13390,6 +13390,96 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Processing failed. Check the model or try again.'**
   String get ipFailed;
+
+  /// No description provided for @ipRetryRemaining.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry failed step and continue'**
+  String get ipRetryRemaining;
+
+  /// No description provided for @ipRestart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start over'**
+  String get ipRestart;
+
+  /// No description provided for @ipOpenCandidate.
+  ///
+  /// In en, this message translates to:
+  /// **'Review candidate'**
+  String get ipOpenCandidate;
+
+  /// No description provided for @ipDiscardCandidate.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard candidate'**
+  String get ipDiscardCandidate;
+
+  /// No description provided for @ipViewWorkspace.
+  ///
+  /// In en, this message translates to:
+  /// **'Open workspace'**
+  String get ipViewWorkspace;
+
+  /// No description provided for @ipRelink.
+  ///
+  /// In en, this message translates to:
+  /// **'Relink original'**
+  String get ipRelink;
+
+  /// No description provided for @ipSavedSteps.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved steps'**
+  String get ipSavedSteps;
+
+  /// No description provided for @ipInputChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'The original is unavailable or has changed. Relink the same image to continue.'**
+  String get ipInputChanged;
+
+  /// No description provided for @ipOutputMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'A saved output is missing.'**
+  String get ipOutputMissing;
+
+  /// No description provided for @ipBaseChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'The current version changed. Generate a new candidate from that version.'**
+  String get ipBaseChanged;
+
+  /// No description provided for @ipRateLimited.
+  ///
+  /// In en, this message translates to:
+  /// **'The provider rate limit was reached. Try again in a moment.'**
+  String get ipRateLimited;
+
+  /// No description provided for @ipRouteChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the original model, route and credentials before continuing.'**
+  String get ipRouteChanged;
+
+  /// No description provided for @ipAlreadyRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'Processing is already queued for this image and mode.'**
+  String get ipAlreadyRunning;
+
+  /// No description provided for @ipResendCost.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending this step again may incur another charge.'**
+  String get ipResendCost;
+
+  /// No description provided for @ipConfirmResend.
+  ///
+  /// In en, this message translates to:
+  /// **'Resend step'**
+  String get ipConfirmResend;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

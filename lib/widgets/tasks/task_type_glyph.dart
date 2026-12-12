@@ -19,5 +19,6 @@ extension TaskTypeGlyph on TaskType {
     TaskType.promptRefine => Icons.auto_fix_high,
     TaskType.aiRename => Icons.drive_file_rename_outline,
     TaskType.videoGenerate => Icons.movie_outlined,
+    TaskType.imageDecomposition => Icons.layers_outlined,
   };
 }

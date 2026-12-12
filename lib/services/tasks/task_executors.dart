@@ -1,5 +1,9 @@
 part of 'task_queue_service.dart';
 
+extension _ImageDecompositionExecutor on TaskQueueService {
+  Future<void> _executeImageDecompositionTask(TaskItem task) => _runDecomposition(task);
+}
+
 /// Overall bound on a video job: every poll, and the download after it.
 const Duration _videoJobDeadline = Duration(minutes: 30);
 

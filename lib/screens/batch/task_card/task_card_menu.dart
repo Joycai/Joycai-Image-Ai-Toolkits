@@ -69,13 +69,19 @@ class _TaskMenuButtonState extends State<TaskMenuButton> {
     final queue = Provider.of<AppState>(context, listen: false).taskQueue;
 
     final canCancel = _isActive(task);
+    final decomposition = task.decomposition;
     final canRetry =
-        task.canRemove && (task.status == TaskStatus.failed || task.status == TaskStatus.cancelled);
+        task.canRemove &&
+        (task.type != TaskType.imageDecomposition ||
+            decomposition != null &&
+                decomposition.disposition != DecompositionDisposition.discarded) &&
+        (task.status == TaskStatus.failed || task.status == TaskStatus.cancelled);
     final canRemove = _isTerminal(task);
     final videoResults = task.resultPaths.where(
       (path) => AppConstants.isVideoFile(path) && File(path).existsSync(),
     );
-    final hasPrompt = task.generationOptions.containsKey('prompt');
+    final hasPrompt =
+        task.type != TaskType.imageDecomposition && task.generationOptions.containsKey('prompt');
 
     setState(() => _open = true);
     await showAppGlassMenuBelow(
@@ -91,6 +97,12 @@ class _TaskMenuButtonState extends State<TaskMenuButton> {
             if (mounted) TaskLogDialog.show(context, task);
           },
         ),
+        if (task.decomposition != null)
+          AppGlassMenuItem(
+            icon: Icons.layers_outlined,
+            label: l10n.ipViewWorkspace,
+            onSelected: () => _openDecompositionWorkspace(context, task),
+          ),
         if (task.canRefresh && !queue.isBatchRefreshing(task.id))
           AppGlassMenuItem(
             icon: Icons.sync,
@@ -106,8 +118,12 @@ class _TaskMenuButtonState extends State<TaskMenuButton> {
         if (canRetry)
           AppGlassMenuItem(
             icon: Icons.refresh,
-            label: task.isBatch ? l10n.batchRetry : l10n.retryTask,
-            onSelected: () => queue.retryTask(task.id),
+            label: task.isBatch
+                ? l10n.batchRetry
+                : task.type == TaskType.imageDecomposition
+                ? l10n.ipRetryRemaining
+                : l10n.retryTask,
+            onSelected: () => _retryTaskFromCard(context, queue, task),
           ),
         if (task.status == TaskStatus.completed && videoResults.isNotEmpty) ...[
           AppGlassMenuItem(

@@ -27,7 +27,7 @@ class _ProcessingPreview extends StatelessWidget {
               label: l10n.ipOriginal,
               emptyLabel: l10n.ipEmptySource,
               source: source,
-              images: [if (source != null) source!.png],
+              images: [if (source case final image? when image.png.isNotEmpty) image.png],
               pins: draft.marking ? draft.pins : const [],
               onMark: onMark,
             ),
@@ -221,14 +221,20 @@ class _ProcessingTile extends StatelessWidget {
               borderRadius: BorderRadius.circular(AppRadius.xs),
               child: ColoredBox(
                 color: colors.surface,
-                child: Image.memory(
-                  png,
-                  width: AppSize.large,
-                  height: AppSize.control,
-                  cacheWidth: 96,
-                  fit: BoxFit.contain,
-                  excludeFromSemantics: true,
-                ),
+                child: png.isEmpty
+                    ? const SizedBox(
+                        width: AppSize.large,
+                        height: AppSize.control,
+                        child: Icon(Icons.image_not_supported_outlined),
+                      )
+                    : Image.memory(
+                        png,
+                        width: AppSize.large,
+                        height: AppSize.control,
+                        cacheWidth: 96,
+                        fit: BoxFit.contain,
+                        excludeFromSemantics: true,
+                      ),
               ),
             ),
             const SizedBox(width: AppSpace.s6),

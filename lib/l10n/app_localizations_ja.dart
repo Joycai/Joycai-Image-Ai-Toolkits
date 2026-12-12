@@ -7417,4 +7417,49 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get ipFailed => '処理に失敗しました。モデル設定を確認するか、再試行してください。';
+
+  @override
+  String get ipRetryRemaining => '失敗した工程から再開';
+
+  @override
+  String get ipRestart => '最初からやり直す';
+
+  @override
+  String get ipOpenCandidate => '候補を確認';
+
+  @override
+  String get ipDiscardCandidate => '候補を破棄';
+
+  @override
+  String get ipViewWorkspace => '作業画面を開く';
+
+  @override
+  String get ipRelink => '元画像を再リンク';
+
+  @override
+  String get ipSavedSteps => '保存済みの工程';
+
+  @override
+  String get ipInputChanged => '元画像が見つからないか変更されています。同じ画像を再リンクしてください。';
+
+  @override
+  String get ipOutputMissing => '保存済みの結果ファイルが見つかりません。';
+
+  @override
+  String get ipBaseChanged => '現在のバージョンが変更されました。そのバージョンから新しい候補を生成してください。';
+
+  @override
+  String get ipRateLimited => 'プロバイダーのレート制限に達しました。しばらくしてから再試行してください。';
+
+  @override
+  String get ipRouteChanged => '元のモデル、ルート、認証情報を確認してから再開してください。';
+
+  @override
+  String get ipAlreadyRunning => 'この画像とモードの処理は待機中か実行中です。';
+
+  @override
+  String get ipResendCost => 'この工程を再送すると、追加料金が発生する場合があります。';
+
+  @override
+  String get ipConfirmResend => '工程を再送';
 }

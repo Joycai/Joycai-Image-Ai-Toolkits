@@ -78,14 +78,21 @@ class _FactsAndActions extends StatelessWidget {
         ? '${task.generationOptions['aspectRatio'] ?? ''} ${task.generationOptions['imageSize'] ?? ''}'
               .trim()
         : '';
-    final source = switch (task.imagePaths.length) {
-      0 => '',
-      1 => p.basename(task.imagePaths.first),
-      final n => '${p.basename(task.imagePaths.first)} +${n - 1}',
-    };
+    final decomposition = task.decomposition;
+    final source =
+        decomposition?.sourceName ??
+        switch (task.imagePaths.length) {
+          0 => '',
+          1 => p.basename(task.imagePaths.first),
+          final n => '${p.basename(task.imagePaths.first)} +${n - 1}',
+        };
 
     final rows = <(String, String, int)>[
       (l10n.model, task.modelId, 1),
+      if (decomposition != null) ...[
+        (l10n.wbImageProcessing, _decompositionLabel(task, l10n), 1),
+        (l10n.ipResult, l10n.ipRunProgress(decomposition.completed, decomposition.steps.length), 1),
+      ],
       if (task.generationOptions['videoTask'] == 'edit' ||
           task.generationOptions['videoTask'] == 'extend')
         (
@@ -127,6 +134,14 @@ class _FactsAndActions extends StatelessWidget {
     ].where((row) => row.$2.isNotEmpty);
 
     final actions = <Widget>[
+      if (decomposition != null)
+        AppButton(
+          label: l10n.ipViewWorkspace,
+          icon: Icons.layers_outlined,
+          size: AppButtonSize.compact,
+          variant: AppButtonVariant.secondary,
+          onPressed: () => _openDecompositionWorkspace(context, task),
+        ),
       // Before retry: on a video whose job was accepted, picking it back up
       // costs nothing, while a retry submits — and pays for — a new one.
       if (task.canRefresh)
@@ -147,15 +162,21 @@ class _FactsAndActions extends StatelessWidget {
           variant: AppButtonVariant.secondary,
           onPressed: () => queue.resumeVideoJob(task.id),
         ),
-      if (task.canRemove && (failed || task.status == TaskStatus.cancelled))
+      if (task.canRemove &&
+          decomposition?.disposition != DecompositionDisposition.discarded &&
+          (failed || task.status == TaskStatus.cancelled))
         AppButton(
-          label: task.isBatch ? l10n.batchRetry : l10n.retryTask,
+          label: task.isBatch
+              ? l10n.batchRetry
+              : task.type == TaskType.imageDecomposition
+              ? l10n.ipRetryRemaining
+              : l10n.retryTask,
           icon: Icons.refresh,
           size: AppButtonSize.compact,
           // A failure's retry is the solid error fill (`B2`); a cancellation
           // is not a fault, so its retry is the neutral outline.
           variant: failed ? AppButtonVariant.destructive : AppButtonVariant.secondary,
-          onPressed: () => queue.retryTask(task.id),
+          onPressed: () => _retryTaskFromCard(context, queue, task),
         ),
       if (failed && task.logs.isNotEmpty)
         AppButton(
@@ -252,12 +273,23 @@ class _DetailPanes extends StatelessWidget {
     final mono = _mono11(context).copyWith(height: AppType.looseHeight, color: scheme.onSurface);
     final dash = Text('—', style: mono.copyWith(color: scheme.outline));
 
+    final decomposition = task.decomposition;
     // The prompt is already in the fact table beside this card.
-    final params = [
-      for (final entry in task.generationOptions.entries)
-        if (entry.key != 'generation' && entry.key != 'prompt' && '${entry.value ?? ''}'.isNotEmpty)
-          '${entry.key}: ${entry.value}',
-    ];
+    final params = task.type == TaskType.imageDecomposition
+        ? [
+            if (decomposition != null) ...[
+              for (final target in decomposition.targets)
+                target.isBackground ? l10n.ipBackground : target.subject,
+              if (decomposition.correction.isNotEmpty) decomposition.correction,
+            ],
+          ]
+        : [
+            for (final entry in task.generationOptions.entries)
+              if (entry.key != 'generation' &&
+                  entry.key != 'prompt' &&
+                  '${entry.value ?? ''}'.isNotEmpty)
+                '${entry.key}: ${entry.value}',
+          ];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -276,42 +308,44 @@ class _DetailPanes extends StatelessWidget {
                 ),
         ),
         const SizedBox(height: AppSpace.s10),
-        _PaneCard(
-          caption: l10n.outputPaths,
-          trailing: task.resultPaths.isEmpty
-              ? null
-              : AppButton(
-                  label: l10n.openInFolder,
-                  icon: Icons.folder_open,
-                  size: AppButtonSize.compact,
-                  variant: AppButtonVariant.text,
-                  onPressed: () => FileUtils.openFolder(task.resultPaths.first),
-                ),
-          child: task.resultPaths.isEmpty
-              ? (task.status == TaskStatus.failed
-                    ? Text(
-                        l10n.taskNoOutputsFailed,
-                        style: mono.copyWith(color: scheme.onSurfaceVariant),
-                      )
-                    : dash)
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (final path in task.resultPaths)
-                      InkWell(
-                        borderRadius: BorderRadius.circular(AppRadius.xs),
-                        onTap: () => FileUtils.openPath(path),
-                        child: Text(
-                          p.basename(path),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: mono,
+        if (task.type != TaskType.imageDecomposition) ...[
+          _PaneCard(
+            caption: l10n.outputPaths,
+            trailing: task.resultPaths.isEmpty
+                ? null
+                : AppButton(
+                    label: l10n.openInFolder,
+                    icon: Icons.folder_open,
+                    size: AppButtonSize.compact,
+                    variant: AppButtonVariant.text,
+                    onPressed: () => FileUtils.openFolder(task.resultPaths.first),
+                  ),
+            child: task.resultPaths.isEmpty
+                ? (task.status == TaskStatus.failed
+                      ? Text(
+                          l10n.taskNoOutputsFailed,
+                          style: mono.copyWith(color: scheme.onSurfaceVariant),
+                        )
+                      : dash)
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final path in task.resultPaths)
+                        InkWell(
+                          borderRadius: BorderRadius.circular(AppRadius.xs),
+                          onTap: () => FileUtils.openPath(path),
+                          child: Text(
+                            p.basename(path),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: mono,
+                          ),
                         ),
-                      ),
-                  ],
-                ),
-        ),
-        const SizedBox(height: AppSpace.s10),
+                    ],
+                  ),
+          ),
+          const SizedBox(height: AppSpace.s10),
+        ],
         _PaneCard(
           caption: l10n.executionLogs,
           trailing: task.logs.isEmpty

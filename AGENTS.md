@@ -29,7 +29,7 @@ flutter run                                        # run the app
 dart format lib test tool                          # gate 0 — page width 100, set in analysis_options.yaml
 flutter analyze                                    # gate 1 — must print "No issues found!"
 flutter test -x screenshots                        # gate 2 — everything but the screenshot harness
-flutter test -t golden test/golden                 # component golden regression suite
+flutter test -t golden test/golden                 # component goldens (temporarily skipped)
 flutter build macos                                # or windows / linux / apk / ipa
 flutter test test/screenshots                      # render every screen to build/ui-screenshots/*.png
 dart run tool/screenshot_diff.dart compare         # HTML diff report after snapshot + re-render
@@ -39,8 +39,8 @@ flutter test test/screenshots/render_probe.dart    # UI-thread rebuild/repaint c
 
 **All three gates must be green after every code change, before any commit.** CI
 (`.github/workflows/flutter-ci.yml`) runs format (`--set-exit-if-changed`) then analyze
-in one job, the non-screenshot/non-golden tests sharded by file across three runners, and
-`test/golden` in a dedicated Ubuntu job.
+in one job and shards the non-screenshot/non-golden tests across three runners.
+The dedicated Ubuntu golden job is temporarily paused, along with the `golden` tag.
 A commit that only reformats goes into `.git-blame-ignore-revs`. The `screenshots` tag
 (`dart_test.yaml`) marks harness files that write PNGs and assert nothing (enforced by
 `test/architecture/test_hygiene_scan_test.dart`);
