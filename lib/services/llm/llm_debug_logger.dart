@@ -259,6 +259,18 @@ class LLMDebugLogger {
     } catch (_) {}
   }
 
+  /// Record an additional wire attempt within the same logical request log.
+  static Future<void> appendRetryRequest(LLMDebugLog? log, Map<String, dynamic> request) async {
+    if (log == null) return;
+    await appendLine(
+      log,
+      '--- RETRY REQUEST ---\n'
+      'Body bytes: ${_bodyBytes(request['body'])}\n'
+      '${_sanitize(request)}\n'
+      '--- RETRY RESPONSE ---',
+    );
+  }
+
   /// A base64-looking run at least this long is replaced in logged lines.
   /// The same threshold [_sanitize] truncates request strings at.
   static const int base64RunThreshold = _maxStringChars;

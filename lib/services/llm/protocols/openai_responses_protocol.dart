@@ -768,8 +768,8 @@ class OpenAIResponsesProtocol implements ChatProtocol {
     final payload = request.payload;
 
     final client = config.createClient();
+    LLMDebugLog? debugFile;
     try {
-      LLMDebugLog? debugFile;
       if (LLMDebugLogger.enabled) {
         debugFile = await LLMDebugLogger.startLog(config.modelId, 'OpenAI (Responses)', {
           'url': redactUrl(url),
@@ -778,12 +778,11 @@ class OpenAIResponsesProtocol implements ChatProtocol {
         });
       }
       final response = await http.Response.fromStream(
-        await _send(client, url, headers, request, options, logger),
+        await _send(client, url, headers, request, options, logger, debugFile),
       );
       if (debugFile != null) {
         await LLMDebugLogger.appendLine(debugFile, 'Status: ${response.statusCode}');
         await LLMDebugLogger.appendLine(debugFile, 'Body: ${response.body}');
-        await LLMDebugLogger.finish(debugFile);
       }
       final data = decodeJsonBody(response, apiName: _apiName, checkEnvelope: false);
       if (request.historyDigest != null &&
@@ -801,6 +800,7 @@ class OpenAIResponsesProtocol implements ChatProtocol {
       );
     } finally {
       client.close();
+      await LLMDebugLogger.finish(debugFile);
     }
   }
 
@@ -838,7 +838,7 @@ class OpenAIResponsesProtocol implements ChatProtocol {
 
     final http.StreamedResponse response;
     try {
-      response = await _send(client, url, headers, request, options, logger);
+      response = await _send(client, url, headers, request, options, logger, debugFile);
     } catch (_) {
       client.close();
       await LLMDebugLogger.finish(debugFile);
@@ -846,21 +846,23 @@ class OpenAIResponsesProtocol implements ChatProtocol {
     }
 
     if (response.statusCode != 200) {
-      final body = await response.stream.bytesToString();
-      if (debugFile != null) {
+      try {
+        final body = await response.stream.bytesToString();
         await LLMDebugLogger.appendLine(debugFile, 'Error Status: ${response.statusCode}');
         await LLMDebugLogger.appendLine(debugFile, 'Error Body: $body');
+        throw LLMApiException(
+          '$_apiName Stream Request failed: ${response.statusCode} '
+          '(${redactUrl(url)}) - '
+          '${body.length > 500 ? '${body.substring(0, 500)}…' : body}',
+          statusCode: response.statusCode,
+          retryAfter: parseRetryAfter(response.headers),
+        );
+      } finally {
+        client.close();
         await LLMDebugLogger.finish(debugFile);
       }
-      client.close();
-      throw LLMApiException(
-        '$_apiName Stream Request failed: ${response.statusCode} '
-        '(${redactUrl(url)}) - '
-        '${body.length > 500 ? '${body.substring(0, 500)}…' : body}',
-        statusCode: response.statusCode,
-        retryAfter: parseRetryAfter(response.headers),
-      );
     }
+    await LLMDebugLogger.appendLine(debugFile, 'Status: ${response.statusCode}');
 
     final assembler = ResponsesStreamAssembler(
       sentEffort: (payload['reasoning'] as Map?)?['effort'] as String?,
@@ -931,6 +933,7 @@ class OpenAIResponsesProtocol implements ChatProtocol {
     _ResponsesRequest request,
     Map<String, dynamic>? options,
     LLMLogger? logger,
+    LLMDebugLog? debugFile,
   ) async {
     Future<http.StreamedResponse> send(Map<String, dynamic> payload) => client.send(
       trackBodySent(
@@ -954,18 +957,32 @@ class OpenAIResponsesProtocol implements ChatProtocol {
       }
       final bytes = await response.stream.toBytes();
       final error = _responsesError(bytes);
-      if (_unsupportedResponsesSession(error)) {
-        throw LLMServerSessionUnsupported(response.statusCode);
-      }
+      final unsupported = _unsupportedResponsesSession(error);
       final previousId = payload['previous_response_id'];
-      if (mayHaveStaleAnchor &&
+      final retry =
+          !unsupported &&
+          mayHaveStaleAnchor &&
           previousId is String &&
-          _rejectedResponsesAnchor(error, previousId)) {
+          _rejectedResponsesAnchor(error, previousId);
+      if (debugFile != null && (unsupported || retry)) {
+        await LLMDebugLogger.appendLine(debugFile, 'Status: ${response.statusCode}');
+        await LLMDebugLogger.appendLine(
+          debugFile,
+          'Body: ${utf8.decode(bytes, allowMalformed: true)}',
+        );
+      }
+      if (unsupported) throw LLMServerSessionUnsupported(response.statusCode);
+      if (retry) {
         logger?.call(
           'Stored Responses turn unavailable. Replaying conversation history.',
           level: 'WARN',
         );
         payload = request.fullPayload;
+        await LLMDebugLogger.appendRetryRequest(debugFile, {
+          'url': redactUrl(url),
+          'headers': headers,
+          'body': payload,
+        });
         continue;
       }
       return http.StreamedResponse(

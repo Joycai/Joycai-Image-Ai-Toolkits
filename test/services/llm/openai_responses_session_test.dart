@@ -2,13 +2,17 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:joycai_image_ai_toolkits/services/llm/llm_debug_logger.dart';
 import 'package:joycai_image_ai_toolkits/services/llm/llm_dispatcher.dart';
 import 'package:joycai_image_ai_toolkits/services/llm/llm_types.dart';
 import 'package:joycai_image_ai_toolkits/services/llm/responses_session_scope.dart';
 import 'package:joycai_image_ai_toolkits/services/llm/vendors/vendors.dart';
 
+import '../../support/private_data_dir.dart';
+
 void main() {
-  HttpOverrides.global = null;
+  usePrivateDataDir('responses_session');
+  setUpAll(() => HttpOverrides.global = null);
   late HttpServer server;
   final requests = <Map<String, dynamic>>[];
   late int Function(Map<String, dynamic>) statusFor;
@@ -167,6 +171,51 @@ void main() {
       expect(chunks.last.responsesSession?.id, 'resp_3');
     },
   );
+
+  test(
+    'debug log attributes continuation rejection and full replay to their own attempts',
+    () async {
+      final reply = await savedReply();
+      statusFor = (request) => request.containsKey('previous_response_id') ? 400 : 200;
+      final correlation = LLMLogCorrelation(contextId: 'responses', request: 1, leg: 0, attempt: 0);
+      LLMDebugLogger.enabled = true;
+      addTearDown(() => LLMDebugLogger.enabled = false);
+      await LLMDebugLogger.runCorrelated(
+        correlation,
+        () => dispatcher.generate(config(), [first, reply, followup]),
+      );
+      final log = await correlation.opened.single.file.readAsString();
+      expect(
+        log,
+        matches(
+          RegExp(
+            r'previous_response_id[\s\S]+Status: 400[\s\S]+previous_response_not_found'
+            r'[\s\S]+--- RETRY REQUEST ---[\s\S]+first[\s\S]+--- RETRY RESPONSE ---'
+            r'[\s\S]+Status: 200[\s\S]+Elapsed:',
+          ),
+        ),
+      );
+      expect(log, isNot(contains('Bearer test')));
+    },
+  );
+
+  test('a rejected storage request records its outcome and closes the debug log', () async {
+    statusFor = (_) => 400;
+    errorFor = (_) => {'param': 'store', 'code': 'unsupported_value'};
+    final correlation = LLMLogCorrelation(contextId: 'responses', request: 2, leg: 0, attempt: 0);
+    LLMDebugLogger.enabled = true;
+    addTearDown(() => LLMDebugLogger.enabled = false);
+    await expectLater(
+      LLMDebugLogger.runCorrelated(correlation, () => dispatcher.generate(config(), [first])),
+      throwsA(isA<LLMServerSessionUnsupported>()),
+    );
+    final log = await correlation.opened.single.file.readAsString();
+    expect(
+      log,
+      allOf(contains('Status: 400'), contains('unsupported_value'), contains('Elapsed:')),
+    );
+    expect(log, isNot(contains('--- RETRY REQUEST ---')));
+  });
 
   test('generic 404 does not resend conversation', () async {
     final reply = await savedReply();
