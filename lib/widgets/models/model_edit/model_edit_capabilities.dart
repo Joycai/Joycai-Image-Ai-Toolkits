@@ -274,10 +274,7 @@ extension _CapabilitySections on _ModelEditDialogState {
                 ),
                 if (_routeMode) ...[const SizedBox(height: AppSpace.s6), _webSearchMatrix(context)],
               ],
-              // Only the Interactions wire reads this switch; on any other
-              // face the row is absent, and the parked value is kept for the
-              // route the user set it on.
-              if (_onInteractionsFace) ...[
+              if (_onResponsesFace || _onInteractionsFace) ...[
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: AppSpace.s6),
                   child: Divider(height: 1),
@@ -298,7 +295,7 @@ extension _CapabilitySections on _ModelEditDialogState {
     final l10n = widget.l10n;
     return ModelEditToggleRow(
       title: l10n.serverSession,
-      description: l10n.serverSessionDesc,
+      description: _onResponsesFace ? l10n.responsesServerSessionDesc : l10n.serverSessionDesc,
       value: serverSession,
       onChanged: (v) => _rebuild(() => serverSession = v),
     );
@@ -440,8 +437,7 @@ extension _CapabilitySections on _ModelEditDialogState {
   bool get _reasoningSupported => _reasoningLadder.isNotEmpty;
 
   /// Whether the model's requests ride the Interactions wire — the
-  /// dispatcher's resolution, not a copy of it. The only wire that reads the
-  /// server-side session switch.
+  /// dispatcher's resolution, not a copy of it.
   bool get _onInteractionsFace {
     final routed = _routed;
     if (routed == null) return false;

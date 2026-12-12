@@ -2516,6 +2516,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get serverSession => 'Server-side sessions';
 
   @override
+  String get responsesServerSessionDesc =>
+      'Allow this provider to save and continue the conversation. Turning this off replays local history and leaves stored records on the server. Compatible providers must support this feature.';
+
+  @override
+  String get responsesServerSessionUnsupported =>
+      'This provider does not support server-side sessions. Turn off Server-side sessions in the model editor and try again.';
+
+  @override
   String get serverSessionDesc =>
       'Let Google keep this conversation\'s history and continue it on their servers. Off: the app stores the history and replays it with every request.';
 

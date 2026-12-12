@@ -159,7 +159,14 @@ extension _ProtocolSections on _ModelEditDialogState {
         wireProtocol: _activePin?.id,
         profile: generationProfile,
       ).capabilities,
-      onChanged: (v) => _rebuild(() => wireProtocol = v),
+      onChanged: (v) => _rebuild(() {
+        final wasResponses = _onResponsesFace;
+        final wasInteractions = _onInteractionsFace;
+        wireProtocol = v;
+        if (wasResponses != _onResponsesFace || wasInteractions != _onInteractionsFace) {
+          serverSession = false;
+        }
+      }),
     );
   }
 

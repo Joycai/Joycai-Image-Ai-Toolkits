@@ -434,6 +434,7 @@ class LLMService {
     List<Map<String, dynamic>>? rawResponseItems;
     List<Map<String, dynamic>>? rawInteractionSteps;
     String? interactionId;
+    ResponsesSessionLink? responsesSession;
     String? reasoningSignature;
 
     final stream = _dispatcher.generateStream(
@@ -526,6 +527,7 @@ class LLMService {
       if (chunk.rawInteractionSteps != null) {
         rawInteractionSteps = chunk.rawInteractionSteps;
       }
+      responsesSession = chunk.responsesSession ?? responsesSession;
       if (chunk.interactionId != null) {
         interactionId = chunk.interactionId;
       }
@@ -565,6 +567,7 @@ class LLMService {
       rawResponseItems: rawResponseItems,
       rawInteractionSteps: rawInteractionSteps,
       interactionId: interactionId,
+      responsesSession: cancelledMidStream ? null : responsesSession,
       // The producer of every replay carrier this turn captured: ④'s blocks,
       // a ①/DashScope reasoning field, ③'s raw parts and thought signatures,
       // ②'s output items, Interactions' raw steps and stored interaction id.

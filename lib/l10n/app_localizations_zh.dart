@@ -2428,6 +2428,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get serverSession => '服务端会话';
 
   @override
+  String get responsesServerSessionDesc => '允许当前服务商保存并续接对话。关闭后由应用重发本地历史，服务端已有记录会保留。兼容服务需支持此功能。';
+
+  @override
+  String get responsesServerSessionUnsupported => '当前服务商不支持服务端会话。请在模型编辑中关闭「服务端会话」后重试。';
+
+  @override
   String get serverSessionDesc => '让 Google 在其服务器上保存并续接这段对话的历史。关闭时由应用自存历史，每次请求完整重放。';
 
   @override
@@ -9839,6 +9845,13 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get serverSession => '伺服器端工作階段';
+
+  @override
+  String get responsesServerSessionDesc =>
+      '允許目前的服務商儲存並續接對話。關閉後由應用程式重送本機歷史，伺服器上的既有記錄會保留。相容服務須支援此功能。';
+
+  @override
+  String get responsesServerSessionUnsupported => '目前的服務商不支援伺服器端工作階段。請在模型編輯中關閉「伺服器端工作階段」後再試。';
 
   @override
   String get serverSessionDesc => '讓 Google 在其伺服器上儲存並續接這段對話的歷史。關閉時由應用程式自存歷史，每次請求完整重放。';

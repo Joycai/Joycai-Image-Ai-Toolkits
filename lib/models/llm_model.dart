@@ -56,11 +56,8 @@ class LLMModel {
   /// it never turns itself on.
   final bool enableWebSearch;
 
-  /// Let the server keep the conversation's history on the Interactions wire
-  /// (`store: true` + `previous_interaction_id`), off by default. Only read
-  /// by that wire — every other protocol ignores it — and parked per route
-  /// like the other route parameters. Off means the app stores and replays
-  /// the history itself (`store: false`).
+  /// Allow Gemini Interactions or OpenAI Responses to store and continue
+  /// the conversation. Defaults to off and is parked per route.
   final bool serverSession;
 
   /// Explicit wire-protocol selection (`WireProtocol.id` string), or null for

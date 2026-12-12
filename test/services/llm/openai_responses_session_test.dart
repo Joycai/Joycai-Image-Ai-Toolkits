@@ -1,0 +1,184 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:joycai_image_ai_toolkits/services/llm/llm_dispatcher.dart';
+import 'package:joycai_image_ai_toolkits/services/llm/llm_types.dart';
+import 'package:joycai_image_ai_toolkits/services/llm/vendors/vendors.dart';
+
+void main() {
+  HttpOverrides.global = null;
+  late HttpServer server;
+  final requests = <Map<String, dynamic>>[];
+  late int Function(Map<String, dynamic>) statusFor;
+  late Map<String, String> Function(int) errorFor;
+  late List<Map<String, dynamic>>? outputOverride;
+  final dispatcher = LLMDispatcher();
+  final first = LLMMessage(role: LLMRole.user, content: 'first');
+  final followup = LLMMessage(role: LLMRole.user, content: 'next');
+
+  LLMModelConfig config({bool store = true, int channelId = 1}) => LLMModelConfig(
+    modelId: 'gpt-5.5',
+    channelId: channelId,
+    channelType: Vendors.openAIRest,
+    endpoint: 'http://127.0.0.1:${server.port}/v1',
+    apiKey: 'test',
+    serverSession: store,
+    wireProtocol: WireProtocol.openaiResponses.id,
+  );
+
+  setUp(() async {
+    requests.clear();
+    statusFor = (_) => 200;
+    errorFor = (status) => {'code': status == 400 ? 'previous_response_not_found' : 'not_found'};
+    outputOverride = null;
+    server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((request) async {
+      final body = jsonDecode(await utf8.decoder.bind(request).join()) as Map<String, dynamic>;
+      requests.add(body);
+      final response = request.response;
+      final status = statusFor(body);
+      response.statusCode = status;
+      if (status != 200) {
+        response.write(jsonEncode({'error': errorFor(status)}));
+      } else {
+        final output =
+            outputOverride ??
+            [
+              {
+                'type': 'message',
+                'status': 'completed',
+                'content': [
+                  {'type': 'output_text', 'text': 'hello'},
+                ],
+              },
+            ];
+        final result = {
+          'id': 'resp_${requests.length}',
+          'status': 'completed',
+          'store': body['store'],
+          'output': output,
+        };
+        if (body['stream'] == true) {
+          for (final event in [
+            for (var i = 0; i < output.length; i++)
+              {'type': 'response.output_item.done', 'item': output[i], 'output_index': i},
+            {'type': 'response.completed', 'response': result},
+          ]) {
+            response.write('data: ${jsonEncode(event)}\n\n');
+          }
+        } else {
+          response.write(jsonEncode(result));
+        }
+      }
+      await response.close();
+    });
+  });
+  tearDown(() => server.close(force: true));
+
+  Future<LLMMessage> savedReply() async {
+    final response = await dispatcher.generate(config(), [first]);
+    expect(response.responsesSession?.id, 'resp_1');
+    return LLMMessage.fromJson(
+      jsonDecode(
+        jsonEncode(
+          LLMMessage(
+            role: LLMRole.assistant,
+            content: response.text,
+            responsesSession: response.responsesSession,
+          ).toJson(),
+        ),
+      ) as Map<String, dynamic>,
+    );
+  }
+
+  test('reopened history sends only new input and resends current instructions', () async {
+    final reply = await savedReply();
+    await dispatcher.generate(config(), [
+      LLMMessage(role: LLMRole.system, content: 'new instructions'),
+      first,
+      reply,
+      followup,
+    ]);
+    expect(requests.first['store'], true);
+    expect(requests.first, isNot(contains('previous_response_id')));
+    expect(requests.last['previous_response_id'], 'resp_1');
+    expect(requests.last['instructions'], 'new instructions');
+    expect(requests.last['input'], hasLength(1));
+  });
+
+  test('changed history, another channel and opt-out each replay in full', () async {
+    final reply = await savedReply();
+    await dispatcher.generate(config(), [followup, reply, first]);
+    await dispatcher.generate(config(channelId: 2), [first, reply, followup]);
+    final off = await dispatcher.generate(config(store: false), [first, reply, followup]);
+    for (final request in requests.skip(1)) {
+      expect(request, isNot(contains('previous_response_id')));
+      expect(request['input'], hasLength(3));
+    }
+    expect(requests.last['store'], false);
+    expect(off.responsesSession, isNull);
+  });
+
+  test(
+    'stream retries a missing response once with full history and captures the new ID',
+    () async {
+      final reply = await savedReply();
+      statusFor = (request) => request.containsKey('previous_response_id') ? 400 : 200;
+      final chunks = await dispatcher.generateStream(config(), [first, reply, followup]).toList();
+      expect(requests, hasLength(3));
+      expect(requests[1]['previous_response_id'], 'resp_1');
+      expect(requests[2], isNot(contains('previous_response_id')));
+      expect(requests[2]['store'], true);
+      expect(requests[2]['input'], hasLength(3));
+      expect(chunks.last.responsesSession?.id, 'resp_3');
+    },
+  );
+
+  test('generic 404 does not resend conversation', () async {
+    final reply = await savedReply();
+    statusFor = (_) => 404;
+    await expectLater(
+      dispatcher.generate(config(), [first, reply, followup]),
+      throwsA(isA<LLMApiException>()),
+    );
+    expect(requests, hasLength(2));
+  });
+
+  test('unsupported storage reports a distinct error without silently retrying', () async {
+    statusFor = (_) => 400;
+    errorFor = (_) => {'param': 'store', 'code': 'unsupported_value'};
+    await expectLater(
+      dispatcher.generate(config(), [first]),
+      throwsA(isA<LLMServerSessionUnsupported>()),
+    );
+    expect(requests, hasLength(1));
+  });
+
+  test('parallel tool results resume only when every call has one result', () async {
+    outputOverride = [
+      for (final id in ['call_a', 'call_b'])
+        {'type': 'function_call', 'call_id': id, 'name': 'lookup', 'arguments': '{}'},
+    ];
+    final turn = await dispatcher.generate(config(), [first]);
+    final reply = LLMMessage(
+      role: LLMRole.assistant,
+      content: turn.text,
+      toolCalls: turn.toolCalls,
+      rawResponseItems: turn.rawResponseItems,
+      rawThinkingModelId: turn.rawThinkingModelId,
+      responsesSession: turn.responsesSession,
+    );
+    final results = [
+      for (final id in ['call_a', 'call_b'])
+        LLMMessage(role: LLMRole.tool, toolCallId: id, content: 'result'),
+    ];
+    outputOverride = null;
+    await dispatcher.generate(config(), [first, reply, ...results]);
+    expect(requests.last['previous_response_id'], 'resp_1');
+    final input = requests.last['input'] as List;
+    expect(input.map((item) => item['type']), ['function_call_output', 'function_call_output']);
+    await dispatcher.generate(config(), [first, reply, results.first]);
+    expect(requests.last, isNot(contains('previous_response_id')));
+  });
+}

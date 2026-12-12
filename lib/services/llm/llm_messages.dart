@@ -96,6 +96,46 @@ class LLMToolCall {
   );
 }
 
+class ResponsesSessionLink {
+  final String id;
+  final String scope;
+  final String historyDigest;
+  final String replyDigest;
+
+  const ResponsesSessionLink({
+    required this.id,
+    required this.scope,
+    required this.historyDigest,
+    required this.replyDigest,
+  });
+
+  Map<String, String> toJson() => {
+    'id': id,
+    'scope': scope,
+    'historyDigest': historyDigest,
+    'replyDigest': replyDigest,
+  };
+
+  static ResponsesSessionLink? fromJson(Object? json) {
+    if (json
+        case {
+          'id': final String id,
+          'scope': final String scope,
+          'historyDigest': final String historyDigest,
+          'replyDigest': final String replyDigest,
+        }
+        when id.isNotEmpty) {
+      return ResponsesSessionLink(
+        id: id,
+        scope: scope,
+        historyDigest: historyDigest,
+        replyDigest: replyDigest,
+      );
+    }
+    return null;
+  }
+}
+
 class LLMMessage {
   final LLMRole role;
   final String content;
@@ -222,6 +262,7 @@ class LLMMessage {
   /// same reason): a rewritten turn is no longer the one the server stored.
   /// Persisted so a restored session continues the server-side chain.
   final String? interactionId;
+  final ResponsesSessionLink? responsesSession;
 
   /// Tool calls carried by an assistant message (echoed back into history
   /// during an agent loop).
@@ -263,6 +304,7 @@ class LLMMessage {
     this.rawResponseItems,
     this.rawInteractionSteps,
     this.interactionId,
+    this.responsesSession,
     this.toolCalls = const [],
     this.toolCallId,
     this.toolName,
@@ -287,6 +329,7 @@ class LLMMessage {
     rawResponseItems: rawResponseItems,
     rawInteractionSteps: rawInteractionSteps,
     interactionId: interactionId,
+    responsesSession: responsesSession,
     toolCalls: toolCalls,
     toolCallId: toolCallId,
     toolName: toolName,
@@ -319,6 +362,7 @@ class LLMMessage {
     // The server-side session chain survives restarts too — that is the
     // point of the server owning the history.
     if (interactionId != null) 'interactionId': interactionId,
+    if (responsesSession != null) 'responsesSession': responsesSession!.toJson(),
     if (attachments.isNotEmpty)
       'attachments': attachments.map((a) => a.toJson()).whereType<Map<String, dynamic>>().toList(),
     if (toolCalls.isNotEmpty) 'toolCalls': toolCalls.map((c) => c.toJson()).toList(),
@@ -373,6 +417,7 @@ class LLMMessage {
     interactionId: json['interactionId'] is String && (json['interactionId'] as String).isNotEmpty
         ? json['interactionId'] as String
         : null,
+    responsesSession: ResponsesSessionLink.fromJson(json['responsesSession']),
     attachments: [
       for (final a in (json['attachments'] as List? ?? []))
         if (a is Map && LLMAttachment.fromJson(a.cast<String, dynamic>()) != null)

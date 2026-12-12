@@ -761,8 +761,8 @@ class LLMDispatcher {
   /// Whether a request for this (channel, model, kind, pin) rides the
   /// Interactions wire — the chat route, or the image-protocol pin. The same
   /// resolution [_usesGeminiInteractions] applies at send time, for UI that
-  /// must say something about the wire itself (the editor's server-side
-  /// session switch, which only this wire reads).
+  /// must say something about the wire itself (such as the editor's
+  /// server-side session switch).
   static bool usesGeminiInteractions({
     required String channelType,
     required String modelId,

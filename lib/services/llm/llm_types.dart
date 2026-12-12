@@ -174,6 +174,7 @@ class LLMResponse {
   /// The server-side interaction this turn produced under `store: true` —
   /// see [LLMMessage.interactionId]. Null on a stateless turn.
   final String? interactionId;
+  final ResponsesSessionLink? responsesSession;
 
   /// Tool calls requested by the model (empty when it answered directly).
   final List<LLMToolCall> toolCalls;
@@ -195,6 +196,7 @@ class LLMResponse {
     this.rawResponseItems,
     this.rawInteractionSteps,
     this.interactionId,
+    this.responsesSession,
     this.toolCalls = const [],
   });
 }
@@ -273,6 +275,7 @@ class LLMResponseChunk {
   /// request went out with `store: true` and the stream finished normally —
   /// see [LLMMessage.interactionId].
   final String? interactionId;
+  final ResponsesSessionLink? responsesSession;
 
   /// How many characters of tool-call arguments this response has streamed
   /// so far — a running total, not the size of this fragment.
@@ -303,6 +306,7 @@ class LLMResponseChunk {
     this.rawResponseItems,
     this.rawInteractionSteps,
     this.interactionId,
+    this.responsesSession,
     this.toolArgumentChars,
     this.isDone = false,
   });

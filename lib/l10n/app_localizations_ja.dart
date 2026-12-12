@@ -2440,6 +2440,14 @@ class AppLocalizationsJa extends AppLocalizations {
   String get serverSession => 'サーバー側セッション';
 
   @override
+  String get responsesServerSessionDesc =>
+      '現在のプロバイダーが会話を保存し、続きを引き継げるようにします。オフにするとローカル履歴を再送し、サーバー上の保存済みデータは残ります。互換サービスはこの機能に対応している必要があります。';
+
+  @override
+  String get responsesServerSessionUnsupported =>
+      '現在のプロバイダーはサーバー側セッションに対応していません。モデルの編集画面で「サーバー側セッション」をオフにしてから、もう一度お試しください。';
+
+  @override
   String get serverSessionDesc =>
       'Google のサーバーにこの会話の履歴を保存し、続きをサーバー側で引き継ぎます。オフの場合はアプリが履歴を保存し、毎リクエストで再送します。';
 

@@ -634,6 +634,12 @@ class _PromptOptimizerChatViewState extends State<PromptOptimizerChatView> {
         // generic "request failed" would send the user to retry, and a retry
         // is exactly what just failed twice. The fix is the model's cap.
         final truncationStop = entry.text == PromptOptimizerAgent.truncationStopNoticeToken;
+        final errorBody = switch (entry.text) {
+          PromptOptimizerAgent.truncationStopNoticeToken => l10n.optTruncatedBody,
+          PromptOptimizerAgent.unsupportedServerSessionNoticeToken =>
+            l10n.responsesServerSessionUnsupported,
+          _ => entry.text,
+        };
         return _besideAvatar(
           _avatar(Icons.error_outline, ground: colorScheme.errorContainer, ink: colorScheme.error),
           Container(
@@ -658,7 +664,7 @@ class _PromptOptimizerChatViewState extends State<PromptOptimizerChatView> {
                 ),
                 const SizedBox(height: AppSpace.s4),
                 SelectableText(
-                  truncationStop ? l10n.optTruncatedBody : entry.text,
+                  errorBody,
                   style: textTheme.labelSmall?.mono.copyWith(
                     fontWeight: FontWeight.w400,
                     color: colorScheme.onErrorContainer,

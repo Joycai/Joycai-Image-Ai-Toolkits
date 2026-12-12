@@ -1,5 +1,13 @@
 # 方案与审计台账
 
+## 2026-12-13 · OpenAI Responses 服务端会话
+
+模型编辑卡片按线路选择，默认关闭。启用后校验来源和本地历史，再用
+`previous_response_id` 发送增量。明确失效时完整重试一次，重试沿用开启状态。
+兼容服务明确拒绝存储或续接时提示用户关闭开关。
+见 [LLM 三层架构](../architecture/llm-three-layer.md)。
+真实 OpenAI 与兼容中转的线上冒烟仍待验证。
+
 `docs/plans/` 放的是**一次性的施工说明书**：某轮改动开工前写的高层设计与分期计划。
 落地之后真正的记录在代码、测试和提交信息里，正文留着只会随重构烂掉——2026-09-12
 清理时，八份已执行完毕的方案与三份已过期的审计报告一并删除，`plans/README.md`
@@ -1107,7 +1115,7 @@ Android/iOS 实机验证；窄桌面截图不声称原生平台覆盖。既有�
 
 **明确留作后续的**：
 
-- ② Responses 未接 `text.format` 结构化输出、内置 web search、`previous_response_id`。（xAI 默认面已于 2026-09-15 切到 Responses；OpenAI / NewAPI 的渠道级 Responses 预设见 #271。）
+- ② Responses 未接 `text.format` 结构化输出、内置 web search。（xAI 默认面已于 2026-09-15 切到 Responses；OpenAI / NewAPI 的渠道级 Responses 预设见 #271。）
 - 百炼 ① 面按 vendor 声明走 `enable_thinking`，Qwen 3.7+ 因此失去强度档；要保留需要模型级方言列。
 - ③ 协议类停止原因（`MISSING_THOUGHT_SIGNATURE` 等）有部分内容时仍按成功交付 + WARN。
 - 结构化输出链（强制工具 → JSON mode）整体未接；目前没有调用方需要，`toolChoice` 选项协议侧已能读。

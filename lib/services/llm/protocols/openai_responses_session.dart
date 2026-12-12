@@ -1,0 +1,143 @@
+part of 'openai_responses_protocol.dart';
+
+/// Fingerprint the wire input, including any images and opaque replay items.
+/// Sort object keys so a JSON round trip cannot invalidate a valid anchor.
+String _digest(Object? value) =>
+    sha256.convert(utf8.encode(jsonEncode(_ordered(value)))).toString();
+
+Object? _ordered(Object? value) => switch (value) {
+  Map<String, dynamic>() => {
+    for (final key in (value.keys.toList()..sort())) key: _ordered(value[key]),
+  },
+  List() => value.map(_ordered).toList(),
+  _ => value,
+};
+
+String _replyDigest(String text, List<LLMToolCall> calls, List<Map<String, dynamic>>? items) =>
+    _digest([calls.isEmpty ? text.trim() : text, calls.map((c) => c.toJson()).toList(), items]);
+
+class _ResponsesRequest {
+  final Map<String, dynamic> fullPayload;
+  final String scope;
+  final String? historyDigest;
+  final Map<String, dynamic> payload;
+
+  factory _ResponsesRequest(
+    LLMTarget target,
+    List<LLMMessage> history, {
+    required bool isStreaming,
+    Map<String, dynamic>? options,
+    List<LLMTool>? tools,
+  }) {
+    final full = _buildResponsesPayload(
+      target,
+      history,
+      isStreaming: isStreaming,
+      options: options,
+      tools: tools,
+    );
+    if (full['store'] != true) return _ResponsesRequest._(full, '', null, full);
+
+    final config = target.config;
+    final scope = _digest([
+      config.id,
+      config.channelId,
+      config.channelType,
+      openaiResponsesUrl(config.endpoint),
+      config.modelId,
+    ]);
+    final anchor = _matchingAnchor(history, scope, config.modelId);
+    final payload = anchor == null
+        ? full
+        : {
+            ...full,
+            'previous_response_id': history[anchor].responsesSession!.id,
+            'input': buildResponsesInput(history.sublist(anchor + 1), modelId: config.modelId),
+          };
+    return _ResponsesRequest._(full, scope, _digest(full['input']), payload);
+  }
+
+  _ResponsesRequest._(this.fullPayload, this.scope, this.historyDigest, this.payload);
+
+  static int? _matchingAnchor(List<LLMMessage> history, String scope, String modelId) {
+    final index = history.lastIndexWhere((message) => message.role == LLMRole.assistant);
+    if (index < 0) return null;
+    final message = history[index];
+    final link = message.responsesSession;
+    if (link == null || link.scope != scope || message.truncated) return null;
+
+    final tail = history.skip(index + 1).where((m) => m.role != LLMRole.system);
+    if (tail.isEmpty) return null;
+    final pending = message.toolCalls.map((c) => c.id).toSet();
+    if (pending.length != message.toolCalls.length) return null;
+    for (final m in tail) {
+      if (m.role == LLMRole.tool) {
+        if (!pending.remove(m.toolCallId)) return null;
+      } else if (m.role != LLMRole.user || pending.isNotEmpty) {
+        return null;
+      }
+    }
+    if (pending.isNotEmpty ||
+        link.replyDigest !=
+            _replyDigest(message.content, message.toolCalls, message.rawResponseItems) ||
+        link.historyDigest !=
+            _digest(buildResponsesInput(history.sublist(0, index), modelId: modelId))) {
+      return null;
+    }
+    return index;
+  }
+
+  ResponsesSessionLink? completedLink(
+    Map<String, dynamic> body,
+    String text,
+    List<LLMToolCall> calls,
+    List<Map<String, dynamic>>? items,
+  ) {
+    final digest = historyDigest;
+    final id = body['id'];
+    if (digest == null ||
+        body['status'] != 'completed' ||
+        body['incomplete_details'] != null ||
+        body['store'] == false ||
+        (calls.isNotEmpty && items == null) ||
+        id is! String ||
+        id.isEmpty) {
+      return null;
+    }
+    return ResponsesSessionLink(
+      id: id,
+      scope: scope,
+      historyDigest: digest,
+      replyDigest: _replyDigest(text, calls, items),
+    );
+  }
+}
+
+Map<String, dynamic>? _responsesError(List<int> bytes) {
+  try {
+    final decoded = jsonDecode(utf8.decode(bytes, allowMalformed: true));
+    if (decoded case {'error': final Map<String, dynamic> error}) return error;
+  } on FormatException {
+    // An unstructured transport error is handled by the ordinary HTTP path.
+  }
+  return null;
+}
+
+bool _rejectedResponsesAnchor(Map<String, dynamic>? error) => switch (error) {
+  {'code': 'previous_response_not_found' || 'previous_response_expired'} => true,
+  {
+    'param': 'previous_response_id',
+    'code': 'response_not_found' || 'not_found' || 'response_expired',
+  } =>
+    true,
+  _ => false,
+};
+
+bool _unsupportedResponsesSession(Map<String, dynamic>? error) => switch (error) {
+  {
+    'param': 'store' || 'previous_response_id',
+    'code': 'unsupported_parameter' || 'unsupported_value' || 'not_supported',
+  } =>
+    true,
+  _ => false,
+};

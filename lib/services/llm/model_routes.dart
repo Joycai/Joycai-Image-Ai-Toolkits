@@ -15,15 +15,15 @@ import 'vendors/vendors.dart';
 /// (`LLMDispatcher.reasoningLadder`), the thinking switch is read by ④ alone
 /// in a per-face dialect, the output cap is required on ④ but optional
 /// elsewhere, under a per-vendor field name, and the server-side session
-/// exists only on the Interactions wire. Web search is *not* here: it is
+/// applies to Interactions and Responses. Web search is *not* here: it is
 /// the user's grant, kept on the model and checked per route at send time.
 class RouteParams {
   final int? maxOutputTokens;
   final bool enableThinking;
   final String? reasoningEffort;
 
-  /// The Interactions server-side session switch ([LLMModel.serverSession]).
-  /// Inert on every other wire — parked, never sent.
+  /// The server-side session switch ([LLMModel.serverSession]).
+  /// Read by Gemini Interactions and OpenAI Responses.
   final bool serverSession;
 
   const RouteParams({
