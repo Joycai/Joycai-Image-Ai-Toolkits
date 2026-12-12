@@ -16,6 +16,7 @@ void main() {
   late List<Map<String, dynamic>>? outputOverride;
   late bool omitResponseId;
   late Map<String, dynamic>? envelopeError;
+  late Map<String, dynamic>? httpErrorBody;
   final dispatcher = LLMDispatcher();
   final first = LLMMessage(role: LLMRole.user, content: 'first');
   final followup = LLMMessage(role: LLMRole.user, content: 'next');
@@ -55,6 +56,7 @@ void main() {
     outputOverride = null;
     omitResponseId = false;
     envelopeError = null;
+    httpErrorBody = null;
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((request) async {
       final body = jsonDecode(await utf8.decoder.bind(request).join()) as Map<String, dynamic>;
@@ -63,7 +65,7 @@ void main() {
       final status = statusFor(body);
       response.statusCode = status;
       if (status != 200) {
-        response.write(jsonEncode({'error': errorFor(status)}));
+        response.write(jsonEncode(httpErrorBody ?? {'error': errorFor(status)}));
       } else if (envelopeError != null) {
         if (body['stream'] == true) {
           response.write('data: ${jsonEncode({'type': 'error', ...envelopeError!})}\n\n');
@@ -195,14 +197,16 @@ void main() {
     expect(requests.last, isNot(contains('previous_response_id')));
   });
 
-  test('a structured not-found for previous_response_id retries without a message', () async {
-    final reply = await savedReply();
-    statusFor = (request) => request.containsKey('previous_response_id') ? 404 : 200;
-    errorFor = (_) => {'code': 'not_found', 'param': 'previous_response_id'};
-    await dispatcher.generate(config(), [first, reply, followup]);
-    expect(requests, hasLength(3));
-    expect(requests.last, isNot(contains('previous_response_id')));
-  });
+  for (final detail in [null, 'Not Found']) {
+    test('a structured not-found for previous_response_id retries with detail=$detail', () async {
+      final reply = await savedReply();
+      statusFor = (request) => request.containsKey('previous_response_id') ? 404 : 200;
+      errorFor = (_) => {'code': 'not_found', 'param': 'previous_response_id', 'message': ?detail};
+      await dispatcher.generate(config(), [first, reply, followup]);
+      expect(requests, hasLength(3));
+      expect(requests.last, isNot(contains('previous_response_id')));
+    });
+  }
 
   for (final subject in ['The previous response', 'Response']) {
     test('an explicit $subject error without param retries once', () async {
@@ -296,6 +300,16 @@ void main() {
       'code': 'invalid_value',
       'message': 'Store must be set to false.',
     };
+    await expectLater(
+      dispatcher.generate(config(), [first]),
+      throwsA(isA<LLMServerSessionUnsupported>()),
+    );
+    expect(requests, hasLength(1));
+  });
+
+  test('a relay refusal in top-level detail gets an explicit opt-out error', () async {
+    statusFor = (_) => 400;
+    httpErrorBody = {'detail': 'Store must be set to false.'};
     await expectLater(
       dispatcher.generate(config(), [first]),
       throwsA(isA<LLMServerSessionUnsupported>()),

@@ -153,10 +153,15 @@ Map<String, dynamic>? _responsesError(List<int> bytes) {
   return null;
 }
 
-Map<String, dynamic>? _responsesErrorField(Object? envelope) => switch (envelope) {
-  {'error': final Map<String, dynamic> error} => error,
-  _ => null,
-};
+Map<String, dynamic>? _responsesErrorField(Object? envelope) {
+  if (envelope is! Map<String, dynamic>) return null;
+  return switch (envelope) {
+    {'error': final Map<String, dynamic> error} => error,
+    {'error': final String message} ||
+    {'detail': final String message} => {...envelope, 'message': message},
+    _ => null,
+  };
+}
 
 Map<String, dynamic>? _responsesEventError(Map<String, dynamic> event) => switch (event['type']) {
   'error' => _responsesErrorField(event) ?? event,
@@ -211,6 +216,16 @@ final _explicitResponseIds = RegExp(
   caseSensitive: false,
 );
 
+final _genericNotFoundMessage = RegExp(
+  r'^(?:(?:404|resource)\s+)?not found\.?$',
+  caseSensitive: false,
+);
+
+bool _hasNoSpecificNotFoundDetail(Object? message) =>
+    message == null ||
+    (message is String &&
+        (message.trim().isEmpty || _genericNotFoundMessage.hasMatch(message.trim())));
+
 bool _rejectedResponsesAnchor(Map<String, dynamic>? error, String previousId) {
   final message = error?['message'];
   if (message is String &&
@@ -223,7 +238,9 @@ bool _rejectedResponsesAnchor(Map<String, dynamic>? error, String previousId) {
 bool _matchesStaleResponsesError(Map<String, dynamic>? error, String previousId) => switch (error) {
   {'code': 'previous_response_not_found' || 'previous_response_expired'} => true,
   {'param': 'previous_response_id', 'code': 'response_not_found' || 'response_expired'} => true,
-  {'param': 'previous_response_id', 'code': 'not_found'} when error['message'] == null => true,
+  {'param': 'previous_response_id', 'code': 'not_found'}
+      when _hasNoSpecificNotFoundDetail(error['message']) =>
+    true,
   {'message': final String message}
       when (error['param'] == null || error['param'] == 'previous_response_id') &&
           (_genericResponsesError(error['code']) ||
