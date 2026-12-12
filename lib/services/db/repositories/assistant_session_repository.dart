@@ -1,9 +1,13 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../../../core/image_magic.dart';
 import '../../assistant/prompt_optimizer_agent.dart';
+import '../../files/persistent_media_service.dart';
 import '../../llm/llm_types.dart';
 import '../database_service.dart';
 
@@ -310,6 +314,33 @@ class AssistantSessionRepository {
     await db.update('assistant_sessions', {'title': title}, where: 'id = ?', whereArgs: [id]);
   }
 
+  static PersistentMediaService? _sessionMedia(Database db) {
+    if (db.path.contains(':memory:') || db.path.contains('mode=memory')) return null;
+    return PersistentMediaService(dataDirectory: () async => p.dirname(db.path));
+  }
+
+  Future<List<LLMAttachment>> saveGeneratedImages(String id, List<Uint8List> images) async {
+    if (images.isEmpty) return const [];
+    final media = _sessionMedia(await _getDb());
+    final attachments = <LLMAttachment>[];
+    for (final bytes in images) {
+      final mime = imageMimeFromBytes(bytes);
+      final extension = extensionForImageMime(mime);
+      if (mime == null || extension == null) continue;
+      if (media != null) {
+        try {
+          final file = await media.saveAssistantImage(id, bytes, extension);
+          attachments.add(LLMAttachment.fromFile(file, mime));
+          continue;
+        } on FileSystemException catch (error) {
+          debugPrint('Could not save an assistant image: $error');
+        }
+      }
+      attachments.add(LLMAttachment.fromBytes(bytes, mime));
+    }
+    return attachments;
+  }
+
   Future<void> deleteSession(String id) async {
     final db = await _getDb();
     await db.delete('assistant_messages', where: 'session_id = ?', whereArgs: [id]);
@@ -317,6 +348,11 @@ class AssistantSessionRepository {
     // FK, deletion is manual like assistant_messages).
     await db.delete('assistant_notes', where: 'session_id = ?', whereArgs: [id]);
     await db.delete('assistant_sessions', where: 'id = ?', whereArgs: [id]);
+    try {
+      await _sessionMedia(db)?.deleteAssistantImages(id);
+    } on FileSystemException catch (error) {
+      debugPrint('Could not delete assistant images: $error');
+    }
   }
 
   /// Keeps the [keep] most recently updated sessions, deleting the rest.

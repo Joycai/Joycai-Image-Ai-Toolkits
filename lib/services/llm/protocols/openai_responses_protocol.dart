@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 
+import '../../../core/image_magic.dart';
 import '../image_compression.dart';
 import '../llm_debug_logger.dart';
 import '../llm_types.dart';
@@ -16,6 +18,15 @@ part 'openai_responses_session.dart';
 /// reasoning on each reasoning item — sent only where the vendor declares it
 /// needs asking (`VendorProfile.responsesIncludeEncryptedReasoning`).
 const String responsesEncryptedReasoningInclude = 'reasoning.encrypted_content';
+
+bool offersResponsesImageGeneration(LLMTarget target, Map<String, dynamic>? options) {
+  if (options?[responsesImageGenerationKey] != true ||
+      !target.model.supportsResponsesImageGeneration) {
+    return false;
+  }
+  final endpoint = Uri.tryParse(target.config.endpoint);
+  return endpoint?.scheme == 'https' && endpoint?.host == 'api.openai.com';
+}
 
 /// The Responses API's spelling of the app's reasoning vocabulary, or null
 /// for "send nothing" (reasoning 03 §7.1).
@@ -128,6 +139,8 @@ List<Map<String, dynamic>> buildResponsesInput(
         }
         if (msg.content.isNotEmpty) {
           input.add({'role': 'assistant', 'content': msg.content});
+        } else if (msg.isImageOnlyReply) {
+          input.add({'role': 'assistant', 'content': '[An image was generated.]'});
         }
         for (final call in msg.toolCalls) {
           input.add({
@@ -198,14 +211,21 @@ Map<String, dynamic> _buildResponsesPayload(
   final reasoning = responsesReasoningField(config.effectiveReasoningEffort);
   // The probe's one token or the model's stored cap; see [outputCapFor].
   final maxTokens = outputCapFor(target, options);
+  final imageGeneration = offersResponsesImageGeneration(target, options);
+  final instructions = responsesInstructions(history);
+  final functions = tools ?? const <LLMTool>[];
   return {
     'model': config.modelId,
-    'instructions': responsesInstructions(history),
+    'instructions': imageGeneration
+        ? '$instructions\n\nUse image_generation when the user explicitly asks you to create '
+              'or edit an actual image. When asked to write or refine a text prompt, '
+              'follow the existing prompt workflow.'
+        : instructions,
     'input': input,
     'store': store,
-    if (tools != null && tools.isNotEmpty) ...{
+    if (functions.isNotEmpty || imageGeneration) ...{
       'tools': [
-        for (final t in tools)
+        for (final t in functions)
           {
             'type': 'function',
             'name': t.name,
@@ -213,6 +233,7 @@ Map<String, dynamic> _buildResponsesPayload(
             'parameters': t.parameters,
             'strict': false,
           },
+        if (imageGeneration) const {'type': 'image_generation', 'output_format': 'png'},
       ],
       'tool_choice': responsesToolChoice(options?['toolChoice']),
     },
@@ -276,6 +297,7 @@ class ResponsesStreamAssembler {
 
   final Map<int, _PendingResponsesCall> _calls = {};
   final Map<int, Map<String, dynamic>> _items = {};
+  final Map<int, String> _imageResults = {};
   final Set<int> _textStreamed = {};
   final Set<int> _reasoningStreamed = {};
 
@@ -353,6 +375,7 @@ class ResponsesStreamAssembler {
 
       case 'response.output_item.added':
         final item = event['item'];
+        if (item is Map && item['type'] == 'image_generation_call') return [LLMResponseChunk()];
         if (item is Map && item['type'] == 'function_call') {
           final call = _calls.putIfAbsent(_index(event), _PendingResponsesCall.new);
           call.callId = item['call_id']?.toString() ?? call.callId;
@@ -386,6 +409,12 @@ class ResponsesStreamAssembler {
         final raw = event['item'];
         if (raw is! Map) return const [];
         return _itemDone(_index(event), raw.cast<String, dynamic>());
+
+      case 'response.image_generation_call.in_progress':
+      case 'response.image_generation_call.generating':
+      case 'response.image_generation_call.partial_image':
+      case 'response.image_generation_call.completed':
+        return [LLMResponseChunk()];
 
       case 'response.completed':
       case 'response.incomplete':
@@ -422,6 +451,8 @@ class ResponsesStreamAssembler {
   List<LLMResponseChunk> _itemDone(int index, Map<String, dynamic> item) {
     final chunks = <LLMResponseChunk>[];
     switch (item['type']) {
+      case 'image_generation_call':
+        _recordImage(index, item);
       case 'function_call':
         final call = _calls.putIfAbsent(index, _PendingResponsesCall.new);
         call.callId = item['call_id']?.toString() ?? call.callId;
@@ -468,9 +499,26 @@ class ResponsesStreamAssembler {
     return chunks;
   }
 
+  void _recordImage(int index, Map item) {
+    final result = item['result'];
+    if (item['type'] == 'image_generation_call' &&
+        item['status'] != 'failed' &&
+        item['status'] != 'incomplete' &&
+        result is String &&
+        result.isNotEmpty) {
+      _imageResults[index] = result;
+    }
+  }
+
   void _readTerminal(Object? raw, String type) {
     _terminal = true;
     final response = raw is Map ? raw.cast<String, dynamic>() : const <String, dynamic>{};
+    final output = response['output'];
+    if (output is List) {
+      for (final (index, item) in output.indexed) {
+        if (item is Map) _recordImage(index, item);
+      }
+    }
     final usage = response['usage'];
     if (usage is Map) _usage = responsesUsageMetadata(usage.cast<String, dynamic>());
 
@@ -542,14 +590,25 @@ class ResponsesStreamAssembler {
       );
     }
 
+    final chunks = <LLMResponseChunk>[];
+    for (final index in _imageResults.keys.toList()..sort()) {
+      try {
+        final bytes = base64Decode(_imageResults[index]!);
+        if (imageMimeFromBytes(bytes) != null) {
+          _sawOutput = true;
+          chunks.add(LLMResponseChunk(imagePart: bytes));
+        }
+      } on FormatException {
+        // An invalid result cannot be shown as a generated image.
+      }
+    }
     if (!_sawOutput && _finishReason != 'length' && _finishReason != contentFilterFinishReason) {
       throw LLMApiException(
-        '$requestLabel returned no content — no text, reasoning or function '
+        '$requestLabel returned no content — no image, text, reasoning or function '
         'calls (usage: ${_usage ?? 'none'}).',
       );
     }
 
-    final chunks = <LLMResponseChunk>[];
     final indices = _calls.keys.toList()..sort();
     final calls = <LLMToolCall>[];
     for (final index in indices) {
@@ -714,6 +773,7 @@ LLMResponse responsesResponseFromBody(
   final text = StringBuffer();
   final reasoning = StringBuffer();
   final calls = <LLMToolCall>[];
+  final images = <Uint8List>[];
   List<Map<String, dynamic>>? items;
   Map<String, dynamic> metadata = const {};
   for (final chunk in chunks) {
@@ -723,11 +783,13 @@ LLMResponse responsesResponseFromBody(
       reasoning.write(chunk.reasoningPart);
     }
     if (chunk.toolCallPart != null) calls.add(chunk.toolCallPart!);
+    if (chunk.imagePart != null) images.add(chunk.imagePart!);
     if (chunk.rawResponseItems != null) items = chunk.rawResponseItems;
     if (chunk.metadata != null) metadata = chunk.metadata!;
   }
   return LLMResponse(
     text: text.toString(),
+    generatedImages: images,
     metadata: metadata,
     reasoningContent: reasoning.isEmpty ? null : reasoning.toString(),
     rawResponseItems: items,

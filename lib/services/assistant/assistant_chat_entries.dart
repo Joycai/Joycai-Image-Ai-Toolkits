@@ -165,6 +165,7 @@ enum OptimizerEntryKind {
 class OptimizerChatEntry {
   final OptimizerEntryKind kind;
   final String text;
+  final List<LLMAttachment> generatedImages;
 
   /// For [OptimizerEntryKind.prompt]: 1-based version number of the staged prompt.
   final int? version;
@@ -252,6 +253,7 @@ class OptimizerChatEntry {
   OptimizerChatEntry({
     required this.kind,
     required this.text,
+    this.generatedImages = const [],
     this.truncated = false,
     this.deliverable = false,
     this.modelDbId,
@@ -284,6 +286,7 @@ class OptimizerChatEntry {
   }) => OptimizerChatEntry(
     kind: kind,
     text: text,
+    generatedImages: generatedImages,
     truncated: truncated,
     deliverable: deliverable,
     modelDbId: modelDbId ?? this.modelDbId,

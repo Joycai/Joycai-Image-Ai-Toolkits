@@ -2976,6 +2976,8 @@
   "optChatHint": "描述你的想法或貼上粗略提示詞...",
   "optSend": "傳送",
   "optNewSession": "新對話",
+  "optGeneratedImage": "助理生成的圖片",
+  "optGeneratedImageUnavailable": "無法開啟生成的圖片。",
   "optToolListImages": "查看了參考圖清單",
   "optToolViewImage": "查看了參考圖：{name}",
   "@optToolViewImage": {

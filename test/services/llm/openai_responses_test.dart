@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -67,6 +68,28 @@ void main() {
   );
 
   group('request builder', () {
+    test('the assistant opts in to the native image tool on supported OpenAI routes', () {
+      const options = {responsesImageGenerationKey: true};
+      final official = target(endpoint: 'https://api.openai.com/v1');
+      final body = payload([user], t: official, options: options, tools: [tool]);
+      expect(body['model'], 'gpt-5.5');
+      expect(body['tools'], [
+        containsPair('type', 'function'),
+        {'type': 'image_generation', 'output_format': 'png'},
+      ]);
+      expect(body['tool_choice'], 'auto');
+      expect(payload([user], t: official), isNot(contains('tools')));
+      expect(payload([user], options: options), isNot(contains('tools')));
+      expect(
+        payload(
+          [user],
+          options: options,
+          t: target(endpoint: 'https://api.openai.com/v1', modelId: 'gpt-image-2.6-sunburst'),
+        ),
+        isNot(contains('tools')),
+      );
+    });
+
     test('instructions are always sent — empty when there is no system', () {
       final body = payload([user]);
       expect(body.containsKey('instructions'), isTrue);
@@ -255,6 +278,68 @@ void main() {
         LLMMessage(role: LLMRole.assistant, content: 'hello'),
       ], modelId: 'm');
       expect(input.last, {'role': 'assistant', 'content': 'hello'});
+    });
+  });
+
+  group('hosted images', () {
+    const png =
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf4sAAAAASUVORK5CYII=';
+    const image = {'type': 'image_generation_call', 'status': 'completed', 'result': png};
+
+    test('an image-only synchronous response is a complete reply', () {
+      final response = responsesResponseFromBody({
+        'status': 'completed',
+        'output': [image],
+      }, modelId: 'gpt-5.5');
+      expect(response.text, isEmpty);
+      expect(response.generatedImages.single, base64Decode(png));
+      expect(response.toolCalls, isEmpty);
+      expect(response.rawResponseItems, isNull);
+      expect(response.metadata['finish_reason'], 'stop');
+    });
+
+    for (final sendsItemDone in [false, true]) {
+      test('SSE returns a final image exactly once (item.done = $sendsItemDone)', () {
+        final assembler = ResponsesStreamAssembler();
+        final chunks = [
+          ...assembler.feed({
+            'type': 'response.image_generation_call.partial_image',
+            'partial_image_b64': png,
+          }),
+          if (sendsItemDone)
+            ...assembler.feed({
+              'type': 'response.output_item.done',
+              'output_index': 0,
+              'item': image,
+            }),
+          ...assembler.feed({
+            'type': 'response.completed',
+            'response': {
+              'output': [image],
+            },
+          }),
+          ...assembler.finish(),
+        ];
+        expect(chunks.map((c) => c.imagePart).whereType<Uint8List>().single, base64Decode(png));
+        expect(chunks.map((c) => c.toolCallPart).whereType<LLMToolCall>(), isEmpty);
+      });
+    }
+
+    test('a partial image or malformed result is not delivered', () {
+      final assembler = ResponsesStreamAssembler();
+      assembler.feed({
+        'type': 'response.image_generation_call.partial_image',
+        'partial_image_b64': png,
+      });
+      assembler.feed({
+        'type': 'response.completed',
+        'response': {
+          'output': [
+            {...image, 'result': 'invalid'},
+          ],
+        },
+      });
+      expect(assembler.finish, throwsA(isA<LLMApiException>()));
     });
   });
 

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -468,18 +469,38 @@ class _PromptOptimizerChatViewState extends State<PromptOptimizerChatView> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                AppMarkdown(
-                  data: entry.text,
-                  selectable: true,
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: colorScheme.onSurface,
-                    height: AppType.proseHeight,
+                if (entry.text.isNotEmpty)
+                  AppMarkdown(
+                    data: entry.text,
+                    selectable: true,
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: colorScheme.onSurface,
+                      height: AppType.proseHeight,
+                    ),
                   ),
-                ),
+                for (final image in entry.generatedImages)
+                  Padding(
+                    padding: const EdgeInsets.only(top: AppSpace.s6),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height / 3),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                        child: Image(
+                          image: image.path != null
+                              ? FileImage(File(image.path!))
+                              : MemoryImage(image.bytes!),
+                          fit: BoxFit.contain,
+                          semanticLabel: l10n.optGeneratedImage,
+                          errorBuilder: (context, error, stackTrace) =>
+                              Text(l10n.optGeneratedImageUnavailable, style: textTheme.bodySmall),
+                        ),
+                      ),
+                    ),
+                  ),
                 // `A3e 5e`: an analysis preset's answer is the deliverable, and
                 // this row is all the chrome it gets — no card, no version, no
                 // "apply": there is nowhere for an analysis to be applied to.
-                if (entry.deliverable)
+                if (entry.deliverable && entry.text.isNotEmpty)
                   _buildResultActions(entry.text, l10n, colorScheme, textTheme),
                 // The reply ends where the host cut it, not where the model
                 // stopped: said at the tail, in the caption tone, with the

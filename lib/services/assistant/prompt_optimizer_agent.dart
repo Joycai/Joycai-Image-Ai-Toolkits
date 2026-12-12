@@ -509,6 +509,7 @@ class PromptOptimizerAgent {
     /// Consecutive replies cut at the output limit while carrying tool calls.
     /// Reset by any reply that was not cut; see [maxTruncatedRounds].
     var truncatedRounds = 0;
+    var generatedImageThisTurn = false;
 
     // Built once: it is identical on every request of this turn, and both the
     // budget check and the request itself must see the same string — it is the
@@ -608,6 +609,8 @@ class PromptOptimizerAgent {
             tools: finalRound ? null : activeTools,
             contextId: contextId,
             options: {
+              if (!finalRound && !distillTurn && !generatedImageThisTurn)
+                responsesImageGenerationKey: true,
               // Transient relay/proxy disconnects (e.g. errno 10054) should
               // not kill the whole agent turn — retry a couple of times.
               'retryCount': 2,
@@ -679,6 +682,10 @@ class PromptOptimizerAgent {
         // generated after the press or merely delivered after it.
         if (isCancelled?.call() ?? false) return;
 
+        final images = await repo.saveGeneratedImages(session.id, response.generatedImages);
+        if (isCancelled?.call() ?? false) return;
+        generatedImageThisTurn |= images.isNotEmpty;
+
         // Calibrate against what this request actually cost. Providers may
         // report no usage at all, in which case observedCharsPerToken stays as
         // it was and the conservative default keeps applying.
@@ -712,7 +719,7 @@ class PromptOptimizerAgent {
           // word of answer (③ with a small maxOutputTokens does exactly
           // this). Nothing to show, so it counts like a cut call: one
           // retry, then the card that names the setting.
-          if (text.isEmpty && truncated) {
+          if (text.isEmpty && images.isEmpty && truncated) {
             truncatedRounds++;
             if (truncatedRounds >= maxTruncatedRounds) {
               session._addEntry(
@@ -735,7 +742,7 @@ class PromptOptimizerAgent {
               outputKind == PresetOutputKind.analysis &&
               !finalRound &&
               !_lastBatchSubmittedPrompt(outgoing);
-          if (text.isNotEmpty) {
+          if (text.isNotEmpty || images.isNotEmpty) {
             // No echo obligation without tool calls (the payload builder only
             // replays reasoning on tool-call-bearing messages), but keep the
             // record so persistence reflects what the model actually did.
@@ -743,6 +750,7 @@ class PromptOptimizerAgent {
               LLMMessage(
                 role: LLMRole.assistant,
                 content: text,
+                generatedImages: images,
                 reasoningContent: response.reasoningContent,
                 reasoningFieldName: response.reasoningFieldName,
                 reasoningSignature: response.reasoningSignature,
@@ -765,6 +773,7 @@ class PromptOptimizerAgent {
               OptimizerChatEntry(
                 kind: OptimizerEntryKind.assistant,
                 text: text,
+                generatedImages: images,
                 truncated: truncated,
                 deliverable: deliverable,
                 modelDbId: modelIdentifier is int ? modelIdentifier : null,
@@ -783,6 +792,7 @@ class PromptOptimizerAgent {
           LLMMessage(
             role: LLMRole.assistant,
             content: response.text,
+            generatedImages: images,
             reasoningContent: response.reasoningContent,
             reasoningFieldName: response.reasoningFieldName,
             reasoningSignature: response.reasoningSignature,
@@ -799,13 +809,14 @@ class PromptOptimizerAgent {
             modelDbId: modelIdentifier is int ? modelIdentifier : null,
           ),
         );
-        if (response.text.trim().isNotEmpty) {
+        if (response.text.trim().isNotEmpty || images.isNotEmpty) {
           // Narration beside the calls: a cut one ends mid-sentence, and
           // says so like a text-only reply would.
           session._addEntry(
             OptimizerChatEntry(
               kind: OptimizerEntryKind.assistant,
               text: response.text.trim(),
+              generatedImages: images,
               truncated: truncated,
               modelDbId: modelIdentifier is int ? modelIdentifier : null,
             ),

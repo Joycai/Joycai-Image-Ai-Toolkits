@@ -65,7 +65,7 @@ is broken. The UI and transport currently do not send these optional fields:
 | `n` 1–10 | Fixed at 1 |
 | Preview count (`partial_images` 0–3) | Fixed at 3 when streaming; no separate count control |
 | Edit `mask` | No mask attachment workflow |
-| Responses `image_generation` tool | Not implemented as a conversational image workflow |
+| Responses `image_generation` tool | Available in Prompt Assistant on supported official OpenAI Responses models. See [Responses](responses.md#assistant-image-generation). |
 
 No paid upstream requests or third-party relay validation were performed.
 Regression coverage in `test/services/llm/gpt_image_series_test.dart` checks all six

@@ -190,7 +190,7 @@ class LLMService {
     final int maxRetries = options?['retryCount'] ?? 0;
     // Asked once: on a route that bills at acceptance only failures provably
     // before acceptance are retried — see [shouldRetry].
-    final billedOnSubmit = _dispatcher.isBilledOnSubmit(config);
+    final billedOnSubmit = _dispatcher.isBilledOnSubmit(config, options: options);
     int attempt = 0;
     void log(String msg, {String level = 'INFO'}) =>
         _emitLog(msg, level: level, contextId: contextId);
@@ -450,7 +450,7 @@ class LLMService {
       stream,
       first: _firstChunkGapFor(config, options),
       subsequent: _dispatcher.imageStreamChunkGap(config, options: options),
-      firstIsDeadline: _firstChunkIsDeadline(config),
+      firstIsDeadline: _firstChunkIsDeadline(config, options),
       onSlowResponse: _dispatcher.keepsLateImageResults(config)
           ? () => _slowImageResponse(LLMDebugLogger.currentCorrelation, log)
           : null,
@@ -681,8 +681,9 @@ class LLMService {
 
   /// Whether the first-chunk gap is a generation deadline ([LLMDeadlineExceeded],
   /// never retried) rather than a liveness check.
-  bool _firstChunkIsDeadline(LLMModelConfig config) =>
-      _dispatcher.streamIsSingleShot(config) || _dispatcher.imageStreamChunkGap(config) != null;
+  bool _firstChunkIsDeadline(LLMModelConfig config, Map<String, dynamic>? options) =>
+      _dispatcher.streamIsSingleShot(config) ||
+      _dispatcher.imageStreamChunkGap(config, options: options) != null;
 
   @visibleForTesting
   static Stream<T> idleGuardedForTest<T>(
@@ -918,7 +919,7 @@ class LLMService {
     final int maxRetries = options?['retryCount'] ?? 0;
     // The workbench's Retry Count reaches image tasks through here — see
     // [shouldRetry] for why a billed route retries almost nothing.
-    final billedOnSubmit = _dispatcher.isBilledOnSubmit(config);
+    final billedOnSubmit = _dispatcher.isBilledOnSubmit(config, options: options);
     int attempt = 0;
     // Chunks already yielded to the consumer cannot be retracted, and there
     // is no reset signal in the chunk protocol — a retry after the first
@@ -986,7 +987,7 @@ class LLMService {
           stream,
           first: _firstChunkGapFor(config, options),
           subsequent: _dispatcher.imageStreamChunkGap(config, options: options),
-          firstIsDeadline: _firstChunkIsDeadline(config),
+          firstIsDeadline: _firstChunkIsDeadline(config, options),
           onSlowResponse: _dispatcher.keepsLateImageResults(config)
               ? () => _slowImageResponse(
                   correlation,

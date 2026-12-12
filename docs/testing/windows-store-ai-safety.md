@@ -22,7 +22,7 @@ quality of a provider's moderation.
 | Route ID | Client controls / provider signals | Can output reach UI without a local content check? | Disposition |
 | --- | --- | --- | --- |
 | `openai-chat` | Normalizes finish/refusal signals; Gemini compatibility thresholds constrained, but relays may ignore them | Yes, text/image chunks can precede terminal status | Blocked |
-| `openai-responses` | Parses refusal/incomplete/error events; no shared output classifier | Yes, streamed deltas/tool results | Blocked |
+| `openai-responses` | Parses refusal/incomplete/error events; no shared output classifier | Yes, streamed text/tool results and completed hosted images in Prompt Assistant | Blocked |
 | `anthropic-chat` | Parses Messages events and provider errors; no shared output classifier | Yes, streamed text/tool results | Blocked |
 | `gemini-chat` | Four adjustable categories constrained to low/medium; prompt/finish block signals parsed | Yes, earlier chunks cannot be recalled by a later block | Blocked |
 | `gemini-interactions` | Constrained lowercase `safety_settings`; parses `error` events and failed/cancelled status; no shared output classifier | Yes, streamed step deltas precede terminal status | Blocked |

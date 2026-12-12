@@ -10683,6 +10683,18 @@ abstract class AppLocalizations {
   /// **'New Conversation'**
   String get optNewSession;
 
+  /// No description provided for @optGeneratedImage.
+  ///
+  /// In en, this message translates to:
+  /// **'Assistant-generated image'**
+  String get optGeneratedImage;
+
+  /// No description provided for @optGeneratedImageUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The generated image could not be opened.'**
+  String get optGeneratedImageUnavailable;
+
   /// No description provided for @optToolListImages.
   ///
   /// In en, this message translates to:

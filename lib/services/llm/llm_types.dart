@@ -122,6 +122,9 @@ class GeneratedImageLayer {
   const GeneratedImageLayer({required this.zIndex, this.name, this.description, this.box});
 }
 
+/// Gives an opted-in Responses caller access to the hosted image tool.
+const responsesImageGenerationKey = 'responsesImageGeneration';
+
 class LLMResponse {
   final String text;
   final List<Uint8List> generatedImages;

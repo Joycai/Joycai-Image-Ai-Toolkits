@@ -20,6 +20,25 @@ Sources, all read 2026-09-14:
   API relays (GPT-5.4/5.5/5.6) and xAI's own host, 2026-09. Measured facts
   win over documentation where the two disagree.
 
+## Assistant image generation
+
+The Prompt Assistant offers OpenAI's hosted `image_generation` tool on
+`https://api.openai.com` when the selected Responses main model has documented
+tool support. OpenAI chooses the tool's default GPT Image model. The tool can
+be offered alongside assistant function tools, and only the function tools
+are dispatched to the local tool loop. The user asks for an actual image in
+the existing chat. Text prompt drafting keeps its existing interaction.
+
+Completed `image_generation_call.result` values become inline PNG images.
+SSE may report the same image in an output item and the terminal response.
+The adapter delivers the final result once per output index. The assistant
+stores images with the session. Full history replay sends only text context
+about an image-only turn, keeping the local files and bytes out of the request.
+A stored Responses turn can continue with its `previous_response_id`.
+
+[OpenAI image generation tool](https://developers.openai.com/api/docs/guides/tools-image-generation)
+and [streaming events](https://developers.openai.com/api/reference/resources/responses/streaming-events).
+
 ## 1. Request
 
 `POST {base}/responses` — the same base (`…/v1`) and `Authorization: Bearer`

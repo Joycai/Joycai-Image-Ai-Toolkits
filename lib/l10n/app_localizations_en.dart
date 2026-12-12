@@ -6060,6 +6060,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get optNewSession => 'New Conversation';
 
   @override
+  String get optGeneratedImage => 'Assistant-generated image';
+
+  @override
+  String get optGeneratedImageUnavailable => 'The generated image could not be opened.';
+
+  @override
   String get optToolListImages => 'Checked the reference image list';
 
   @override
