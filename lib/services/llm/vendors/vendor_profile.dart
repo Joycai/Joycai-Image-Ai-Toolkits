@@ -535,8 +535,16 @@ class VendorProfile {
   /// inside the protocol.
   final bool responsesIncludeEncryptedReasoning;
 
-  /// Whether stored tool turns can request encrypted reasoning for local replay.
+  /// Whether this OpenAI profile can ask its official endpoint for encrypted
+  /// reasoning on stored turns. Custom relays may reject the optional field.
   final bool responsesIncludeStoredEncryptedReasoning;
+
+  bool includesResponsesEncryptedReasoning(String endpoint, {required bool stored}) {
+    if (responsesIncludeEncryptedReasoning) return true;
+    if (!stored || !responsesIncludeStoredEncryptedReasoning) return false;
+    final uri = Uri.tryParse(endpoint);
+    return uri?.scheme == 'https' && uri?.host == 'api.openai.com';
+  }
 
   /// The name the ① chat wire sends the output cap under on this vendor's
   /// hosts. See [OutputCapField]; read through [outputCapFieldFor], which

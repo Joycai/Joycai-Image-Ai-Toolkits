@@ -119,7 +119,7 @@ void main() {
     final reply = await savedReply();
     await dispatcher.generate(config(), [followup, reply, first]);
     await dispatcher.generate(config(channelId: 2), [first, reply, followup]);
-    await dispatcher.generate(config(apiKey: 'different'), [first, reply, followup]);
+    await dispatcher.generate(config(apiKey: 'different', revision: 1), [first, reply, followup]);
     await dispatcher.generate(config(revision: 1), [first, reply, followup]);
     final off = await dispatcher.generate(config(store: false), [first, reply, followup]);
     for (final request in requests.skip(1)) {
@@ -155,18 +155,34 @@ void main() {
     expect(requests, hasLength(2));
   });
 
-  test('an explicit uncoded stale ID error retries local history once', () async {
-    final reply = await savedReply();
-    statusFor = (request) => request.containsKey('previous_response_id') ? 404 : 200;
-    errorFor = (_) => {'param': 'previous_response_id', 'message': 'Previous response not found.'};
-    await dispatcher.generate(config(), [first, reply, followup]);
-    expect(requests, hasLength(3));
-    expect(requests.last, isNot(contains('previous_response_id')));
-  });
+  for (final code in [null, 'invalid_request_error']) {
+    test('an explicit stale ID error with code $code retries local history once', () async {
+      final reply = await savedReply();
+      statusFor = (request) => request.containsKey('previous_response_id') ? 404 : 200;
+      errorFor = (_) => {
+        'param': 'previous_response_id',
+        'message': 'Previous response not found.',
+        'code': ?code,
+      };
+      await dispatcher.generate(config(), [first, reply, followup]);
+      expect(requests, hasLength(3));
+      expect(requests.last, isNot(contains('previous_response_id')));
+    });
+  }
 
   test('unsupported storage reports a distinct error without silently retrying', () async {
     statusFor = (_) => 400;
     errorFor = (_) => {'param': 'store', 'code': 'unsupported_value'};
+    await expectLater(
+      dispatcher.generate(config(), [first]),
+      throwsA(isA<LLMServerSessionUnsupported>()),
+    );
+    expect(requests, hasLength(1));
+  });
+
+  test('explicit storage refusal also works when the provider omits a code', () async {
+    statusFor = (_) => 400;
+    errorFor = (_) => {'param': 'store', 'message': 'The store parameter is not supported.'};
     await expectLater(
       dispatcher.generate(config(), [first]),
       throwsA(isA<LLMServerSessionUnsupported>()),
@@ -193,7 +209,7 @@ void main() {
         {'type': 'function_call', 'call_id': id, 'name': 'lookup', 'arguments': '{}'},
     ];
     final turn = await dispatcher.generate(config(), [first]);
-    expect(requests.first['include'], ['reasoning.encrypted_content']);
+    expect(requests.first, isNot(contains('include')));
     final reply = LLMMessage(
       role: LLMRole.assistant,
       content: turn.text,
@@ -218,7 +234,11 @@ void main() {
     expect(fallback.map((item) => item['id']), contains('rs_encrypted'));
     expect(fallback.where((item) => item['type'] == 'function_call'), hasLength(2));
 
-    await dispatcher.generate(config(apiKey: 'replacement'), [first, reply, ...results]);
+    await dispatcher.generate(config(apiKey: 'replacement', revision: 1), [
+      first,
+      reply,
+      ...results,
+    ]);
     expect(requests.last, isNot(contains('previous_response_id')));
     final acrossCredentials = requests.last['input'] as List;
     expect(acrossCredentials.where((item) => item['type'] == 'reasoning'), isEmpty);
@@ -254,7 +274,7 @@ void main() {
     final replay = requests.last['input'] as List;
     expect(replay.map((item) => item['id']), isNot(contains('rs_remote_only')));
     expect(replay.map((item) => item['id']), contains('rs_opaque'));
-    await dispatcher.generate(config(apiKey: 'replacement'), [first, reply, result]);
+    await dispatcher.generate(config(apiKey: 'replacement', revision: 1), [first, reply, result]);
     final across = requests.last['input'] as List;
     expect(across.where((item) => item['type'] == 'reasoning'), isEmpty);
     expect(across.where((item) => item['type'] == 'function_call'), hasLength(1));

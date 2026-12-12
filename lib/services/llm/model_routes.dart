@@ -231,7 +231,6 @@ class RoutedChannel {
       channelId: channel.id,
       channelType: channelType,
       base: base,
-      credential: channel.apiKey,
       revision: channel.responsesConnectionRevision,
     );
   }

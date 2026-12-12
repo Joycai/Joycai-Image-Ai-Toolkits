@@ -21,13 +21,16 @@ void main() {
     String channelType = Vendors.openAIRest,
     String modelId = 'gpt-5.5',
     ReasoningEffort? effort,
+    String endpoint = 'https://api.example.com/v1',
+    bool serverSession = false,
   }) {
     final config = LLMModelConfig(
       modelId: modelId,
       channelType: channelType,
-      endpoint: 'https://api.example.com/v1',
+      endpoint: endpoint,
       apiKey: 'k',
       reasoningEffort: effort,
+      serverSession: serverSession,
       wireProtocol: WireProtocol.openaiResponses.id,
     );
     return LLMTarget(
@@ -145,6 +148,13 @@ void main() {
       expect(payload([user], t: target(channelType: Vendors.xaiApi))['include'], [
         'reasoning.encrypted_content',
       ]);
+    });
+
+    test('stored reasoning requests the optional include only on a supported host', () {
+      final official = target(endpoint: 'https://api.openai.com/v1', serverSession: true);
+      expect(payload([user], t: official)['include'], ['reasoning.encrypted_content']);
+      final relay = target(serverSession: true);
+      expect(payload([user], t: relay), isNot(contains('include')));
     });
 
     test('max_output_tokens only when the caller capped the output', () {

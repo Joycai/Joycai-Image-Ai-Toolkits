@@ -213,8 +213,10 @@ Map<String, dynamic> _buildResponsesPayload(
       'tool_choice': responsesToolChoice(options?['toolChoice']),
     },
     'reasoning': ?reasoning,
-    if (target.vendor.responsesIncludeEncryptedReasoning ||
-        (config.serverSession && target.vendor.responsesIncludeStoredEncryptedReasoning))
+    if (target.vendor.includesResponsesEncryptedReasoning(
+      config.endpoint,
+      stored: config.serverSession,
+    ))
       'include': const [responsesEncryptedReasoningInclude],
     'max_output_tokens': ?maxTokens,
     if (isStreaming) 'stream': true,
@@ -942,6 +944,9 @@ class OpenAIResponsesProtocol implements ChatProtocol {
       }
       final bytes = await response.stream.toBytes();
       final error = _responsesError(bytes);
+      if (_unsupportedResponsesSession(error)) {
+        throw LLMServerSessionUnsupported(response.statusCode);
+      }
       if (mayHaveStaleAnchor &&
           payload.containsKey('previous_response_id') &&
           _rejectedResponsesAnchor(error)) {
@@ -951,9 +956,6 @@ class OpenAIResponsesProtocol implements ChatProtocol {
         );
         payload = request.fullPayload;
         continue;
-      }
-      if (_unsupportedResponsesSession(error)) {
-        throw LLMServerSessionUnsupported(response.statusCode);
       }
       return http.StreamedResponse(
         Stream.value(bytes),

@@ -36,7 +36,6 @@ class _ResponsesRequest {
         channelId: config.channelId,
         channelType: config.channelType,
         base: config.endpoint,
-        credential: config.apiKey,
         revision: config.responsesConnectionRevision,
       ),
       config.modelId,
@@ -141,6 +140,17 @@ final _staleResponsesMessage = RegExp(
   caseSensitive: false,
 );
 
+final _unsupportedResponsesMessage = RegExp(
+  r'\b(?:unsupported|not supported|not implemented|does not support|unknown parameter|unrecognized parameter)\b',
+  caseSensitive: false,
+);
+
+bool _genericResponsesError(Object? code) =>
+    code == null ||
+    code == 'invalid_request_error' ||
+    code == 'invalid_parameter' ||
+    code == 'invalid_value';
+
 bool _rejectedResponsesAnchor(Map<String, dynamic>? error) => switch (error) {
   {'code': 'previous_response_not_found' || 'previous_response_expired'} => true,
   {
@@ -148,7 +158,8 @@ bool _rejectedResponsesAnchor(Map<String, dynamic>? error) => switch (error) {
     'code': 'response_not_found' || 'not_found' || 'response_expired',
   } =>
     true,
-  {'param': 'previous_response_id', 'message': final String message} when error['code'] == null =>
+  {'param': 'previous_response_id', 'message': final String message}
+      when _genericResponsesError(error['code']) =>
     _staleResponsesMessage.hasMatch(message),
   _ => false,
 };
@@ -160,5 +171,8 @@ bool _unsupportedResponsesSession(Map<String, dynamic>? error) => switch (error)
         'unsupported_parameter' || 'unsupported_value' || 'not_supported' || 'unknown_parameter',
   } =>
     true,
+  {'param': 'store' || 'previous_response_id', 'message': final String message}
+      when _genericResponsesError(error['code']) =>
+    _unsupportedResponsesMessage.hasMatch(message),
   _ => false,
 };
