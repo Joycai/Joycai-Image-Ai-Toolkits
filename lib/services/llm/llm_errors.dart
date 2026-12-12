@@ -66,8 +66,12 @@ class LLMApiException implements Exception {
 
 /// The Responses endpoint rejected the configured storage or continuation feature.
 class LLMServerSessionUnsupported extends LLMApiException {
-  LLMServerSessionUnsupported(int statusCode)
-    : super('This provider rejected Responses server-side sessions.', statusCode: statusCode);
+  LLMServerSessionUnsupported(int? statusCode)
+    : super(
+        'This provider rejected Responses server-side sessions.',
+        statusCode: statusCode,
+        isEnvelope: statusCode == null,
+      );
 
   @override
   bool get isTransient => false;

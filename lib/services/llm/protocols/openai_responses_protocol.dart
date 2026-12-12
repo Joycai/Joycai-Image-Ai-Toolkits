@@ -787,7 +787,11 @@ class OpenAIResponsesProtocol implements ChatProtocol {
         await LLMDebugLogger.appendLine(debugFile, 'Body: ${response.body}');
         await LLMDebugLogger.finish(debugFile);
       }
-      final data = decodeJsonBody(response, apiName: _apiName);
+      final data = decodeJsonBody(response, apiName: _apiName, checkEnvelope: false);
+      if (config.serverSession && _unsupportedResponsesSession(_responsesErrorField(data))) {
+        throw LLMServerSessionUnsupported(null);
+      }
+      throwIfEnvelopeError(data);
       return responsesResponseFromBody(
         data,
         modelId: config.modelId,
@@ -885,6 +889,9 @@ class OpenAIResponsesProtocol implements ChatProtocol {
           continue; // Non-JSON SSE noise.
         }
         if (event == null) continue;
+        if (config.serverSession && _unsupportedResponsesSession(_responsesEventError(event))) {
+          throw LLMServerSessionUnsupported(null);
+        }
         if (request.historyDigest != null && event['type'] == 'response.completed') {
           final body = event['response'];
           if (body is Map<String, dynamic>) completed = body;

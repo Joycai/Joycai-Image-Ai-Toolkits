@@ -14,6 +14,7 @@ void main() {
   late Map<String, String> Function(int) errorFor;
   late List<Map<String, dynamic>>? outputOverride;
   late bool omitResponseId;
+  late Map<String, dynamic>? envelopeError;
   final dispatcher = LLMDispatcher();
   final first = LLMMessage(role: LLMRole.user, content: 'first');
   final followup = LLMMessage(role: LLMRole.user, content: 'next');
@@ -40,6 +41,7 @@ void main() {
     errorFor = (status) => {'code': status == 400 ? 'previous_response_not_found' : 'not_found'};
     outputOverride = null;
     omitResponseId = false;
+    envelopeError = null;
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((request) async {
       final body = jsonDecode(await utf8.decoder.bind(request).join()) as Map<String, dynamic>;
@@ -49,6 +51,12 @@ void main() {
       response.statusCode = status;
       if (status != 200) {
         response.write(jsonEncode({'error': errorFor(status)}));
+      } else if (envelopeError != null) {
+        if (body['stream'] == true) {
+          response.write('data: ${jsonEncode({'type': 'error', ...envelopeError!})}\n\n');
+        } else {
+          response.write(jsonEncode({'error': envelopeError}));
+        }
       } else {
         final output =
             outputOverride ??
@@ -212,7 +220,7 @@ void main() {
       statusFor = (request) => request.containsKey('previous_response_id') ? 404 : 200;
       errorFor = (_) => {
         'param': 'previous_response_id',
-        'message': 'Previous response not found.',
+        'message': 'Previous response could not be found.',
         'code': ?code,
       };
       await dispatcher.generate(config(), [first, reply, followup]);
@@ -278,6 +286,18 @@ void main() {
     );
     expect(requests, hasLength(2));
   });
+
+  for (final streaming in [false, true]) {
+    test('session rejection in HTTP 200 is reported for streaming=$streaming', () async {
+      envelopeError = {'code': 'unsupported_parameter', 'param': 'store'};
+      final messages = [first];
+      final request = streaming
+          ? dispatcher.generateStream(config(), messages).toList()
+          : dispatcher.generate(config(), messages);
+      await expectLater(request, throwsA(isA<LLMServerSessionUnsupported>()));
+      expect(requests, hasLength(1));
+    });
+  }
 
   test('an unsupported field named only in the error message is detected', () async {
     final reply = await savedReply();

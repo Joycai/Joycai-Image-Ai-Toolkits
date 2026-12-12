@@ -139,15 +139,26 @@ class _ResponsesRequest {
 Map<String, dynamic>? _responsesError(List<int> bytes) {
   try {
     final decoded = jsonDecode(utf8.decode(bytes, allowMalformed: true));
-    if (decoded case {'error': final Map<String, dynamic> error}) return error;
+    return _responsesErrorField(decoded);
   } on FormatException {
     // An unstructured transport error is handled by the ordinary HTTP path.
   }
   return null;
 }
 
+Map<String, dynamic>? _responsesErrorField(Object? envelope) => switch (envelope) {
+  {'error': final Map<String, dynamic> error} => error,
+  _ => null,
+};
+
+Map<String, dynamic>? _responsesEventError(Map<String, dynamic> event) => switch (event['type']) {
+  'error' => _responsesErrorField(event) ?? event,
+  'response.failed' => _responsesErrorField(event['response']),
+  _ => null,
+};
+
 final _staleResponsesMessage = RegExp(
-  r'\b(?:not found|cannot be found|does not exist|no longer exists|expired)\b',
+  r'\b(?:not found|cannot be found|could not be found|does not exist|no longer exists|expired)\b',
   caseSensitive: false,
 );
 
