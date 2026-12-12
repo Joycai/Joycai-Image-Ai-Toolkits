@@ -41,9 +41,12 @@ class _ResponsesRequest {
     final config = target.config;
     final scope = _digest([
       config.id,
-      config.channelId,
-      config.channelType,
-      openaiResponsesUrl(config.endpoint),
+      responsesConnectionScope(
+        channelId: config.channelId,
+        channelType: config.channelType,
+        base: config.endpoint,
+        credential: config.apiKey,
+      ),
       config.modelId,
     ]);
     final anchor = _matchingAnchor(history, scope, config.modelId);
@@ -136,7 +139,8 @@ bool _rejectedResponsesAnchor(Map<String, dynamic>? error) => switch (error) {
 bool _unsupportedResponsesSession(Map<String, dynamic>? error) => switch (error) {
   {
     'param': 'store' || 'previous_response_id',
-    'code': 'unsupported_parameter' || 'unsupported_value' || 'not_supported',
+    'code':
+        'unsupported_parameter' || 'unsupported_value' || 'not_supported' || 'unknown_parameter',
   } =>
     true,
   _ => false,

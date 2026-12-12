@@ -17,15 +17,16 @@ void main() {
   final first = LLMMessage(role: LLMRole.user, content: 'first');
   final followup = LLMMessage(role: LLMRole.user, content: 'next');
 
-  LLMModelConfig config({bool store = true, int channelId = 1}) => LLMModelConfig(
-    modelId: 'gpt-5.5',
-    channelId: channelId,
-    channelType: Vendors.openAIRest,
-    endpoint: 'http://127.0.0.1:${server.port}/v1',
-    apiKey: 'test',
-    serverSession: store,
-    wireProtocol: WireProtocol.openaiResponses.id,
-  );
+  LLMModelConfig config({bool store = true, int channelId = 1, String apiKey = 'test'}) =>
+      LLMModelConfig(
+        modelId: 'gpt-5.5',
+        channelId: channelId,
+        channelType: Vendors.openAIRest,
+        endpoint: 'http://127.0.0.1:${server.port}/v1',
+        apiKey: apiKey,
+        serverSession: store,
+        wireProtocol: WireProtocol.openaiResponses.id,
+      );
 
   setUp(() async {
     requests.clear();
@@ -107,10 +108,11 @@ void main() {
     expect(requests.last['input'], hasLength(1));
   });
 
-  test('changed history, another channel and opt-out each replay in full', () async {
+  test('changed history, channel, credential and opt-out each replay in full', () async {
     final reply = await savedReply();
     await dispatcher.generate(config(), [followup, reply, first]);
     await dispatcher.generate(config(channelId: 2), [first, reply, followup]);
+    await dispatcher.generate(config(apiKey: 'different'), [first, reply, followup]);
     final off = await dispatcher.generate(config(store: false), [first, reply, followup]);
     for (final request in requests.skip(1)) {
       expect(request, isNot(contains('previous_response_id')));
@@ -155,12 +157,26 @@ void main() {
     expect(requests, hasLength(1));
   });
 
+  test('unknown continuation parameter is reported as unsupported', () async {
+    final reply = await savedReply();
+    statusFor = (_) => 400;
+    errorFor = (_) => {'param': 'previous_response_id', 'code': 'unknown_parameter'};
+    await expectLater(
+      dispatcher.generate(config(), [first, reply, followup]),
+      throwsA(isA<LLMServerSessionUnsupported>()),
+    );
+    expect(requests, hasLength(2));
+  });
+
   test('parallel tool results resume only when every call has one result', () async {
     outputOverride = [
+      {'type': 'reasoning', 'id': 'rs_expired', 'summary': []},
+      {'type': 'reasoning', 'id': 'rs_encrypted', 'summary': [], 'encrypted_content': 'opaque'},
       for (final id in ['call_a', 'call_b'])
         {'type': 'function_call', 'call_id': id, 'name': 'lookup', 'arguments': '{}'},
     ];
     final turn = await dispatcher.generate(config(), [first]);
+    expect(requests.first['include'], ['reasoning.encrypted_content']);
     final reply = LLMMessage(
       role: LLMRole.assistant,
       content: turn.text,
@@ -178,6 +194,12 @@ void main() {
     expect(requests.last['previous_response_id'], 'resp_1');
     final input = requests.last['input'] as List;
     expect(input.map((item) => item['type']), ['function_call_output', 'function_call_output']);
+    statusFor = (request) => request.containsKey('previous_response_id') ? 400 : 200;
+    await dispatcher.generate(config(), [first, reply, ...results]);
+    final fallback = requests.last['input'] as List;
+    expect(fallback.map((item) => item['id']), isNot(contains('rs_expired')));
+    expect(fallback.map((item) => item['id']), contains('rs_encrypted'));
+    expect(fallback.where((item) => item['type'] == 'function_call'), hasLength(2));
     await dispatcher.generate(config(), [first, reply, results.first]);
     expect(requests.last, isNot(contains('previous_response_id')));
   });

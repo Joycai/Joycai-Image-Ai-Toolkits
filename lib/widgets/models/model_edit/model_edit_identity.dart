@@ -142,6 +142,7 @@ extension _IdentitySection on _ModelEditDialogState {
               // parameters parked here mean nothing there.
               activeRoute = null;
               serverSession = false;
+              _responsesSessionGrant = null;
               _parked = const {};
               _switchTarget = null;
             }
@@ -237,13 +238,11 @@ extension _IdentitySection on _ModelEditDialogState {
     final from = LLMDispatcher.surfaceForModel(id, tag: tag);
     final to = LLMDispatcher.surfaceForModel(id, tag: spec.tag);
     _rebuild(() {
-      final wasResponses = _onResponsesFace;
       if (from != to) {
         _pinBySurface[from] = wireProtocol;
         wireProtocol = _pinBySurface[to];
       }
       tag = spec.tag;
-      if (from != to && (wasResponses || _onResponsesFace)) serverSession = false;
       if (spec.tag == 'chat' || spec.tag == 'multimodal') {
         _rememberedMultimodal = spec.tag == 'multimodal';
       }
@@ -423,13 +422,11 @@ extension _IdentitySection on _ModelEditDialogState {
     final from = LLMDispatcher.surfaceForModel(id, tag: tag);
     final to = LLMDispatcher.surfaceForModel(id, tag: value);
     _rebuild(() {
-      final wasResponses = _onResponsesFace;
       if (from != to) {
         _pinBySurface[from] = wireProtocol;
         wireProtocol = _pinBySurface[to];
       }
       tag = value;
-      if (from != to && (wasResponses || _onResponsesFace)) serverSession = false;
       if (value == 'chat' || value == 'multimodal') {
         _rememberedMultimodal = value == 'multimodal';
       }

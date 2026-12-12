@@ -535,6 +535,9 @@ class VendorProfile {
   /// inside the protocol.
   final bool responsesIncludeEncryptedReasoning;
 
+  /// Whether stored tool turns can request encrypted reasoning for local replay.
+  final bool responsesIncludeStoredEncryptedReasoning;
+
   /// The name the ① chat wire sends the output cap under on this vendor's
   /// hosts. See [OutputCapField]; read through [outputCapFieldFor], which
   /// adds the one host that is known by address rather than by profile.
@@ -587,6 +590,7 @@ class VendorProfile {
     this.keyOptional = false,
     this.offersFamilyMediaSurfaces = false,
     this.responsesIncludeEncryptedReasoning = false,
+    this.responsesIncludeStoredEncryptedReasoning = false,
     this.outputCapField = OutputCapField.maxTokens,
     this.geminiImageOutputOptions = false,
     this.usesFetchPredictOperation = false,

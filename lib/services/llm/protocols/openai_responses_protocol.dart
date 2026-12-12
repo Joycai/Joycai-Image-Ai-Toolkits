@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import '../image_compression.dart';
 import '../llm_debug_logger.dart';
 import '../llm_types.dart';
+import '../responses_session_scope.dart';
 import 'openai_chat_parsing.dart' show decodeToolArguments, resolveToolCallId;
 import 'protocol.dart';
 
@@ -106,6 +107,15 @@ List<Map<String, dynamic>> buildResponsesInput(
           // A deep copy, so nothing downstream of the payload can write into
           // stored history.
           for (final item in raw) {
+            // Full replay must stand on its own after the provider expires
+            // a stored response. Keep only locally replayable reasoning.
+            if (item['type'] == 'item_reference') continue;
+            if (msg.responsesSession != null &&
+                item['type'] == 'reasoning' &&
+                (item['encrypted_content'] is! String ||
+                    (item['encrypted_content'] as String).isEmpty)) {
+              continue;
+            }
             input.add((jsonDecode(jsonEncode(item)) as Map).cast<String, dynamic>());
           }
           continue;
@@ -199,7 +209,8 @@ Map<String, dynamic> _buildResponsesPayload(
       'tool_choice': responsesToolChoice(options?['toolChoice']),
     },
     'reasoning': ?reasoning,
-    if (target.vendor.responsesIncludeEncryptedReasoning)
+    if (target.vendor.responsesIncludeEncryptedReasoning ||
+        (config.serverSession && target.vendor.responsesIncludeStoredEncryptedReasoning))
       'include': const [responsesEncryptedReasoningInclude],
     'max_output_tokens': ?maxTokens,
     if (isStreaming) 'stream': true,

@@ -789,9 +789,12 @@ Grok 4.5/4.6 在该面上「关闭」必 400（见第 8 条），编辑器提示
 
 服务端会话由模型编辑卡片按线路开启。开启后用 `store:true`，仅当最近助手轮的
 来源、已发送历史及回复摘要一致，新增输入也能与工具调用对应时，才发送
-`previous_response_id` 和增量输入。每轮仍发送当前 `instructions`。历史改写或
+`previous_response_id` 和增量输入。开启时将授权绑定到线路端点和凭据的指纹，
+更换端点或凭据后须重新开启，旧响应 ID 也不会随之转移。Responses 授权和 Gemini
+Interactions 开关独立保存。每轮仍发送当前 `instructions`。历史改写或
 换线后用当前本地历史建立新链。带 ID 的请求明确收到上轮响应失效的 400/404 时，
-用完整历史重试一次。同步和流式仅保存成功结束的响应 ID，兼容服务需支持存储及续接。
+用本地历史重试一次。重建时跳过已存轮次中只有引用的推理条目，保留工具调用及可回放的加密推理。
+同步和流式仅保存成功结束的响应 ID，兼容服务需支持存储及续接。
 测试见 `openai_responses_test.dart` 与 `openai_responses_session_test.dart`。
 
 ## ③′ Gemini Interactions 的不变量（2026-12-10）
@@ -828,7 +831,8 @@ Express 端点（无 `/projects/`）无法推导。Dispatcher 在发请求前校
 
 1. **默认无状态（`store: false`），服务端会话是模型级开关（P2，2026-12-10）。**
    `llm_models.server_session`（v55）随线路停放（`RouteParams.serverSession`），
-   经 resolver 进 `LLMModelConfig.serverSession`，Interactions 和 Responses 读取它；
+   经 resolver 进 `LLMModelConfig.serverSession`。Responses 使用独立的持久化授权，
+   在 resolver 中转换为相同的请求配置；
    编辑器「行为与扩展」卡仅在 Interactions 面显示开关（媒体面没有行为卡，图片
    pin 时单独成卡，`_sessionSwitchCard`）。开启后 `store:true`，续接规则见第 9 条。
 2. **回放载体是整组 model steps，原样、按模型限定、替代而非并列。**

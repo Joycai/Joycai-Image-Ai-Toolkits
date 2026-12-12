@@ -56,9 +56,13 @@ class LLMModel {
   /// it never turns itself on.
   final bool enableWebSearch;
 
-  /// Allow Gemini Interactions or OpenAI Responses to store and continue
-  /// the conversation. Defaults to off and is parked per route.
+  /// Allow Gemini Interactions to store and continue the conversation.
+  /// Defaults to off and is parked per route.
   final bool serverSession;
+
+  /// OpenAI Responses opt-in, bound to the authorized connection.
+  /// This follows the model while its Responses settings are parked.
+  final String? responsesSessionGrant;
 
   /// Explicit wire-protocol selection (`WireProtocol.id` string), or null for
   /// auto — the overwhelmingly common state. Raw string here for the same
@@ -107,6 +111,7 @@ class LLMModel {
     this.reasoningEffort,
     this.enableWebSearch = false,
     this.serverSession = false,
+    this.responsesSessionGrant,
     this.wireProtocol,
     this.activeRoute,
     this.routeParams,
@@ -134,6 +139,7 @@ class LLMModel {
       reasoningEffort: map['reasoning_effort'] as String?,
       enableWebSearch: (map['enable_web_search'] ?? 0) == 1,
       serverSession: (map['server_session'] ?? 0) == 1,
+      responsesSessionGrant: map['responses_session_grant'] as String?,
       wireProtocol: map['wire_protocol'] as String?,
       activeRoute: map['active_route'] as String?,
       routeParams: map['route_params'] as String?,
@@ -173,6 +179,7 @@ class LLMModel {
     reasoningEffort: reasoningEffort,
     enableWebSearch: enableWebSearch,
     serverSession: serverSession,
+    responsesSessionGrant: responsesSessionGrant,
     wireProtocol: wireProtocol,
     activeRoute: activeRoute,
     routeParams: routeParams,
@@ -201,6 +208,7 @@ class LLMModel {
     reasoningEffort: reasoningEffort,
     enableWebSearch: enableWebSearch,
     serverSession: serverSession,
+    responsesSessionGrant: responsesSessionGrant,
     wireProtocol: wireProtocol,
     activeRoute: activeRoute,
     routeParams: routeParams,
@@ -227,6 +235,7 @@ class LLMModel {
       'reasoning_effort': reasoningEffort,
       'enable_web_search': enableWebSearch ? 1 : 0,
       'server_session': serverSession ? 1 : 0,
+      'responses_session_grant': responsesSessionGrant,
       'wire_protocol': wireProtocol,
       'active_route': activeRoute,
       'route_params': routeParams,

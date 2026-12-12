@@ -9,6 +9,7 @@ import 'package:joycai_image_ai_toolkits/services/llm/channel_upload_config.dart
 import 'package:joycai_image_ai_toolkits/services/llm/llm_config_resolver.dart';
 import 'package:joycai_image_ai_toolkits/services/llm/llm_service.dart';
 import 'package:joycai_image_ai_toolkits/services/llm/llm_types.dart';
+import 'package:joycai_image_ai_toolkits/services/llm/model_routes.dart';
 import 'package:joycai_image_ai_toolkits/services/llm/vendors/vendors.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -124,6 +125,39 @@ void main() {
       );
       final plain = await LLMConfigResolver(database: db).resolveConfig(plainPk);
       expect(plain.serverSession, isFalse);
+    });
+
+    test('Responses storage requires a grant for the current endpoint and credential', () async {
+      LLMChannel channel(String host, String credential) => LLMChannel(
+        displayName: 'Relay',
+        type: Vendors.openAIResponsesRest,
+        endpoint: 'https://$host/v1',
+        apiKey: credential,
+      );
+      final channelId = await db.addChannel(channel('first.example', 'key-one'));
+      LLMModel model({String? grant, bool interactions = false}) => LLMModel(
+        modelId: 'gpt-5.5',
+        modelName: 'GPT',
+        tag: 'chat',
+        channelId: channelId,
+        serverSession: interactions,
+        responsesSessionGrant: grant,
+      );
+      final modelId = await db.addModel(model(interactions: true));
+      final resolver = LLMConfigResolver(database: db);
+      expect((await resolver.resolveConfig(modelId)).serverSession, isFalse);
+      final first = (await db.getChannel(channelId))!;
+      final grant = RoutedChannel.forModel(first, model()).responsesGrantFor(first, model());
+      expect(grant, isNotNull);
+      await db.updateModel(modelId, model(grant: grant));
+      expect((await resolver.resolveConfig(modelId)).serverSession, isTrue);
+
+      await db.updateChannel(channelId, channel('first.example', 'key-two'));
+      expect((await resolver.resolveConfig(modelId)).serverSession, isFalse);
+      await db.updateChannel(channelId, channel('second.example', 'key-one'));
+      // Saving an editor that still held the old grant cannot restore the opt-in.
+      await db.updateModel(modelId, model(grant: grant));
+      expect((await resolver.resolveConfig(modelId)).serverSession, isFalse);
     });
 
     test('resolves a configured cache rate, keeping 0.0 distinct from unset', () async {

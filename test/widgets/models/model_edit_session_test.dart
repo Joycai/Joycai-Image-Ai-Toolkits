@@ -170,12 +170,29 @@ void main() {
       tester,
       state,
       model,
-      until: () => state.allModels.any((m) => m.id == model.id && m.serverSession),
+      until: () => state.allModels.any((m) => m.id == model.id && m.responsesSessionGrant != null),
     );
-    expect(saved.serverSession, isTrue);
+    expect(saved.serverSession, isFalse);
+    expect(saved.responsesSessionGrant, isNotNull);
     await tester.pumpWidget(const SizedBox.shrink());
     await pump(tester, state, saved);
     expect(tester.widget<ModelEditToggleRow>(sessionRow).value, isTrue);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await runAsyncRethrowing(
+      tester,
+      () => state.updateChannel(
+        saved.channelId!,
+        LLMChannel(
+          displayName: 'Replacement',
+          type: Vendors.openAIResponsesRest,
+          endpoint: 'https://replacement.example/v1',
+          apiKey: 'k',
+        ),
+      ),
+    );
+    await pump(tester, state, saved);
+    expect(tester.widget<ModelEditToggleRow>(sessionRow).value, isFalse);
   });
 
   testWidgets('switching routes parks the value and restores it on the way back', (tester) async {

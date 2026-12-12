@@ -896,8 +896,8 @@ void main() {
       },
     );
 
-    test('this build writes schema 55 for the Interactions session switch', () {
-      expect(DatabaseService.dbVersion, 55);
+    test('this build writes schema 56 for the Responses session grant', () {
+      expect(DatabaseService.dbVersion, 56);
     });
   });
 }

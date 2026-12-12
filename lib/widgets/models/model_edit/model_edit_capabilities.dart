@@ -176,6 +176,7 @@ extension _CapabilitySections on _ModelEditDialogState {
       reasoningEffort: reasoningEffort,
       enableWebSearch: enableWebSearch,
       serverSession: serverSession,
+      responsesSessionGrant: _responsesSessionGrant,
       wireProtocol: wireProtocol,
       activeRoute: activeRoute,
       routeParams: ModelRoutes.encodeParked(_parked),
@@ -293,11 +294,24 @@ extension _CapabilitySections on _ModelEditDialogState {
   /// pin (the media column has no behavior card).
   Widget _sessionToggleRow(BuildContext context) {
     final l10n = widget.l10n;
+    final onResponses = _onResponsesFace;
+    final channel = _selectedChannel;
+    final currentGrant = onResponses && channel != null
+        ? _routed?.responsesGrantFor(channel, _draftModel)
+        : null;
     return ModelEditToggleRow(
       title: l10n.serverSession,
-      description: _onResponsesFace ? l10n.responsesServerSessionDesc : l10n.serverSessionDesc,
-      value: serverSession,
-      onChanged: (v) => _rebuild(() => serverSession = v),
+      description: onResponses ? l10n.responsesServerSessionDesc : l10n.serverSessionDesc,
+      value: onResponses
+          ? currentGrant != null && _responsesSessionGrant == currentGrant
+          : serverSession,
+      onChanged: (v) => _rebuild(() {
+        if (onResponses) {
+          _responsesSessionGrant = v ? currentGrant : null;
+        } else {
+          serverSession = v;
+        }
+      }),
     );
   }
 

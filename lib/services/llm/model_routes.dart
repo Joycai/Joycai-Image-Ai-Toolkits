@@ -4,6 +4,7 @@ import '../../models/llm_channel.dart';
 import '../../models/llm_model.dart';
 import 'channel_routes.dart';
 import 'llm_dispatcher.dart';
+import 'responses_session_scope.dart';
 import 'vendors/platforms.dart';
 import 'vendors/vendors.dart';
 
@@ -15,15 +16,15 @@ import 'vendors/vendors.dart';
 /// (`LLMDispatcher.reasoningLadder`), the thinking switch is read by ④ alone
 /// in a per-face dialect, the output cap is required on ④ but optional
 /// elsewhere, under a per-vendor field name, and the server-side session
-/// applies to Interactions and Responses. Web search is *not* here: it is
-/// the user's grant, kept on the model and checked per route at send time.
+/// switch applies to Interactions. Responses has its own connection grant.
+/// Web search is kept on the model and checked per route at send time.
 class RouteParams {
   final int? maxOutputTokens;
   final bool enableThinking;
   final String? reasoningEffort;
 
   /// The server-side session switch ([LLMModel.serverSession]).
-  /// Read by Gemini Interactions and OpenAI Responses.
+  /// Read by Gemini Interactions.
   final bool serverSession;
 
   const RouteParams({
@@ -207,6 +208,32 @@ class RoutedChannel {
   });
 
   Map<WireProtocol, String> get faceBases => routes.faceBases;
+
+  /// Null on other protocols or if the model's intended route is missing.
+  String? responsesGrantFor(LLMChannel channel, LLMModel model) {
+    if (missing ||
+        LLMDispatcher.resolvedChatFace(
+              channelType: channelType,
+              modelId: model.modelId,
+              tag: model.tag,
+              wireProtocol: wireProtocol,
+            ) !=
+            WireProtocol.openaiResponses) {
+      return null;
+    }
+    final base = LLMDispatcher.protocolBase(
+      WireProtocol.openaiResponses,
+      endpoint,
+      faceBases,
+      Vendors.byId(channelType),
+    );
+    return responsesConnectionScope(
+      channelId: channel.id,
+      channelType: channelType,
+      base: base,
+      credential: channel.apiKey,
+    );
+  }
 
   static ChannelRoutes routesOf(LLMChannel channel) =>
       ChannelRoutes.resolve(channel.type, channel.endpoint, channel.routes);

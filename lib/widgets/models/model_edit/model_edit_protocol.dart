@@ -160,10 +160,9 @@ extension _ProtocolSections on _ModelEditDialogState {
         profile: generationProfile,
       ).capabilities,
       onChanged: (v) => _rebuild(() {
-        final wasResponses = _onResponsesFace;
         final wasInteractions = _onInteractionsFace;
         wireProtocol = v;
-        if (wasResponses != _onResponsesFace || wasInteractions != _onInteractionsFace) {
+        if (wasInteractions != _onInteractionsFace) {
           serverSession = false;
         }
       }),

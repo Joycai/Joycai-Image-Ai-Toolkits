@@ -661,22 +661,27 @@ class LLMDispatcher {
   /// endpoint for a generic protocol on an alternate face
   /// (`VendorProfile.protocolBases`). Identity for everything else.
   LLMTarget _faceTarget(LLMTarget target, WireProtocol protocol) {
-    final routed = target.config.faceBases[protocol];
-    final derive = target.vendor.protocolBases[protocol];
-    final String base;
-    if (routed != null) {
-      base = routed;
-    } else if (derive != null) {
-      base = derive(target.config.endpoint);
-    } else {
-      return target;
-    }
+    final base = protocolBase(
+      protocol,
+      target.config.endpoint,
+      target.config.faceBases,
+      target.vendor,
+    );
+    if (base == target.config.endpoint) return target;
     return LLMTarget(
       config: target.config.withEndpoint(base),
       vendor: target.vendor,
       model: target.model,
     );
   }
+
+  /// The exact base used by an explicit or automatically selected wire.
+  static String protocolBase(
+    WireProtocol protocol,
+    String endpoint,
+    Map<WireProtocol, String> faceBases,
+    VendorProfile vendor,
+  ) => faceBases[protocol] ?? vendor.protocolBases[protocol]?.call(endpoint) ?? endpoint;
 
   /// The chat wire serving this target: the model's pinned choice, else the
   /// vendor's chat default (its menu's first entry).
