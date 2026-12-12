@@ -8,29 +8,18 @@ import 'package:path/path.dart' as p;
 
 import '../../models/image_processing.dart';
 import '../db/database_service.dart';
+import '../llm/generation/generation_request.dart';
 import '../llm/llm_service.dart';
 import '../llm/llm_types.dart';
 
 /// One configured request per target. This makes a rerun independent of the
 /// provider's output ordering and prevents it from replacing adjacent layers.
 class ImageProcessingService {
-  ImageProcessingService({DatabaseService? database, ImageProcessingRequest? request})
-    : _request = request ?? _requestWith(LLMService(database: database));
+  ImageProcessingService({DatabaseService? database, this._request})
+    : _llm = LLMService(database: database);
 
-  final ImageProcessingRequest _request;
-
-  static ImageProcessingRequest _requestWith(LLMService llm) =>
-      (modelId, message, options, cancelled) async {
-        final response = await llm.request(
-          modelIdentifier: modelId,
-          messages: [message],
-          options: options,
-          isCancelled: cancelled,
-          useStream: false,
-          requireImageProcessing: true,
-        );
-        return response.generatedImages;
-      };
+  final ImageProcessingRequest? _request;
+  final LLMService _llm;
 
   Future<ImageProcessingSource> loadSource(String path) => compute(_loadSource, path);
 
@@ -40,6 +29,7 @@ class ImageProcessingService {
     required int modelId,
     required bool Function() cancelled,
     String correction = '',
+    ImageProcessingExecution? execution,
   }) async {
     final attachments = await compute(_references, (source.png, target.pins));
     if (cancelled()) throw const LLMCancelled();
@@ -56,30 +46,49 @@ class ImageProcessingService {
               'Work from the unmarked first reference. Do not copy the markers.';
     final extra = correction.trim();
     final ratio = _supportedRatio(source.width, source.height);
-    final output = await _request(
-      modelId,
-      LLMMessage(
-        role: LLMRole.user,
-        content:
-            '$prompt\nUse the entire first reference as the canvas; keep its aspect ratio, '
-            'orientation, framing, scale, and pixel-relative positions. Do not crop, center, '
-            'zoom, add margins, or produce multiple images.$marked'
-            '${extra.isEmpty ? '' : '\nCorrection for this output: $extra'}',
-        attachments: [for (final bytes in attachments) LLMAttachment.fromBytes(bytes, 'image/png')],
-      ),
-      {
-        'background': target.isBackground ? 'opaque' : 'transparent',
-        'outputFormat': 'png',
-        'imageSize': '2K',
-        'aspectRatio': ?ratio,
-      },
-      cancelled,
+    final message = LLMMessage(
+      role: LLMRole.user,
+      content:
+          '$prompt\nUse the entire first reference as the canvas; keep its aspect ratio, '
+          'orientation, framing, scale, and pixel-relative positions. Do not crop, center, '
+          'zoom, add margins, or produce multiple images.$marked'
+          '${extra.isEmpty ? '' : '\nCorrection for this output: $extra'}',
+      attachments: [for (final bytes in attachments) LLMAttachment.fromBytes(bytes, 'image/png')],
     );
+    final options = <String, dynamic>{
+      'outputFormat': 'png',
+      'imageSize': '2K',
+      'aspectRatio': ?ratio,
+      ...?execution?.intent.legacyOptions,
+      'background': target.isBackground ? 'opaque' : 'transparent',
+    };
+    final stub = _request;
+    final output = stub != null
+        ? await stub(modelId, message, options, cancelled)
+        : (await _llm.request(
+            modelIdentifier: modelId,
+            messages: [message],
+            contextId: execution?.taskId,
+            options: options,
+            isCancelled: cancelled,
+            useStream: false,
+            requireImageProcessing: true,
+            imageProcessingIntent: execution?.intent,
+            imageProcessingRouteDigest: execution?.routeDigest,
+            usageRowId: execution?.usageRowId,
+          )).generatedImages;
     if (cancelled()) throw const LLMCancelled();
     if (output.length != 1) throw ImageProcessingFailure.invalidImage;
     return compute(_normalize, (output.single, source.width, source.height, target.isBackground));
   }
 }
+
+typedef ImageProcessingExecution = ({
+  GenerationRequest intent,
+  String routeDigest,
+  String taskId,
+  String usageRowId,
+});
 
 typedef ImageProcessingRequest = Future<List<Uint8List>> Function(
   int modelId,

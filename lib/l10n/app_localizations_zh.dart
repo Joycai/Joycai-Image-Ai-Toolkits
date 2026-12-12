@@ -7371,6 +7371,51 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get ipFailed => '处理失败。请检查模型配置或重试。';
+
+  @override
+  String get ipRetryRemaining => '重试失败项并继续';
+
+  @override
+  String get ipRestart => '重新开始';
+
+  @override
+  String get ipOpenCandidate => '查看候选';
+
+  @override
+  String get ipDiscardCandidate => '放弃候选';
+
+  @override
+  String get ipViewWorkspace => '查看工作区';
+
+  @override
+  String get ipRelink => '重新关联原图';
+
+  @override
+  String get ipSavedSteps => '已保存的步骤';
+
+  @override
+  String get ipInputChanged => '原图不可用或已变化，请重新关联同一张图后继续。';
+
+  @override
+  String get ipOutputMissing => '有已保存的结果文件缺失。';
+
+  @override
+  String get ipBaseChanged => '当前版本已变化，请基于当前版本生成新候选。';
+
+  @override
+  String get ipRateLimited => '请求达到服务限额，请稍后重试。';
+
+  @override
+  String get ipRouteChanged => '请检查原模型、线路和凭据后继续。';
+
+  @override
+  String get ipAlreadyRunning => '这张图在当前模式下已有任务排队或运行。';
+
+  @override
+  String get ipResendCost => '重新发送这一步可能产生额外费用。';
+
+  @override
+  String get ipConfirmResend => '重新发送';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -14740,4 +14785,49 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get ipFailed => '處理失敗。請檢查模型設定或重試。';
+
+  @override
+  String get ipRetryRemaining => '重試失敗項目並繼續';
+
+  @override
+  String get ipRestart => '重新開始';
+
+  @override
+  String get ipOpenCandidate => '查看候選';
+
+  @override
+  String get ipDiscardCandidate => '放棄候選';
+
+  @override
+  String get ipViewWorkspace => '查看工作區';
+
+  @override
+  String get ipRelink => '重新連結原圖';
+
+  @override
+  String get ipSavedSteps => '已儲存的步驟';
+
+  @override
+  String get ipInputChanged => '原圖無法使用或已變更，請重新連結同一張圖後繼續。';
+
+  @override
+  String get ipOutputMissing => '有已儲存的結果檔案遺失。';
+
+  @override
+  String get ipBaseChanged => '目前版本已變更，請依目前版本產生新候選。';
+
+  @override
+  String get ipRateLimited => '請求已達服務上限，請稍後重試。';
+
+  @override
+  String get ipRouteChanged => '請檢查原本的模型、路徑和憑證後繼續。';
+
+  @override
+  String get ipAlreadyRunning => '這張圖在目前模式已有任務排隊或執行。';
+
+  @override
+  String get ipResendCost => '重新傳送這一步可能產生額外費用。';
+
+  @override
+  String get ipConfirmResend => '重新傳送';
 }

@@ -4865,5 +4865,20 @@
   "ipBadOutput": "The model did not return a usable image.",
   "ipBadAlpha": "The returned image does not have the required transparency.",
   "ipBadAlignment": "The returned canvas does not match the original proportions.",
-  "ipFailed": "Processing failed. Check the model or try again."
+  "ipFailed": "Processing failed. Check the model or try again.",
+  "ipRetryRemaining": "Retry failed step and continue",
+  "ipRestart": "Start over",
+  "ipOpenCandidate": "Review candidate",
+  "ipDiscardCandidate": "Discard candidate",
+  "ipViewWorkspace": "Open workspace",
+  "ipRelink": "Relink original",
+  "ipSavedSteps": "Saved steps",
+  "ipInputChanged": "The original is unavailable or has changed. Relink the same image to continue.",
+  "ipOutputMissing": "A saved output is missing.",
+  "ipBaseChanged": "The current version changed. Generate a new candidate from that version.",
+  "ipRateLimited": "The provider rate limit was reached. Try again in a moment.",
+  "ipRouteChanged": "Check the original model, route and credentials before continuing.",
+  "ipAlreadyRunning": "Processing is already queued for this image and mode.",
+  "ipResendCost": "Sending this step again may incur another charge.",
+  "ipConfirmResend": "Resend step"
 }

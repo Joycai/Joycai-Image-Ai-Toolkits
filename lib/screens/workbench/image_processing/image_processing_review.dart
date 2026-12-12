@@ -4,7 +4,7 @@ class _ProcessingReview extends StatefulWidget {
   const _ProcessingReview({required this.state, required this.modelId});
 
   final ImageProcessingState state;
-  final int modelId;
+  final int? modelId;
 
   @override
   State<_ProcessingReview> createState() => _ProcessingReviewState();
@@ -12,7 +12,6 @@ class _ProcessingReview extends StatefulWidget {
 
 class _ProcessingReviewState extends State<_ProcessingReview> {
   int? _selection;
-  String _correction = '';
 
   @override
   Widget build(BuildContext context) {
@@ -92,11 +91,14 @@ class _ProcessingReviewState extends State<_ProcessingReview> {
               ),
               const SizedBox(height: AppSpace.s10),
               _ProcessingField(
-                value: _correction,
+                value: state.correction,
                 label: l10n.ipCorrection,
                 lines: 2,
-                enabled: !state.busy,
-                onChanged: (text) => _correction = text,
+                enabled:
+                    !state.busy &&
+                    widget.modelId != null &&
+                    (!state.hasCandidate || state.canRetry),
+                onChanged: state.setCorrection,
               ),
               if (state.busy) ...[
                 const SizedBox(height: AppSpace.s10),
@@ -116,10 +118,7 @@ class _ProcessingReviewState extends State<_ProcessingReview> {
               AppButton(
                 label: l10n.close,
                 variant: AppButtonVariant.secondary,
-                onPressed: () {
-                  state.dismissReview();
-                  Navigator.of(context).pop();
-                },
+                onPressed: () => Navigator.of(context).pop(),
               ),
               if (state.busy)
                 AppButton(
@@ -128,19 +127,37 @@ class _ProcessingReviewState extends State<_ProcessingReview> {
                   onPressed: state.cancelRun,
                 )
               else ...[
-                AppButton(
-                  label: l10n.ipGenerateCandidate,
-                  variant: candidate.isEmpty
-                      ? AppButtonVariant.primary
-                      : AppButtonVariant.secondary,
-                  onPressed: () => unawaited(state.run(widget.modelId, correction: _correction)),
-                ),
-                if (candidate.isNotEmpty)
+                if (state.hasCandidate)
+                  AppButton(
+                    label: l10n.ipDiscardCandidate,
+                    variant: AppButtonVariant.secondary,
+                    onPressed: () async {
+                      await state.discard();
+                      if (context.mounted && !state.reviewing) Navigator.of(context).pop();
+                    },
+                  ),
+                if (state.canRetry)
+                  AppButton(
+                    label: l10n.ipRetryRemaining,
+                    onPressed: state.sourceAvailable || state.completed == state.total
+                        ? () => _retryProcessing(context, state)
+                        : null,
+                  ),
+                if (widget.modelId case final model?)
+                  if (!state.hasCandidate || state.canRetry)
+                    AppButton(
+                      label: state.canRetry ? l10n.ipRestart : l10n.ipGenerateCandidate,
+                      variant: state.canRetry
+                          ? AppButtonVariant.secondary
+                          : AppButtonVariant.primary,
+                      onPressed: () => state.run(model, restart: state.canRetry),
+                    ),
+                if (state.canAdopt)
                   AppButton(
                     label: l10n.ipAdopt,
-                    onPressed: () {
-                      state.adopt();
-                      Navigator.of(context).pop();
+                    onPressed: () async {
+                      await state.adopt();
+                      if (context.mounted && !state.reviewing) Navigator.of(context).pop();
                     },
                   ),
               ],

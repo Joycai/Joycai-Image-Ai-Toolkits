@@ -9,7 +9,9 @@ import '../../../core/design_tokens.dart';
 import '../../../core/responsive.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../models/image_processing.dart';
+import '../../../services/tasks/task_queue_service.dart' show DecompositionFailure;
 import '../../../state/image_processing_state.dart';
+import '../../../widgets/tasks/decomposition_retry_dialog.dart';
 import '../../../widgets/ui/app_button.dart';
 import '../../../widgets/ui/app_card.dart';
 import '../../../widgets/ui/app_dialog.dart';
@@ -38,28 +40,37 @@ class _ImageProcessingWorkspaceState extends State<ImageProcessingWorkspace> {
 
   ImageProcessingState get state => widget.state;
 
-  Future<void> _pickImage() async {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(state.restore());
+    });
+  }
+
+  Future<void> _pickImage({bool relink = false}) async {
     final l10n = AppLocalizations.of(context)!;
     try {
       final files = await FilePicker.pickFiles(type: FileType.image);
       final path = files.singleOrNull?.path;
-      if (mounted && path != null) await state.addSource(path);
+      if (mounted && path != null) await state.addSource(path, relink: relink);
     } on Exception {
       if (mounted) AppSnackBar.error(context, l10n.ipBadSource);
     }
   }
 
-  Future<void> _openReview(int modelId, {int? slot}) async {
+  Future<void> _openReview(int? modelId, {int? slot}) async {
     if (!state.openReview(slot: slot)) return;
     final workspace = state;
     try {
       await showDialog<void>(
         context: context,
+        animationStyle: appDialogAnimation(context),
         barrierDismissible: false,
         builder: (_) => _ProcessingReview(state: workspace, modelId: modelId),
       );
     } finally {
-      workspace.dismissReview();
+      workspace.closeReview();
     }
   }
 
@@ -72,7 +83,7 @@ class _ImageProcessingWorkspaceState extends State<ImageProcessingWorkspace> {
         final source = state.source;
         final eligible = widget.models.where((model) => model.modes.contains(state.mode)).toList();
         final modelId = state.activeModel(eligible);
-        final locked = state.busy || state.loading || state.reviewing;
+        final locked = state.busy || state.navigationLocked || state.viewingHistorical;
         final draft = state.draft;
         final configuration = KeyedSubtree(
           key: _config,
@@ -82,6 +93,11 @@ class _ImageProcessingWorkspaceState extends State<ImageProcessingWorkspace> {
             models: eligible,
             modelId: modelId,
             locked: locked,
+            onRelink: () => _pickImage(relink: true),
+            onReview: () => _openReview(modelId),
+            onRestart: modelId == null || locked || !state.valid
+                ? null
+                : () => state.run(modelId, restart: true),
             onGenerate: modelId == null || locked || !state.valid
                 ? null
                 : () => draft.results.isEmpty ? state.run(modelId) : _openReview(modelId),
@@ -101,7 +117,7 @@ class _ImageProcessingWorkspaceState extends State<ImageProcessingWorkspace> {
               variant: AppButtonVariant.secondary,
               icon: Icons.add_photo_alternate_outlined,
               fullWidth: true,
-              onPressed: locked ? null : _pickImage,
+              onPressed: state.navigationLocked ? null : _pickImage,
             ),
             if (state.loading) _ProcessingMessage(l10n.ipLoadingSource),
             for (final image in state.sources)
@@ -109,7 +125,7 @@ class _ImageProcessingWorkspaceState extends State<ImageProcessingWorkspace> {
                 png: image.png,
                 label: image.name,
                 selected: identical(image, source),
-                onTap: locked ? null : () => state.selectSource(image),
+                onTap: state.navigationLocked ? null : () => state.selectSource(image),
               ),
           ],
         );
@@ -143,6 +159,16 @@ class _ImageProcessingWorkspaceState extends State<ImageProcessingWorkspace> {
               title: l10n.ipResult,
               children: [
                 if (draft.results.isEmpty) _ProcessingMessage(l10n.ipEmptyResult),
+                if (!state.hasCandidate && state.partial.isNotEmpty) ...[
+                  _ProcessingMessage(l10n.ipSavedSteps),
+                  for (final result in state.partial)
+                    _ProcessingTile(
+                      png: result.png,
+                      label: _resultName(l10n, result.target),
+                      selected: false,
+                      onTap: null,
+                    ),
+                ],
                 if (state.mode == ImageProcessingMode.layers && draft.results.isNotEmpty)
                   AppButton(
                     label: l10n.ipComposite,
@@ -173,7 +199,12 @@ class _ImageProcessingWorkspaceState extends State<ImageProcessingWorkspace> {
                         label: l10n.ipRerun,
                         variant: AppButtonVariant.secondary,
                         icon: Icons.refresh,
-                        onPressed: modelId == null || locked
+                        onPressed:
+                            modelId == null ||
+                                locked ||
+                                !state.sourceAvailable ||
+                                state.hasCandidate ||
+                                state.canRetry
                             ? null
                             : () => _openReview(
                                 modelId,
@@ -238,17 +269,17 @@ class _ImageProcessingWorkspaceState extends State<ImageProcessingWorkspace> {
                         AppSegment(
                           value: ImageProcessingMode.cutout,
                           label: l10n.ipCutout,
-                          enabled: !locked,
+                          enabled: !state.navigationLocked,
                         ),
                         AppSegment(
                           value: ImageProcessingMode.segment,
                           label: l10n.ipSegment,
-                          enabled: !locked,
+                          enabled: !state.navigationLocked,
                         ),
                         AppSegment(
                           value: ImageProcessingMode.layers,
                           label: l10n.ipLayers,
-                          enabled: !locked,
+                          enabled: !state.navigationLocked,
                         ),
                       ],
                       onChanged: state.selectMode,
@@ -292,6 +323,9 @@ class _ProcessingConfiguration extends StatelessWidget {
     required this.locked,
     required this.onGenerate,
     required this.onMark,
+    required this.onRelink,
+    required this.onReview,
+    required this.onRestart,
   });
 
   final ImageProcessingState state;
@@ -300,6 +334,9 @@ class _ProcessingConfiguration extends StatelessWidget {
   final bool locked;
   final VoidCallback? onGenerate;
   final VoidCallback onMark;
+  final VoidCallback onRelink;
+  final VoidCallback onReview;
+  final VoidCallback? onRestart;
 
   @override
   Widget build(BuildContext context) {
@@ -374,19 +411,43 @@ class _ProcessingConfiguration extends StatelessWidget {
           if (draft.marking) _ProcessingMessage(l10n.ipMarkHint),
         ],
         _ProcessingMessage(l10n.ipCostHint),
+        if (state.viewingHistorical)
+          AppButton(
+            label: l10n.ipCurrent,
+            variant: AppButtonVariant.secondary,
+            onPressed: state.showCurrentVersion,
+          ),
         if (state.error case final error?)
           _ProcessingMessage(_errorLabel(l10n, error), error: true)
         else if (state.busy && !state.reviewing)
           _ProcessingProgress(state: state)
         else if (!state.valid)
           _ProcessingMessage(state.source == null ? l10n.ipEmptySource : l10n.ipMissingTargets),
+        if (state.needsRelink && !state.busy)
+          AppButton(label: l10n.ipRelink, onPressed: onRelink, variant: AppButtonVariant.secondary),
+        if (state.hasCandidate)
+          AppButton(label: l10n.ipOpenCandidate, onPressed: state.reviewing ? null : onReview),
         if (state.busy && !state.reviewing)
           AppButton(
             label: l10n.cancel,
             onPressed: state.cancelRun,
             variant: AppButtonVariant.secondary,
           )
-        else
+        else if (state.canRetry && !state.hasCandidate) ...[
+          AppButton(
+            label: l10n.ipRetryRemaining,
+            fullWidth: true,
+            onPressed: state.sourceAvailable || state.completed == state.total
+                ? () => _retryProcessing(context, state)
+                : null,
+          ),
+          AppButton(
+            label: l10n.ipRestart,
+            variant: AppButtonVariant.secondary,
+            fullWidth: true,
+            onPressed: onRestart,
+          ),
+        ] else if (!state.hasCandidate)
           AppButton(
             label: draft.results.isEmpty ? l10n.ipRun : l10n.ipRerunAll,
             icon: draft.results.isEmpty ? Icons.auto_awesome_outlined : Icons.refresh,
@@ -498,14 +559,18 @@ class _ProcessingProgress extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      LinearProgressIndicator(value: state.total > 1 ? state.completed / state.total : null),
+      LinearProgressIndicator(value: state.total > 0 ? state.completed / state.total : null),
       const SizedBox(height: AppSpace.s6),
       Semantics(
         liveRegion: true,
         child: _ProcessingMessage(
-          AppLocalizations.of(context)!.ipRunProgress(state.completed, state.total),
+          state.queued
+              ? AppLocalizations.of(context)!.pendingTasks
+              : AppLocalizations.of(context)!.ipRunProgress(state.completed, state.total),
         ),
       ),
+      if (state.currentTarget case final target? when !state.queued)
+        _ProcessingMessage(_resultName(AppLocalizations.of(context)!, target)),
     ],
   );
 }
@@ -518,8 +583,30 @@ String _errorLabel(AppLocalizations l10n, Object error) => switch (error) {
   ImageProcessingFailure.invalidImage => l10n.ipBadOutput,
   ImageProcessingFailure.invalidAlpha => l10n.ipBadAlpha,
   ImageProcessingFailure.misaligned => l10n.ipBadAlignment,
+  DecompositionFailure(code: 'invalidImage') => l10n.ipBadOutput,
+  DecompositionFailure(code: 'invalidAlpha') => l10n.ipBadAlpha,
+  DecompositionFailure(code: 'misaligned') => l10n.ipBadAlignment,
+  DecompositionFailure(code: 'inputChanged' || 'inputUnavailable') => l10n.ipInputChanged,
+  DecompositionFailure(code: 'outputMissing') => l10n.ipOutputMissing,
+  DecompositionFailure(code: 'outcomeUnknown' || 'confirmationRequired') => l10n.ipResendCost,
+  DecompositionFailure(code: 'baseChanged') => l10n.ipBaseChanged,
+  DecompositionFailure(code: 'rateLimited') => l10n.ipRateLimited,
+  DecompositionFailure(code: 'configurationChanged' || 'providerAuthentication') =>
+    l10n.ipRouteChanged,
+  DecompositionFailure(code: 'alreadyRunning') => l10n.ipAlreadyRunning,
   _ => l10n.ipFailed,
 };
+
+Future<void> _retryProcessing(BuildContext context, ImageProcessingState state) async {
+  final id = state.retryTaskId;
+  await state.retry();
+  if (!context.mounted || state.retryTaskId != id) return;
+  if (state.error case DecompositionFailure(code: 'confirmationRequired')) {
+    if (await confirmDecompositionResend(context) && state.retryTaskId == id) {
+      await state.retry(confirmResend: true);
+    }
+  }
+}
 
 Future<void> _saveResult(
   BuildContext context,

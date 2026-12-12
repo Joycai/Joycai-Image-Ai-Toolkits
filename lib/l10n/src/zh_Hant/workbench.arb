@@ -1466,5 +1466,20 @@
   "ipBadOutput": "模型未傳回可用圖像。",
   "ipBadAlpha": "傳回圖像的透明度不符合要求。",
   "ipBadAlignment": "傳回畫布的比例與原圖不符。",
-  "ipFailed": "處理失敗。請檢查模型設定或重試。"
+  "ipFailed": "處理失敗。請檢查模型設定或重試。",
+  "ipRetryRemaining": "重試失敗項目並繼續",
+  "ipRestart": "重新開始",
+  "ipOpenCandidate": "查看候選",
+  "ipDiscardCandidate": "放棄候選",
+  "ipViewWorkspace": "查看工作區",
+  "ipRelink": "重新連結原圖",
+  "ipSavedSteps": "已儲存的步驟",
+  "ipInputChanged": "原圖無法使用或已變更，請重新連結同一張圖後繼續。",
+  "ipOutputMissing": "有已儲存的結果檔案遺失。",
+  "ipBaseChanged": "目前版本已變更，請依目前版本產生新候選。",
+  "ipRateLimited": "請求已達服務上限，請稍後重試。",
+  "ipRouteChanged": "請檢查原本的模型、路徑和憑證後繼續。",
+  "ipAlreadyRunning": "這張圖在目前模式已有任務排隊或執行。",
+  "ipResendCost": "重新傳送這一步可能產生額外費用。",
+  "ipConfirmResend": "重新傳送"
 }

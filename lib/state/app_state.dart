@@ -38,7 +38,6 @@ import '../services/llm/model_family.dart';
 import '../services/llm/model_routes.dart';
 import '../services/llm/param_spec.dart';
 import '../services/llm/protocols/dashscope_upload.dart';
-import '../services/media/image_processing_workspace_service.dart';
 import '../services/media/video_source_probe.dart';
 import '../services/system/font_service.dart';
 import '../services/system/notification_service.dart';
@@ -61,6 +60,9 @@ part 'app_state_workbench.dart';
 class AppState extends ChangeNotifier {
   static final AppState _instance = AppState._internal(DatabaseService());
   factory AppState() => _instance;
+  @visibleForTesting
+  factory AppState.forTesting(DatabaseService database, TaskQueueService queue) =>
+      AppState._internal(database, queue: queue);
 
   /// The one place the database enters the state layer.
   ///
@@ -84,7 +86,8 @@ class AppState extends ChangeNotifier {
   /// survives those is the entire feature.
   final FileStagingState fileStagingState;
   final WorkbenchUIState workbenchUIState;
-  final ImageProcessingState imageProcessingState;
+  late final ImageProcessingState imageProcessingState;
+  late final LLMLogListener _llmLogListener;
   final TaskListState taskListState;
   final ModelListState modelListState;
 
@@ -111,18 +114,18 @@ class AppState extends ChangeNotifier {
   // `selectedImages`, `outputDirectory`, …) are for one-shot reads and actions
   // with `listen: false`; anything that has to rebuild when the value changes
   // must watch the owning notifier.
-  AppState._internal(DatabaseService database)
+  AppState._internal(DatabaseService database, {TaskQueueService? queue})
     : _db = database,
-      taskQueue = TaskQueueService(database: database),
+      taskQueue = queue ?? TaskQueueService(database: database),
       galleryState = GalleryState(database: database),
       downloaderState = DownloaderState(database: database),
       fileBrowserState = FileBrowserState(database: database),
       fileStagingState = FileStagingState(database: database),
       workbenchUIState = WorkbenchUIState(database: database),
-      imageProcessingState = ImageProcessingState(ImageProcessingService(database: database)),
       taskListState = TaskListState(database: database),
       modelListState = ModelListState(database: database),
       uiPrefs = UiPrefs(database: database) {
+    imageProcessingState = ImageProcessingState(taskQueue);
     mcpServer = McpServerState(queue: taskQueue, database: database);
     // Wire up logs
     galleryState.onLog = addLog;
@@ -158,7 +161,7 @@ class AppState extends ChangeNotifier {
 
     // Added, not assigned: the service keeps a listener list so another
     // subscriber cannot silently replace the console sink.
-    LLMService().addLogListener((msg, {level = 'INFO', contextId}) {
+    _llmLogListener = LLMService().addLogListener((msg, {level = 'INFO', contextId}) {
       addLog(msg, level: level, taskId: contextId);
     });
 
@@ -549,6 +552,7 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    LLMService().removeLogListener(_llmLogListener);
     unawaited(mcpServer.shutdown());
     mcpServer.dispose();
     galleryState.dispose();
@@ -886,10 +890,6 @@ class AppState extends ChangeNotifier {
   /// [systemTemplateType] asks the prompt library to open on its system
   /// templates filtered to that type; it means nothing to another screen.
   void navigateToScreen(int index, {String? systemTemplateType}) {
-    if (index != activeScreenIndex &&
-        workbenchTabIndex == AppConstants.workbenchImageProcessingTab) {
-      imageProcessingState.leave();
-    }
     activeScreenIndex = index;
     _pendingSystemTemplateType = systemTemplateType;
     notifyListeners();
@@ -903,10 +903,6 @@ class AppState extends ChangeNotifier {
   }
 
   void setWorkbenchTab(int index) {
-    if (workbenchTabIndex == AppConstants.workbenchImageProcessingTab &&
-        index != workbenchTabIndex) {
-      imageProcessingState.leave();
-    }
     workbenchTabIndex = index.clamp(0, AppConstants.workbenchTabCount - 1);
     _db.saveSetting('workbench_tab_index', workbenchTabIndex.toString());
     notifyListeners();

@@ -68,6 +68,7 @@ class TaskRepository {
     final db = await _db;
     final recent = await db.query(
       'tasks',
+      where: "type != 'imageDecomposition' OR COALESCE(json_extract(parameters, '\$.decompositionHistoryHidden'), 0) != 1",
       orderBy: 'COALESCE(created_at, start_time, end_time) DESC',
       limit: limit,
     );
@@ -89,6 +90,17 @@ class TaskRepository {
         return stamp(b).compareTo(stamp(a));
       });
     return merged.map(TaskItem.fromMap).toList();
+  }
+
+  /// Workspace versions can outlive their task's presence in the task list.
+  Future<List<TaskItem>> getDecompositions({String? workspaceId}) async {
+    final rows = await (await _db).query(
+      'tasks',
+      where: workspaceId == null ? "type = 'imageDecomposition'" : "type = 'imageDecomposition' AND json_extract(parameters, '\$.imageDecomposition.workspaceId') = ?",
+      whereArgs: workspaceId == null ? null : [workspaceId],
+      orderBy: 'COALESCE(created_at, start_time, end_time) DESC, rowid DESC',
+    );
+    return rows.map(TaskItem.fromMap).toList();
   }
 
   /// Tasks whose parameters carry the given assistant session id — the
@@ -146,6 +158,11 @@ class TaskRepository {
           "AND operation_name != ''",
       whereArgs: ['processing', 'videoGenerate'],
     );
+    // Its executor first reconciles checkpoints and recovered files. A step
+    // still marked sending without a file cannot be submitted by this pass.
+    await db.update('tasks', {
+      'status': 'pending',
+    }, where: "type = 'imageDecomposition' AND status = 'processing'");
     await db.update(
       'tasks',
       {
@@ -163,7 +180,7 @@ class TaskRepository {
       'tasks',
       columns: ['start_time', 'end_time'],
       where:
-          "COALESCE(execution_mode, 'immediate') != 'batch' AND "
+          "COALESCE(execution_mode, 'immediate') != 'batch' AND type != 'imageDecomposition' AND "
                   'model_pk = ? AND status = "completed" AND start_time IS NOT NULL AND end_time IS NOT NULL'
               .replaceAll('"', "'"),
       whereArgs: [modelDbId],

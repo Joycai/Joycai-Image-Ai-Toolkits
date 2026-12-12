@@ -1,0 +1,467 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:image/image.dart' as img;
+import 'package:joycai_image_ai_toolkits/models/image_decomposition_task_data.dart';
+import 'package:joycai_image_ai_toolkits/models/image_processing.dart';
+import 'package:joycai_image_ai_toolkits/services/db/repositories/usage_repository.dart';
+import 'package:joycai_image_ai_toolkits/services/files/persistent_media_service.dart';
+import 'package:joycai_image_ai_toolkits/services/llm/llm_types.dart';
+import 'package:joycai_image_ai_toolkits/services/media/image_processing_workspace_service.dart';
+import 'package:joycai_image_ai_toolkits/services/tasks/task_queue_service.dart';
+import 'package:path/path.dart' as p;
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import '../../support/image_decomposition_fixture.dart';
+import '../../support/in_memory_database.dart';
+
+void main() {
+  sqfliteFfiInit();
+
+  Future<ImageDecompositionFixture> fixtureForTest() async {
+    final db = await openTestDatabase();
+    final root = await Directory.systemTemp.createTemp('decomposition-queue-');
+    addTearDown(() async {
+      await closeTestDatabase(db);
+      await root.delete(recursive: true);
+    });
+    return ImageDecompositionFixture.create(db, root);
+  }
+
+  Future<String> cutout(TaskQueueService queue, ImageDecompositionFixture fixture) async =>
+      queue.submitDecomposition(
+        source: await fixture.service.loadSource(fixture.sourcePath),
+        mode: ImageProcessingMode.cutout,
+        modelId: fixture.modelId,
+        targets: [ImageProcessingTarget(slot: 0, subject: 'Chair')],
+      );
+
+  test('retry after step three requests only slots 2 and 3, including after restart', () async {
+    final db = await openTestDatabase();
+    final root = await Directory.systemTemp.createTemp('decomposition-queue-');
+    final fixture = await ImageDecompositionFixture.create(db, root);
+    final service = fixture.service;
+    final media = PersistentMediaService(dataDirectory: () async => p.join(root.path, 'private'));
+    TaskQueueService createQueue() =>
+        TaskQueueService(database: db, mediaStorage: media, imageProcessing: service);
+    var queue = createQueue();
+    addTearDown(() async {
+      queue.dispose();
+      await closeTestDatabase(db);
+      await root.delete(recursive: true);
+    });
+    final source = await service.loadSource(fixture.sourcePath);
+    service.failSlot = 2;
+    final id = await queue.submitDecomposition(
+      source: source,
+      mode: ImageProcessingMode.layers,
+      modelId: fixture.modelId,
+      targets: [
+        ImageProcessingTarget(
+          slot: 0,
+          subject: '',
+          isBackground: true,
+          removeSubjects: ['A', 'B', 'C'],
+        ),
+        for (final (i, name) in ['A', 'B', 'C'].indexed)
+          ImageProcessingTarget(slot: i + 1, subject: name),
+      ],
+    );
+    await waitForDecomposition(queue, id, TaskStatus.failed);
+    final firstSteps = queue.queue.single.decomposition!.steps.take(2).toList();
+    expect(service.slots, [0, 1, 2]);
+    queue.dispose();
+    queue = createQueue();
+    await queue.ready;
+    service.failSlot = null;
+    await queue.retryTask(id);
+    await waitForDecomposition(queue, id, TaskStatus.completed);
+    expect(service.slots, [0, 1, 2, 2, 3]);
+    final steps = queue.queue.single.decomposition!.steps;
+    expect(steps.take(2).map((s) => s.toJson()), firstSteps.map((s) => s.toJson()));
+  });
+
+  test('unknown outcome survives restart and can only be resent with confirmation', () async {
+    final fixture = await fixtureForTest();
+    var queue = fixture.createQueue();
+    addTearDown(() => queue.dispose());
+    queue.updateConcurrency(0);
+    final id = await cutout(queue, fixture);
+    final row = queue.queue.single;
+    row.status = TaskStatus.processing;
+    row.parameters[ImageDecompositionTaskData.key] = row
+        .readDecomposition()
+        .update(
+          steps: [const DecompositionStep(0, status: DecompositionStepStatus.sending, attempt: 1)],
+        )
+        .toJson();
+    await fixture.db.saveTask(row);
+    queue.dispose();
+    queue = fixture.createQueue();
+    await queue.resumePendingTasks();
+    await waitForDecomposition(queue, id, TaskStatus.failed);
+    expect(fixture.service.calls, isEmpty);
+    expect(queue.queue.single.decomposition!.steps.single.status, DecompositionStepStatus.unknown);
+    await expectLater(queue.retryTask(id), throwsA(isA<DecompositionFailure>()));
+    expect(fixture.service.calls, isEmpty);
+    await queue.retryTask(id, confirmDecompositionResend: true);
+    await waitForDecomposition(queue, id, TaskStatus.completed);
+    expect(fixture.service.calls.single.execution!.usageRowId, 'decomposition:$id:0:2');
+  });
+
+  test('file written before checkpoint failure is recovered without paying again', () async {
+    final fixture = await fixtureForTest();
+    final queue = fixture.createQueue();
+    addTearDown(queue.dispose);
+    final db = await fixture.db.database;
+    await db.execute(r'''
+      CREATE TRIGGER fail_decomposition_checkpoint BEFORE INSERT ON tasks
+      WHEN NEW.type = 'imageDecomposition' AND NEW.status = 'processing'
+        AND json_extract(NEW.parameters, '$.imageDecomposition.steps[0].status') = 'saved'
+      BEGIN SELECT RAISE(ABORT, 'fixture disk failure'); END
+    ''');
+    final id = await cutout(queue, fixture);
+    await waitForDecomposition(queue, id, TaskStatus.failed);
+    expect(queue.queue.single.decomposition!.steps.single.status, DecompositionStepStatus.sending);
+    await db.execute('DROP TRIGGER fail_decomposition_checkpoint');
+    await queue.retryTask(id);
+    await waitForDecomposition(queue, id, TaskStatus.completed);
+    expect(fixture.service.slots, [0]);
+    expect(
+      await queue.decompositionOutput(
+        queue.queue.single,
+        queue.queue.single.decomposition!.steps.single,
+      ),
+      isNotNull,
+    );
+  });
+
+  test('successful terminal bookkeeping can be recovered with no input or provider', () async {
+    final fixture = await fixtureForTest();
+    var queue = fixture.createQueue();
+    addTearDown(() => queue.dispose());
+    final id = await cutout(queue, fixture);
+    await waitForDecomposition(queue, id, TaskStatus.completed);
+    final row = queue.queue.single;
+    row.status = TaskStatus.processing;
+    await fixture.db.saveTask(row);
+    await File(fixture.sourcePath).delete();
+    queue.dispose();
+    queue = fixture.createQueue();
+    await queue.resumePendingTasks();
+    await waitForDecomposition(queue, id, TaskStatus.completed);
+    expect(fixture.service.slots, [0]);
+  });
+
+  test('missing output is reconciled locally first and only that slot is resent', () async {
+    final fixture = await fixtureForTest();
+    final queue = fixture.createQueue();
+    addTearDown(queue.dispose);
+    final id = await queue.submitDecomposition(
+      source: await fixture.service.loadSource(fixture.sourcePath),
+      mode: ImageProcessingMode.segment,
+      modelId: fixture.modelId,
+      targets: [
+        for (final i in [0, 1]) ImageProcessingTarget(slot: i, subject: 'Object $i'),
+      ],
+    );
+    await waitForDecomposition(queue, id, TaskStatus.completed);
+    final first = queue.queue.single.readDecomposition();
+    final output = first.steps.last.output!;
+    await File(p.join(fixture.root.path, 'media', 'decomposition', output)).delete();
+    await expectLater(queue.retryTask(id), throwsA(isA<DecompositionFailure>()));
+    expect(fixture.service.slots, [0, 1]);
+    await queue.retryTask(id, confirmDecompositionResend: true);
+    await waitForDecomposition(queue, id, TaskStatus.completed);
+    expect(fixture.service.slots, [0, 1, 1]);
+    final current = queue.queue.single.readDecomposition();
+    expect(current.steps.first.toJson(), first.steps.first.toJson());
+    expect(current.steps.last.output, isNot(output));
+  });
+
+  test('double click is serialized and cancellation waits for the old attempt', () async {
+    final fixture = await fixtureForTest();
+    final queue = fixture.createQueue();
+    addTearDown(queue.dispose);
+    final entered = Completer<void>();
+    final release = Completer<void>();
+    fixture.service.onProcess = (_) async {
+      entered.complete();
+      await release.future;
+      throw const LLMCancelled();
+    };
+    final source = await fixture.service.loadSource(fixture.sourcePath);
+    Future<String> submit() => queue.submitDecomposition(
+      source: source,
+      mode: ImageProcessingMode.cutout,
+      modelId: fixture.modelId,
+      targets: [ImageProcessingTarget(slot: 0, subject: 'Chair')],
+    );
+    final first = submit();
+    final duplicate = expectLater(submit(), throwsA(isA<DecompositionFailure>()));
+    final id = await first;
+    await duplicate;
+    await entered.future;
+    await queue.cancelTask(id);
+    final retry = expectLater(queue.retryTask(id), throwsA(isA<DecompositionFailure>()));
+    expect(queue.isDecompositionExecuting(id), isTrue);
+    expect(fixture.service.calls.single.cancelled(), isTrue);
+    release.complete();
+    await retry;
+    fixture.service.onProcess = null;
+    await queue.retryTask(id, confirmDecompositionResend: true);
+    await waitForDecomposition(queue, id, TaskStatus.completed);
+    expect(fixture.service.slots, [0, 0]);
+    expect(queue.queue.single.status, TaskStatus.completed);
+  });
+
+  test('changed original is rejected, or the preserved snapshot is used', () async {
+    for (final preserve in [false, true]) {
+      final fixture = await fixtureForTest();
+      final queue = fixture.createQueue(preserve: preserve);
+      addTearDown(queue.dispose);
+      queue.updateConcurrency(0);
+      final id = await cutout(queue, fixture);
+      await File(fixture.sourcePath).writeAsBytes([1, 2, 3]);
+      queue.updateConcurrency(1);
+      await waitForDecomposition(queue, id, preserve ? TaskStatus.completed : TaskStatus.failed);
+      expect(fixture.service.slots, preserve ? [0] : isEmpty);
+      final task = queue.queue.single;
+      expect(task.modelDbId, fixture.modelId);
+      expect(task.imagePaths, isEmpty);
+      if (!preserve) expect(task.error?['code'], 'inputChanged');
+    }
+  });
+
+  test('adoption conflict and clear history preserve published and referenced files', () async {
+    final fixture = await fixtureForTest();
+    final queue = fixture.createQueue();
+    addTearDown(queue.dispose);
+    final base = await cutout(queue, fixture);
+    await waitForDecomposition(queue, base, TaskStatus.completed);
+    final source = await fixture.service.loadSource(fixture.sourcePath);
+    Future<String> candidate(String correction) => queue.submitDecomposition(
+      source: source,
+      mode: ImageProcessingMode.cutout,
+      modelId: fixture.modelId,
+      targets: [ImageProcessingTarget(slot: 0, subject: 'Chair')],
+      baseId: base,
+      single: true,
+      correction: correction,
+    );
+    final one = await candidate('First');
+    await waitForDecomposition(queue, one, TaskStatus.completed);
+    final two = await candidate('Second');
+    await waitForDecomposition(queue, two, TaskStatus.completed);
+    await queue.adoptDecomposition(two);
+    await expectLater(queue.adoptDecomposition(one), throwsA(isA<DecompositionFailure>()));
+    final stale = (await queue.decompositionTask(one))!;
+    final staleStep = stale.readDecomposition().steps.single;
+    await queue.removeTask(base);
+    await queue.removeTask(two);
+    await queue.discardDecomposition(one);
+    expect(await queue.decompositionOutput(stale, staleStep), isNull);
+    expect(await File(fixture.sourcePath).exists(), isTrue);
+    for (final id in [base, two]) {
+      final task = (await queue.decompositionTask(id))!;
+      expect(task.hidesFromHistory, isTrue);
+      expect(
+        await queue.decompositionOutput(task, task.readDecomposition().steps.single),
+        isNotNull,
+      );
+    }
+  });
+
+  test('native request retries only a rejected 429 and records accepted usage once', () async {
+    final fixture = await fixtureForTest();
+    final queue = fixture.createQueue(service: ImageProcessingService(database: fixture.db));
+    LLMClientPool.disposeAll();
+    addTearDown(LLMClientPool.disposeAll);
+    addTearDown(queue.dispose);
+    final result = img.Image(width: 4, height: 3, numChannels: 4);
+    result.setPixelRgba(0, 0, 20, 30, 40, 255);
+    var calls = 0;
+    final mock = MockClient((request) async {
+      calls++;
+      expect(request.url.path, endsWith(':generateContent'));
+      final imageConfig = jsonDecode(request.body)['generationConfig']['imageConfig'] as Map;
+      expect(imageConfig['background'], 'TRANSPARENT');
+      expect(imageConfig['imageSize'], '2K');
+      if (calls == 1) {
+        return http.Response(
+          '{"error":{"message":"Rate limited"}}',
+          429,
+          headers: {'retry-after': '1', 'content-type': 'application/json'},
+        );
+      }
+      return http.Response(
+        jsonEncode({
+          'candidates': [
+            {
+              'content': {
+                'parts': [
+                  {
+                    'inlineData': {
+                      'mimeType': 'image/png',
+                      'data': base64Encode(img.encodePng(result)),
+                    },
+                  },
+                ],
+              },
+              'finishReason': 'STOP',
+            },
+          ],
+          'usageMetadata': {'promptTokenCount': 4, 'candidatesTokenCount': 5},
+        }),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    });
+    await http.runWithClient(() async {
+      final id = await queue.submitDecomposition(
+        source: await ImageProcessingService(database: fixture.db).loadSource(fixture.sourcePath),
+        mode: ImageProcessingMode.cutout,
+        modelId: fixture.modelId,
+        targets: [ImageProcessingTarget(slot: 0, subject: 'Chair')],
+      );
+      await waitForDecomposition(queue, id, TaskStatus.completed);
+      final usage = UsageRepository(db: fixture.db);
+      expect(await usage.usageFor('decomposition:$id:0:1:0'), isNull);
+      expect((await usage.usageFor('decomposition:$id:0:2:0'))?.modelDbId, fixture.modelId);
+      expect((await (await fixture.db.database).query('token_usage')).length, 1);
+      expect(calls, 2);
+    }, () => mock);
+  });
+
+  test('write failure keeps completed checkpoints and pauses an uncertain result', () async {
+    final fixture = await fixtureForTest();
+    final media = _FailingOutputStorage(fixture.root);
+    final queue = TaskQueueService(
+      database: fixture.db,
+      mediaStorage: media,
+      imageProcessing: fixture.service,
+      preserveTaskInputs: false,
+    );
+    addTearDown(queue.dispose);
+    final id = await queue.submitDecomposition(
+      source: await fixture.service.loadSource(fixture.sourcePath),
+      mode: ImageProcessingMode.segment,
+      modelId: fixture.modelId,
+      targets: [
+        for (final i in [0, 1]) ImageProcessingTarget(slot: i, subject: 'Object $i'),
+      ],
+    );
+    await waitForDecomposition(queue, id, TaskStatus.failed);
+    expect(queue.queue.single.readDecomposition().completed, 1);
+    await expectLater(queue.retryTask(id), throwsA(isA<DecompositionFailure>()));
+    expect(fixture.service.slots, [0, 1]);
+    media.fail = false;
+    await queue.retryTask(id, confirmDecompositionResend: true);
+    await waitForDecomposition(queue, id, TaskStatus.completed);
+    expect(fixture.service.slots, [0, 1, 1]);
+  });
+
+  test(
+    'a full eight-target segment and an ordinary download share the concurrency limit',
+    () async {
+      final fixture = await fixtureForTest();
+      final queue = fixture.createQueue();
+      addTearDown(queue.dispose);
+      queue.updateConcurrency(1);
+      final release = Completer<void>();
+      final started = Completer<void>();
+      fixture.service.onProcess = (target) async {
+        if (target.slot == 0) {
+          started.complete();
+          await release.future;
+        }
+      };
+      final id = await queue.submitDecomposition(
+        source: await fixture.service.loadSource(fixture.sourcePath),
+        mode: ImageProcessingMode.segment,
+        modelId: fixture.modelId,
+        targets: List.generate(8, (i) => ImageProcessingTarget(slot: i, subject: 'Object $i')),
+      );
+      await started.future;
+      await queue.addTask(
+        [],
+        'offline',
+        {'outputDirectory': fixture.root.path},
+        type: TaskType.imageDownload,
+        id: 'offline-download',
+      );
+      expect(queue.runningCount, 1);
+      expect(queue.queue.last.status, TaskStatus.pending);
+      release.complete();
+      await waitForDecomposition(queue, id, TaskStatus.completed);
+      await waitForDecomposition(queue, 'offline-download', TaskStatus.completed);
+      expect(fixture.service.slots, [0, 1, 2, 3, 4, 5, 6, 7]);
+      expect(await fixture.db.getTaskDurations(fixture.modelId, 10), isEmpty);
+    },
+  );
+
+  test('repeated first and last failures leave earlier successful attempts alone', () async {
+    final fixture = await fixtureForTest();
+    final queue = fixture.createQueue();
+    addTearDown(queue.dispose);
+    fixture.service.failSlot = 0;
+    final id = await queue.submitDecomposition(
+      source: await fixture.service.loadSource(fixture.sourcePath),
+      mode: ImageProcessingMode.segment,
+      modelId: fixture.modelId,
+      targets: [
+        for (final i in [0, 1]) ImageProcessingTarget(slot: i, subject: 'Object $i'),
+      ],
+    );
+    await waitForDecomposition(queue, id, TaskStatus.failed);
+    expect(queue.queue.single.readDecomposition().completed, 0);
+    fixture.service.failSlot = 1;
+    for (var i = 0; i < 2; i++) {
+      await queue.retryTask(id);
+      await waitForDecomposition(queue, id, TaskStatus.failed);
+      expect(queue.queue.single.readDecomposition().completed, 1);
+    }
+    fixture.service.failSlot = null;
+    await queue.retryTask(id);
+    await waitForDecomposition(queue, id, TaskStatus.completed);
+    expect(fixture.service.slots, [0, 0, 1, 1, 1]);
+  });
+
+  test('startup prunes abandoned partials and keeps files used by the workspace', () async {
+    final fixture = await fixtureForTest();
+    var queue = fixture.createQueue();
+    addTearDown(() => queue.dispose());
+    final id = await cutout(queue, fixture);
+    await waitForDecomposition(queue, id, TaskStatus.completed);
+    final root = p.join(fixture.root.path, 'media', 'decomposition');
+    final partial = await File(p.join(root, '${id}_0_2.png.$id.partial')).writeAsString('partial');
+    final orphan = await File(p.join(root, '${id}_0_2.png')).writeAsBytes(fixture.service.png);
+    final published = File(
+      p.join(root, queue.queue.single.readDecomposition().steps.single.output!),
+    );
+    queue.dispose();
+    queue = fixture.createQueue();
+    await queue.ready;
+    expect(await partial.exists(), isFalse);
+    expect(await orphan.exists(), isFalse);
+    expect(await published.exists(), isTrue);
+  });
+}
+
+class _FailingOutputStorage extends PersistentMediaService {
+  _FailingOutputStorage(Directory root) : super(dataDirectory: () async => root.path);
+  bool fail = true;
+
+  @override
+  Future<File> saveResult(Uint8List bytes, String preferredPath, {bool allowFallback = true}) {
+    if (fail && p.basename(preferredPath).contains('_1_')) {
+      throw FileSystemException('Fixture output volume is unavailable', preferredPath);
+    }
+    return super.saveResult(bytes, preferredPath, allowFallback: allowFallback);
+  }
+}

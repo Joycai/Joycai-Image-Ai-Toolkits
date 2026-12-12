@@ -12,6 +12,7 @@ import '../db/database_service.dart';
 import '../db/repositories/usage_repository.dart';
 import '../privacy/ai_consent_service.dart';
 import 'context_budget.dart';
+import 'generation/generation_request.dart';
 import 'google_service_account_auth.dart';
 import 'gpt_image_timeout.dart';
 import 'image_batch_session.dart';
@@ -152,6 +153,9 @@ class LLMService {
     bool useStream = true,
     bool Function()? isCancelled,
     bool requireImageProcessing = false,
+    GenerationRequest? imageProcessingIntent,
+    String? imageProcessingRouteDigest,
+    String? usageRowId,
     // Called with [LLMResponseChunk.toolArgumentChars] as a streamed call
     // grows. Progress for display only; restarts from zero on a retry.
     void Function(int chars)? onToolArgumentChars,
@@ -161,8 +165,12 @@ class LLMService {
       logger: (msg, {level = 'INFO'}) => _emitLog(msg, level: level, contextId: contextId),
       options: options,
     );
-    if (requireImageProcessing && !_dispatcher.canProcessImage(config)) {
-      throw LLMApiException('The selected route no longer supports image processing.');
+    if (requireImageProcessing) {
+      _dispatcher.validateImageProcessingRoute(
+        config,
+        intent: imageProcessingIntent,
+        routeDigest: imageProcessingRouteDigest,
+      );
     }
     options = await _imageTimeoutOptions(config, options);
     // Tool calling reaches the streaming surface only where the protocol
@@ -307,6 +315,7 @@ class LLMService {
             taskTag: options?['usageTag']?.toString(),
             options: options,
             imageCount: response.generatedImages.length,
+            rowId: usageRowId == null ? null : '$usageRowId:${parts.length}',
           );
         }
 
@@ -854,7 +863,6 @@ class LLMService {
   /// of the linear backoff and the server's `Retry-After`: retrying a 429
   /// sooner than asked is a guaranteed second 429, and the old flat two
   /// seconds did exactly that.
-  @visibleForTesting
   static Duration? retryDelayFor(Object e, int attempt) {
     final backoff = retryBackoffStep * (attempt < 1 ? 1 : attempt);
     final asked = e is LLMApiException ? e.retryAfter : null;
@@ -871,7 +879,6 @@ class LLMService {
   /// request: a rate limit (429 is decided at the door), a refused connection,
   /// or a host name that did not resolve. Nothing else — not a 5xx, not a
   /// torn-down connection, not a timeout.
-  @visibleForTesting
   static bool isRetryableBeforeAcceptance(Object e) {
     if (e is LLMCancelled || e is LLMDeadlineExceeded || e is LLMJobAbandoned) {
       return false;
