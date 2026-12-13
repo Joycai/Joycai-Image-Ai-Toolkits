@@ -1,8 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-import '../../models/llm_model.dart';
 import '../../models/media_pricing.dart';
-import '../../models/pricing_group.dart';
 import '../../models/spec_rate.dart';
 import '../catalogue/builtin_model_specs.dart';
 import '../db/database_service.dart';
@@ -85,27 +83,17 @@ class LLMConfigResolver {
     dynamic modelIdentifier, {
     Function(String, {String level})? logger,
   }) async {
-    final models = await _db.getModels();
-
-    LLMModel modelData;
-
-    if (modelIdentifier is int) {
-      modelData = models.firstWhere(
-        (m) => m.id == modelIdentifier,
-        orElse: () => throw LLMConfigException(
-          LLMConfigErrorKind.modelNotFound,
-          'Model with PK $modelIdentifier not found (it may have been '
-          'deleted).',
-        ),
-      );
-    } else {
-      // Fallback for legacy string IDs (takes the first match)
-      modelData = models.firstWhere(
-        (m) => m.modelId == modelIdentifier,
-        orElse: () => throw LLMConfigException(
-          LLMConfigErrorKind.modelNotFound,
-          'Model $modelIdentifier not found in database.',
-        ),
+    final modelData = switch (modelIdentifier) {
+      final int id => await _db.getModel(id),
+      final String id => await _db.getModelByLegacyId(id),
+      _ => null,
+    };
+    if (modelData == null) {
+      throw LLMConfigException(
+        LLMConfigErrorKind.modelNotFound,
+        modelIdentifier is int
+            ? 'Model with PK $modelIdentifier not found (it may have been deleted).'
+            : 'Model $modelIdentifier not found in database.',
       );
     }
 
@@ -123,14 +111,7 @@ class LLMConfigResolver {
     double inputUnitFee = 0.0;
     int inputFreeUnits = 0;
 
-    PricingGroup? resolvedGroup;
-    if (pricingGroupId != null) {
-      final pricingGroups = await _db.getPricingGroups();
-      resolvedGroup = pricingGroups.cast<PricingGroup?>().firstWhere(
-        (g) => g?.id == pricingGroupId,
-        orElse: () => null,
-      );
-    }
+    var resolvedGroup = pricingGroupId == null ? null : await _db.getPricingGroup(pricingGroupId);
     // Fall back to official API pricing for recognized built-in models when no
     // user fee group is assigned.
     if (resolvedGroup == null) {
@@ -200,11 +181,12 @@ class LLMConfigResolver {
       modelId: modelId,
     );
 
-    // Global Proxy Settings
-    final proxyEnabled = (await _db.getSetting('proxy_enabled')) == 'true';
-    final proxyUrl = await _db.getSetting('proxy_url');
-    final proxyUsername = await _db.getSetting('proxy_username');
-    final proxyPassword = await _db.getSetting('proxy_password');
+    final proxy = await _db.getSettings(const {
+      'proxy_enabled',
+      'proxy_url',
+      'proxy_username',
+      'proxy_password',
+    });
 
     return LLMModelConfig(
       generationProfile: await GenerationProfileStore.read(_db, modelData.id),
@@ -242,10 +224,10 @@ class LLMConfigResolver {
       outputRates: outputRates,
       inputUnitFee: inputUnitFee,
       inputFreeUnits: inputFreeUnits,
-      proxyEnabled: proxyEnabled,
-      proxyUrl: proxyUrl,
-      proxyUsername: proxyUsername,
-      proxyPassword: proxyPassword,
+      proxyEnabled: proxy['proxy_enabled'] == 'true',
+      proxyUrl: proxy['proxy_url'],
+      proxyUsername: proxy['proxy_username'],
+      proxyPassword: proxy['proxy_password'],
     );
   }
 }

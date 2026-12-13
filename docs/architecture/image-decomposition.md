@@ -29,7 +29,10 @@ PNGs. A scoped candidate keeps the slot of its original target.
   request. Missing outputs are reconciled by slot. Fully saved jobs can
   finish their bookkeeping without the original file or model credentials.
 - Retry and cancellation use the same queue entry in the workbench and task
-  list. A retry waits for an in-flight cancellation to finish. Rejected rate
+  list. The queue serializes retry, resume and removal by task ID and waits
+  for the existing execution and its final save before rechecking task state.
+  Cancellation belongs to the specific execution. Actions for other task IDs
+  can proceed independently. Rejected rate
   limits and connections that failed before acceptance use the LLM retry delay
   and cancellation helpers. The queue increments the durable attempt for each
   actual resend. Usage keys include task ID, slot and attempt. The LLM

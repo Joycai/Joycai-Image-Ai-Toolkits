@@ -120,6 +120,114 @@ void main() {
   });
   tearDownAll(() => rec.server.close(force: true));
 
+  test('protocol menu and persisted selection agree with the dispatched request', () async {
+    const chat = 'gemini-4-neon';
+    const image = 'gemini-nano-banana-3';
+    const vertex = '/v1beta1/projects/p/locations/eu';
+    const interactions = WireProtocol.geminiInteractions;
+    const interactionsImage = WireProtocol.geminiInteractionsImage;
+    for (final (vendor, model, base, pin, auto, path, payload) in [
+      (
+        Vendors.googleRest,
+        chat,
+        '/v1beta',
+        null,
+        WireProtocol.geminiChat,
+        '/v1beta/models/$chat:generateContent',
+        'contents',
+      ),
+      (
+        Vendors.googleRest,
+        chat,
+        '/v1beta',
+        interactions,
+        WireProtocol.geminiChat,
+        '/alternate/interactions',
+        'input',
+      ),
+      (
+        Vendors.officialGoogle,
+        image,
+        '/v1beta',
+        interactionsImage,
+        WireProtocol.chatImage,
+        '/alternate/interactions',
+        'input',
+      ),
+      (
+        Vendors.googleRest,
+        image,
+        '/v1beta',
+        interactions,
+        WireProtocol.chatImage,
+        '/v1beta/models/$image:generateContent',
+        'contents',
+      ),
+      (
+        Vendors.newApiGemini,
+        chat,
+        '/relay/v1beta',
+        interactions,
+        WireProtocol.geminiChat,
+        '/relay/v1beta/models/$chat:generateContent',
+        'contents',
+      ),
+      (
+        Vendors.googleCloudVertex,
+        chat,
+        '$vertex/publishers/google',
+        interactions,
+        WireProtocol.geminiChat,
+        '$vertex/interactions',
+        'input',
+      ),
+      (
+        Vendors.newApiOpenAIResponses,
+        'gpt-5.6-sol',
+        '/relay/v1',
+        null,
+        WireProtocol.openaiResponses,
+        '/relay/v1/responses',
+        'input',
+      ),
+      (
+        Vendors.newApiOpenAIResponses,
+        'gpt-5.6-sol',
+        '/relay/v1',
+        WireProtocol.openaiChat,
+        WireProtocol.openaiResponses,
+        '/relay/v1/chat/completions',
+        'messages',
+      ),
+    ]) {
+      final tag = model == image ? 'image' : 'chat';
+      final config = LLMModelConfig(
+        channelType: vendor,
+        modelId: model,
+        tag: tag,
+        endpoint: '${rec.host}$base',
+        apiKey: 'test',
+        wireProtocol: pin?.id,
+        faceBases: {if (vendor != Vendors.googleCloudVertex) interactions: '${rec.host}/alternate'},
+      );
+      final menu = LLMDispatcher.protocolMenu(vendor, model, tag: tag);
+      expect(menu.auto, auto, reason: '$vendor $model');
+      final effective = menu.options.contains(pin) ? pin : menu.auto;
+      expect(
+        LLMDispatcher.usesGeminiInteractions(
+          channelType: vendor,
+          modelId: model,
+          tag: tag,
+          wireProtocol: pin?.id,
+        ),
+        effective == interactions || effective == interactionsImage,
+      );
+      final request = await rec.chat(config);
+      expect(Uri.parse(request.url).path, path, reason: '$vendor $model ${pin?.id}');
+      expect(jsonDecode(request.body), contains(payload));
+    }
+  });
+
   test('Vertex Interactions rejects Express and single-region URLs before sending', () async {
     for (final path in [
       '/v1beta1/publishers/google',

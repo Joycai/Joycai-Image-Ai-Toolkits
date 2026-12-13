@@ -8848,6 +8848,24 @@ abstract class AppLocalizations {
   /// **'Help'**
   String get nativeMenuHelp;
 
+  /// No description provided for @videoJobOriginMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'This video job was saved without its submission address. The job ID is kept, but the original service cannot be verified.'**
+  String get videoJobOriginMissing;
+
+  /// No description provided for @videoJobOriginInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'This video job has an invalid submission record. Any saved job ID is kept for recovery.'**
+  String get videoJobOriginInvalid;
+
+  /// No description provided for @videoJobOriginChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'The original model or service for this video job is unavailable or has changed. Restore the original configuration and resume the job.'**
+  String get videoJobOriginChanged;
+
   /// No description provided for @tasks.
   ///
   /// In en, this message translates to:

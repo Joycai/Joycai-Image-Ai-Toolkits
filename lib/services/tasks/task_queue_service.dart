@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' show Locale;
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
@@ -69,8 +70,9 @@ class TaskQueueService extends ChangeNotifier {
   final Map<String, Future<void>> _batchRefreshes = {};
   final Set<String> _batchCancels = {};
   Future<void> _decompositionSerial = Future.value();
-  final _decompositionRuns = <String, Completer<void>>{};
-  final _decompositionFinishing = <String>{};
+  final _taskRuns = <String, _TaskRun>{};
+  final _taskActions = <String, Future<void>>{};
+  final _taskRetries = <String, Future<void>>{};
   DateTime? _lastBatchSubmit;
   final Future<ImageBatchSession> Function(TaskItem)? batchSessionFactory;
   final Future<Map<String, dynamic>> Function(TaskItem)? batchPayloadBuilder;
@@ -134,6 +136,7 @@ class TaskQueueService extends ChangeNotifier {
   Function(File)? onTaskCompleted;
   Function(TaskItem)? onTaskFinished;
   Function(String, {String level, String? taskId})? onLogAdded;
+  Locale? Function()? taskLocale;
 
   /// The tasks, oldest first. Unmodifiable, and a new list on every
   /// notification — see [_notify].
@@ -402,32 +405,52 @@ class TaskQueueService extends ChangeNotifier {
 
   Future<void> get ready => _loadFuture;
 
-  Future<void> cancelTask(String taskId) async {
-    if (_decompositionFinishing.contains(taskId)) return;
-    final batch = _queue.where((t) => t.id == taskId && t.isBatch).firstOrNull;
-    if (batch != null) {
-      await _cancelBatchTask(batch);
-      return;
-    }
-    final index = _queue.indexWhere((t) => t.id == taskId);
-    if (index != -1) {
-      final task = _queue[index];
-      // Processing tasks are cancellable too: every executor checks
-      // TaskStatus.cancelled at its loop/poll checkpoints (and passes an
-      // isCancelled callback to the agents), and _executeTask's
-      // `status != cancelled` guards already handle the finalization.
-      // Without this, a running video task polls its LRO for up to 30
-      // minutes with no way to stop it, holding a concurrency slot.
-      if (task.status == TaskStatus.pending || task.status == TaskStatus.processing) {
-        task.imagePreview = null;
-        task.status = TaskStatus.cancelled;
-        task.addLog('Task cancelled by user.');
-        _emit(task.id, TaskEventType.statusChanged, task.status);
-        await _db.saveTask(task);
-        _notify();
-      }
+  // Actions for different IDs are independent. The executor does not acquire
+  // this lock, so an action can safely wait for its final save.
+  Future<void> _serializeTaskAction(String id, Future<void> Function() action) async {
+    final previous = _taskActions[id] ?? _loadFuture;
+    final next = previous.then((_) async {
+      if (!_disposed) await action();
+    });
+    final settled = next.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    _taskActions[id] = settled;
+    try {
+      await next;
+    } finally {
+      if (identical(_taskActions[id], settled)) unawaited(_taskActions.remove(id));
     }
   }
+
+  TaskItem? _queuedTask(String id) => _queue.where((task) => task.id == id).firstOrNull;
+
+  bool Function() _cancellationProbe(TaskItem task) {
+    final run = _taskRuns[task.id]!;
+    return () => run.cancelled || run.finishing || _disposed;
+  }
+
+  Future<void> cancelTask(String taskId) => _serializeTaskAction(taskId, () async {
+    final task = _queuedTask(taskId);
+    if (task == null) return;
+    if (task.isBatch) {
+      await _cancelBatchTask(task);
+      return;
+    }
+    final run = _taskRuns[taskId];
+    if (run?.finishing == true ||
+        (task.status != TaskStatus.pending && task.status != TaskStatus.processing)) {
+      return;
+    }
+    if (run != null) run.cancelled = true;
+    task.imagePreview = null;
+    task.status = TaskStatus.cancelled;
+    task.addLog('Task cancelled by user.');
+    _emit(task.id, TaskEventType.statusChanged, task.status);
+    try {
+      await _db.saveTask(task);
+    } finally {
+      _notify();
+    }
+  });
 
   /// Whether [task] can pick its upstream job back up instead of submitting
   /// a new one: an async image or video task that ended — failed, or cancelled — after its
@@ -446,58 +469,85 @@ class TaskQueueService extends ChangeNotifier {
   /// Re-queues a task on its existing upstream job: the executor
   /// resumes polling it (with a fresh deadline) and downloads the result,
   /// submitting nothing. See [canResumeVideoJob].
-  Future<void> resumeVideoJob(String taskId) async {
-    final index = _queue.indexWhere((t) => t.id == taskId);
-    if (index == -1) return;
-    final task = _queue[index];
+  Future<void> resumeVideoJob(String taskId) => _serializeTaskAction(taskId, () async {
+    if (_queuedTask(taskId)?.isTerminal != true) return;
+    await _taskRuns[taskId]?.done.future;
+    final task = _queuedTask(taskId);
+    if (_disposed || task == null) return;
     if (!canResumeVideoJob(task)) return;
-    task.addLog(
-      'Resuming upstream job ${task.operationName}; no new job is '
-      'submitted.',
-    );
-    await _requeue(task);
-  }
+    await _requeue(task, (pending) {
+      pending.addLog('Resuming upstream job ${task.operationName}; no new job is submitted.');
+    });
+  });
 
   /// Re-queues a failed or cancelled task for another attempt.
-  Future<void> retryTask(String taskId, {bool confirmDecompositionResend = false}) async {
-    final decomposition = await _decompositionTaskForAction(taskId);
-    if (decomposition != null) {
-      await _retryDecomposition(taskId, confirmResend: confirmDecompositionResend);
-      return;
-    }
-    final index = _queue.indexWhere((t) => t.id == taskId);
-    if (index == -1) return;
-    final task = _queue[index];
-    if (task.status != TaskStatus.failed && task.status != TaskStatus.cancelled) {
-      return;
-    }
-    if (task.isBatch) {
-      if (!task.canRemove) return;
-      await addTask(task.imagePaths, task.modelDbId ?? task.modelId, {
-        ...task.parameters,
-        'executionMode': 'batch',
-      }, useStream: false);
-      return;
-    }
-    // A retry is a request for a fresh attempt, so a video task forgets its
-    // upstream job and submits a new one. Only an interrupted run resumes
-    // its job (see TaskRepository.cleanupStuckTasks), or the user asking for
-    // exactly that ([resumeVideoJob]).
-    if (task.operationName != null) {
-      task.addLog(
-        'Previous upstream job ${task.operationName} is not reused; a new job '
-        'will be submitted.',
-      );
-      task.operationName = null;
-      task.operationSurface = null;
-      task.parameters.remove(ImageJob.taskKey);
-    }
-    await _requeue(task);
+  Future<void> retryTask(String taskId, {bool confirmDecompositionResend = false}) {
+    if (_taskRetries[taskId] case final existing?) return existing;
+    final retry =
+        _serializeTaskAction(taskId, () async {
+          final decomposition = await _decompositionTaskForAction(taskId);
+          if (decomposition != null) {
+            await _retryDecomposition(taskId, confirmResend: confirmDecompositionResend);
+            return;
+          }
+          if (_queuedTask(taskId)?.isTerminal != true) return;
+          await _taskRuns[taskId]?.done.future;
+          await _waitForBatchRefresh(taskId);
+          final task = _queuedTask(taskId);
+          if (_disposed || task == null) return;
+          if (task.status != TaskStatus.failed && task.status != TaskStatus.cancelled) {
+            return;
+          }
+          if (task.isBatch) {
+            if (!task.canRemove) return;
+            await addTask(task.imagePaths, task.modelDbId ?? task.modelId, {
+              ...task.parameters,
+              'executionMode': 'batch',
+            }, useStream: false);
+            return;
+          }
+          // A retry is a request for a fresh attempt, so a video task forgets its
+          // upstream job and submits a new one. Only an interrupted run resumes
+          // its job (see TaskRepository.cleanupStuckTasks), or the user asking for
+          // exactly that ([resumeVideoJob]).
+          await _requeue(task, (pending) {
+            if (pending.operationName == null && pending.type != TaskType.videoGenerate) return;
+            pending.parameters.remove(_videoJobOriginKey);
+            pending.parameters.remove('video_usage_row_id');
+            if (pending.operationName case final previous?) {
+              pending.addLog(
+                'Previous upstream job $previous is not reused; a new job will be submitted.',
+              );
+            }
+            pending.operationName = null;
+            pending.operationSurface = null;
+            pending.parameters.remove(ImageJob.taskKey);
+          });
+        }).whenComplete(() {
+          _taskRetries.remove(taskId);
+        });
+    _taskRetries[taskId] = retry;
+    return retry;
   }
 
-  Future<void> _requeue(TaskItem task) async {
-    _prepareRequeue(task);
-    await _db.saveTask(task);
+  Future<void> _requeue(TaskItem task, void Function(TaskItem) prepare) async {
+    final pending = TaskItem.fromMap(task.toMap());
+    prepare(pending);
+    _prepareRequeue(pending);
+    await _db.saveTask(pending);
+    task
+      ..status = pending.status
+      ..logs = pending.logs
+      ..error = pending.error
+      ..warnings = pending.warnings
+      ..progress = pending.progress
+      ..startTime = pending.startTime
+      ..endTime = pending.endTime
+      ..operationName = pending.operationName
+      ..operationSurface = pending.operationSurface;
+    task.parameters
+      ..clear()
+      ..addAll(pending.parameters);
     _notify();
     _attemptNextExecution();
   }
@@ -526,24 +576,20 @@ class TaskQueueService extends ChangeNotifier {
   ///
   /// An id that is not in the queue at all only has its row deleted — a stale
   /// row is still worth clearing.
-  Future<void> removeTask(String taskId) async {
+  Future<void> removeTask(String taskId) => _serializeTaskAction(taskId, () async {
+    if (_queuedTask(taskId) case final task? when !task.canRemove) return;
+    await _taskRuns[taskId]?.done.future;
+    await _waitForBatchRefresh(taskId);
+    if (_disposed) return;
     if (await _decompositionTaskForAction(taskId) != null) {
       await _removeDecomposition(taskId);
       return;
     }
-    final index = _queue.indexWhere((t) => t.id == taskId);
-    if (index != -1) {
-      final status = _queue[index].status;
-      final finished =
-          status == TaskStatus.completed ||
-          status == TaskStatus.failed ||
-          status == TaskStatus.cancelled;
-      if (!finished || !_queue[index].canRemove) return;
-      _setQueue([..._queue]..removeAt(index));
-    }
+    if (_queuedTask(taskId) case final task? when !task.canRemove) return;
     await _db.deleteTask(taskId);
+    _setQueue(_queue.where((task) => task.id != taskId));
     _notify();
-  }
+  });
 
   void updateConcurrency(int newLimit) {
     _concurrencyLimit = newLimit;
@@ -556,50 +602,42 @@ class TaskQueueService extends ChangeNotifier {
   }
 
   void _attemptNextExecution() {
-    if (_disposed || _runningCount >= _concurrencyLimit) return;
-
-    try {
-      final nextTask = _queue.firstWhere((task) => task.status == TaskStatus.pending);
-
+    while (!_disposed && _runningCount < _concurrencyLimit) {
+      final nextTask = _queue
+          .where((task) => task.status == TaskStatus.pending && !_taskRuns.containsKey(task.id))
+          .firstOrNull;
+      if (nextTask == null) return;
+      final run = _TaskRun();
+      _taskRuns[nextTask.id] = run;
       _runningCount++;
       if (nextTask.type != TaskType.imageDecomposition) _startProgressTimer();
-      _executeTask(nextTask);
-      _attemptNextExecution();
-    } catch (e) {
-      // No pending tasks
+      unawaited(_executeTask(nextTask, run));
     }
   }
 
-  Future<void> _executeTask(TaskItem task) async {
-    if (task.status == TaskStatus.cancelled) {
-      _runningCount--;
-      _attemptNextExecution();
-      return;
-    }
-
-    final decompositionRun = task.type == TaskType.imageDecomposition ? Completer<void>() : null;
-    var decompositionSucceeded = false;
-    if (decompositionRun != null) _decompositionRuns[task.id] = decompositionRun;
+  Future<void> _executeTask(TaskItem task, _TaskRun run) async {
+    var succeeded = false;
+    var batchCheckpointed = false;
     task.error = null;
     task.imagePreview = null;
     task.status = TaskStatus.processing;
     task.startTime = DateTime.now();
-    _emit(task.id, TaskEventType.statusChanged, task.status);
-    onLogAdded?.call(
-      'Processing task ${task.id.substring(0, 8)}...',
-      level: 'RUNNING',
-      taskId: task.id,
-    );
-    _notify();
-
     try {
+      _emit(task.id, TaskEventType.statusChanged, task.status);
+      onLogAdded?.call(
+        'Processing task ${_shortId(task.id)}...',
+        level: 'RUNNING',
+        taskId: task.id,
+      );
+      _notify();
       // A provider must never receive work still marked pending on disk: a
       // restart would otherwise resubmit a potentially billed request.
       await _db.saveTask(task);
-      if (task.status == TaskStatus.cancelled) return;
+      if (run.cancelled || _disposed) return;
       if (task.type == TaskType.imageProcess) {
         if (task.isBatch) {
           await _submitBatchTask(task);
+          batchCheckpointed = true;
           return;
         }
         await _executeImageProcessTask(task);
@@ -615,23 +653,14 @@ class TaskQueueService extends ChangeNotifier {
         await _executeImageDecompositionTask(task);
       }
 
-      if (task.status != TaskStatus.cancelled) {
-        if (decompositionRun == null) {
-          task.status = TaskStatus.completed;
-          _emit(task.id, TaskEventType.statusChanged, task.status);
-          task.addLog('Task completed successfully.');
-          _reportTaskCompletion(task);
-        } else {
-          decompositionSucceeded = true;
-        }
-      }
+      succeeded = !run.cancelled && !_disposed;
     } catch (e) {
       if (task.type == TaskType.imageProcess && e is LLMApiException && e.isJobEnded) {
         task.operationName = null;
         task.operationSurface = null;
         task.parameters.remove(ImageJob.taskKey);
       }
-      if (task.status != TaskStatus.cancelled) {
+      if (!run.cancelled && !_disposed) {
         task.status = task.isBatch ? TaskStatus.awaitingRemote : TaskStatus.failed;
         if (task.isBatch) {
           task.batchState?['lastError'] = e.toString();
@@ -646,39 +675,31 @@ class TaskQueueService extends ChangeNotifier {
         }
         task.error = e is DecompositionFailure
             ? {'code': e.code, 'message': e.toString(), 'retrySafe': false}
-            : taskFailure(e);
+            : taskFailure(e, locale: taskLocale?.call());
+        final message = e is VideoJobOriginFailure ? task.error!['message'] as String : '$e';
         _emit(task.id, TaskEventType.statusChanged, task.status);
-        _emit(task.id, TaskEventType.error, e.toString());
-        task.addLog('Error: ${e.toString()}');
+        _emit(task.id, TaskEventType.error, message);
+        task.addLog('Error: $message');
         onLogAdded?.call(
-          'Task ${task.id.substring(0, 8)} failed: $e',
+          'Task ${_shortId(task.id)} failed: $message',
           level: 'ERROR',
           taskId: task.id,
         );
       }
     } finally {
+      run.finishing = true;
       task.imagePreview = null;
-      if (task.isTerminal) task.endTime = DateTime.now();
+      if (task.isTerminal) task.endTime ??= DateTime.now();
 
-      // Update Estimation Checkpoint
-      if (!task.isBatch &&
-          task.type != TaskType.imageDecomposition &&
-          task.status == TaskStatus.completed &&
-          task.modelDbId != null) {
-        unawaited(_handleEstimationCheckpoint(task.modelDbId!));
-      }
-
-      if (decompositionRun == null) _runningCount--;
       try {
         var saved = false;
         try {
-          if (decompositionSucceeded) {
-            _decompositionFinishing.add(task.id);
+          if (succeeded) {
             final completed = TaskItem.fromMap(task.toMap())
               ..status = TaskStatus.completed
               ..endTime = DateTime.now()
               ..addLog('Task completed successfully.');
-            _completeDecomposition(completed);
+            if (task.type == TaskType.imageDecomposition) _completeDecomposition(completed);
             await _db.saveTask(completed);
             task
               ..status = completed.status
@@ -687,34 +708,46 @@ class TaskQueueService extends ChangeNotifier {
             task.parameters
               ..clear()
               ..addAll(completed.parameters);
-          } else {
+          } else if (!batchCheckpointed) {
             await _db.saveTask(task);
           }
           saved = true;
         } catch (error) {
-          if (decompositionRun == null) rethrow;
-          if (task.status != TaskStatus.cancelled) task.status = TaskStatus.failed;
-          task.endTime ??= DateTime.now();
+          if (!run.cancelled) {
+            task.status = task.isBatch && task.batchState?['settled'] != true
+                ? TaskStatus.awaitingRemote
+                : TaskStatus.failed;
+          }
+          if (task.isTerminal) task.endTime ??= DateTime.now();
           task.error = taskFailure(error);
-          task.addLog('Could not save image processing task state: $error');
+          task.addLog('Could not save task state: $error');
           _emit(task.id, TaskEventType.statusChanged, task.status);
           _emit(task.id, TaskEventType.error, error.toString());
         }
         if (saved && task.isTerminal) {
-          if (decompositionRun != null && task.status == TaskStatus.completed) {
+          if (succeeded) {
             _emit(task.id, TaskEventType.statusChanged, task.status);
             _reportTaskCompletion(task);
+            if (task.modelDbId case final id? when task.type != TaskType.imageDecomposition) {
+              unawaited(
+                _handleEstimationCheckpoint(id).catchError((Object error) {
+                  debugPrint('Could not save task timing for model $id: $error');
+                }),
+              );
+            }
           }
-          onTaskFinished?.call(task);
+          if (!_disposed) onTaskFinished?.call(task);
         }
       } finally {
-        if (decompositionRun != null) {
-          _decompositionFinishing.remove(task.id);
-          _runningCount--;
-          _decompositionRuns.remove(task.id);
-          decompositionRun.complete();
+        _runningCount--;
+        _taskRuns.remove(task.id);
+        run.done.complete();
+        if (task.isBatch) {
+          if (task.canRefresh && task.batchState?['cancelRequested'] == true) {
+            unawaited(refreshBatchTask(task.id).catchError((Object _) {}));
+          }
+          _scheduleBatchPoll();
         }
-        if (task.isBatch) _scheduleBatchPoll();
         _notify();
         _attemptNextExecution();
       }
@@ -722,12 +755,10 @@ class TaskQueueService extends ChangeNotifier {
   }
 
   void _reportTaskCompletion(TaskItem task) {
-    onLogAdded?.call(
-      'Task ${task.id.substring(0, 8)} finished.',
-      level: 'SUCCESS',
-      taskId: task.id,
-    );
+    onLogAdded?.call('Task ${_shortId(task.id)} finished.', level: 'SUCCESS', taskId: task.id);
   }
+
+  String _shortId(String id) => id.length <= 8 ? id : id.substring(0, 8);
 
   Future<void> _handleEstimationCheckpoint(int modelDbId) async {
     final models = await _db.getModels();
@@ -821,4 +852,10 @@ class TaskQueueService extends ChangeNotifier {
     progressTick.dispose();
     super.dispose();
   }
+}
+
+class _TaskRun {
+  final done = Completer<void>();
+  bool cancelled = false;
+  bool finishing = false;
 }

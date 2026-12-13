@@ -90,6 +90,22 @@ void main() {
     expect(await plain.getSetting('proxy_password'), 'original-proxy');
   });
 
+  test('batch settings reads reveal requested credentials and omit missing keys', () async {
+    await protected.saveSetting('proxy_password', 'first-password');
+    await protected.saveSetting('proxy_enabled', 'true');
+    await protected.saveSetting('mcp_token', 'outside-the-request');
+    const keys = {'proxy_password', 'proxy_enabled', 'proxy_url'};
+    expect(await protected.getSettings(keys), {
+      'proxy_password': 'first-password',
+      'proxy_enabled': 'true',
+    });
+
+    await protected.saveSetting('proxy_password', 'second-password');
+    expect((await protected.getSettings(keys))['proxy_password'], 'second-password');
+    expect(await protected.getSettings({}), isEmpty);
+    await expectLater(plain.getSettings(keys), throwsA(isA<CredentialProtectionException>()));
+  });
+
   test('migration handles PRAGMA result rows on the Darwin database adapter', () async {
     await plain.addChannel(channel('darwin-original'));
     await protected.migrateCredentials(_DarwinExecuteDatabase(raw));

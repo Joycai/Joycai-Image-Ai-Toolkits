@@ -22,6 +22,7 @@ import 'protocols/ark_images_protocol.dart';
 import 'protocols/dashscope_chat_protocol.dart';
 import 'protocols/dashscope_images_async_protocol.dart';
 import 'protocols/dashscope_images_protocol.dart';
+import 'protocols/dashscope_payload.dart' show dashscopeNativeBase;
 import 'protocols/dashscope_video_protocol.dart';
 import 'protocols/gemini_chat_protocol.dart';
 import 'protocols/gemini_imagen_protocol.dart';
@@ -31,6 +32,7 @@ import 'protocols/gemini_veo_protocol.dart';
 import 'protocols/midjourney_protocol.dart';
 import 'protocols/minimax_h3_base_video_protocol.dart';
 import 'protocols/minimax_images_protocol.dart';
+import 'protocols/minimax_payload.dart' show minimaxV2Base;
 import 'protocols/minimax_video_protocol.dart';
 import 'protocols/openai_chat_protocol.dart';
 import 'protocols/openai_image_batch_protocol.dart';
@@ -68,30 +70,25 @@ const String expectedOutputTokensKey = 'expectedOutputTokens';
 /// What [LLMDispatcher.startLongRunning] hands back: the upstream operation id
 /// together with the wire surface that issued it.
 ///
-/// The surface is the operation's provenance. Tasks outlive the config that
-/// started them — the channel can be re-pointed at another vendor while the
-/// job is still running — so callers persist [surfaceId] next to the id and
-/// pass it back to [LLMDispatcher.checkOperation] / [cancelOperation], which
-/// then poll the surface the job actually came from instead of re-deriving a
-/// route from the channel's *current* wiring. [surface] is null only for the
-/// simulated path, which never leaves the process.
+/// Persist [origin] and [surfaceId] beside the operation id. The surface alone
+/// cannot establish which service issued the id.
 class LLMOperationTicket {
   final String name;
   final WireProtocol? surface;
+  final String origin;
 
   /// Reference images the submit put in its body
   /// ([VideoSubmission.inputImages]); zero for the simulated path.
   final int inputImages;
 
-  /// The stable string form ([WireProtocol.id]) for persistence. Parsed back
-  /// leniently ([WireProtocol.tryParse]) so a row written by a newer build
-  /// degrades to the legacy routing instead of failing.
+  /// The stable string form ([WireProtocol.id]) for persistence.
   String? get surfaceId => surface?.id;
 
   final num? inputVideoSeconds;
   const LLMOperationTicket(
     this.name,
     this.surface, {
+    required this.origin,
     this.inputImages = 0,
     this.inputVideoSeconds = 0,
   });
@@ -689,14 +686,26 @@ class LLMDispatcher {
   /// Only the multi-face families ask — ③ and ④ vendors have a single-entry
   /// menu, so the answer is their family default and the branch never runs.
   WireProtocol _chatFace(LLMTarget target) =>
-      _pinnedProtocol(target, Surface.chat) ?? target.vendor.menuFor(Surface.chat).first;
+      resolvedChatFace(
+        channelType: target.config.channelType,
+        modelId: target.config.modelId,
+        tag: target.config.tag,
+        wireProtocol: target.config.wireProtocol,
+      ) ??
+      target.vendor.menuFor(Surface.chat).first;
 
-  bool _usesGeminiInteractions(LLMTarget target) =>
-      _pinnedProtocol(target, Surface.imageGen) == WireProtocol.geminiInteractionsImage ||
-      _chatFace(target) == WireProtocol.geminiInteractions;
+  bool _usesGeminiInteractions(LLMTarget target) => usesGeminiInteractions(
+    channelType: target.config.channelType,
+    modelId: target.config.modelId,
+    tag: target.config.tag,
+    wireProtocol: target.config.wireProtocol,
+  );
+
+  LLMTarget _interactionsFaceTarget(LLMTarget target) =>
+      _faceTarget(target, WireProtocol.geminiInteractions);
 
   LLMTarget _interactionsTarget(LLMTarget target) {
-    final routed = _faceTarget(target, WireProtocol.geminiInteractions);
+    final routed = _interactionsFaceTarget(target);
     if (target.vendor.id == Vendors.googleCloudVertex) {
       final path = Uri.tryParse(routed.config.endpoint)?.path ?? '';
       if (!RegExp(r'^/v1(?:beta1)?/projects/[^/]+/locations/(global|us|eu)/?$').hasMatch(path)) {
@@ -788,11 +797,7 @@ class LLMDispatcher {
   bool canProcessImage(LLMModelConfig config) {
     if (!ModelFamilyClassifier.isNanoBanana3(config.modelId)) return false;
     if (config.tag != ModelTag.image.value || config.apiKey.trim().isEmpty) return false;
-    if (config.channelType != Vendors.googleRest &&
-        config.channelType != Vendors.officialGoogle &&
-        config.channelType != Vendors.googleCloudVertex) {
-      return false;
-    }
+    if (!_isImageProcessingVendor(config.channelType)) return false;
     final target = resolveTarget(config);
     final profile = target.model.capabilities.profileId;
     // Invalid saved overrides fall back to the built-in capabilities for
@@ -802,9 +807,27 @@ class LLMDispatcher {
       return false;
     }
     final interactions = _usesGeminiInteractions(target);
-    final endpoint = (interactions ? _faceTarget(target, WireProtocol.geminiInteractions) : target)
-        .config
-        .endpoint;
+    final endpoint = _imageProcessingEndpoint(target, interactions: interactions);
+    return _isImageProcessingEndpoint(
+      endpoint,
+      vertex: config.channelType == Vendors.googleCloudVertex,
+      interactions: interactions,
+    );
+  }
+
+  static bool _isImageProcessingVendor(String channelType) =>
+      channelType == Vendors.googleRest ||
+      channelType == Vendors.officialGoogle ||
+      channelType == Vendors.googleCloudVertex;
+
+  String _imageProcessingEndpoint(LLMTarget target, {required bool interactions}) =>
+      (interactions ? _interactionsFaceTarget(target) : target).config.endpoint;
+
+  static bool _isImageProcessingEndpoint(
+    String endpoint, {
+    required bool vertex,
+    required bool interactions,
+  }) {
     final uri = Uri.tryParse(endpoint);
     if (uri == null ||
         uri.scheme != 'https' ||
@@ -813,14 +836,21 @@ class LLMDispatcher {
         uri.userInfo.isNotEmpty) {
       return false;
     }
-    if (config.channelType == Vendors.googleCloudVertex) {
-      final pattern = interactions
-          ? r'^/v1(?:beta1)?/projects/[^/]+/locations/global/?$'
-          : r'^/v1(?:beta1)?/projects/[^/]+/locations/global/publishers/google/?$';
-      return uri.host == 'aiplatform.googleapis.com' && RegExp(pattern).hasMatch(uri.path);
+    if (vertex) {
+      return uri.host == 'aiplatform.googleapis.com' &&
+          _isGlobalVertexImageProcessingPath(uri.path, interactions: interactions);
     }
     return uri.host == 'generativelanguage.googleapis.com' &&
         RegExp(r'^/v1beta/?$').hasMatch(uri.path);
+  }
+
+  // NB3 processing requires global even though ordinary Interactions also
+  // accepts the Vertex us and eu multi-regions.
+  static bool _isGlobalVertexImageProcessingPath(String path, {required bool interactions}) {
+    final pattern = interactions
+        ? r'^/v1(?:beta1)?/projects/[^/]+/locations/global/?$'
+        : r'^/v1(?:beta1)?/projects/[^/]+/locations/global/publishers/google/?$';
+    return RegExp(pattern).hasMatch(path);
   }
 
   Set<ImageProcessingMode> imageProcessingModes(LLMModelConfig config) => canProcessImage(config)
@@ -830,9 +860,7 @@ class LLMDispatcher {
   /// The address actually used by the workspace, including a selected face.
   String imageProcessingRouteDigest(LLMModelConfig config) {
     final target = resolveTarget(config);
-    final address = _usesGeminiInteractions(target)
-        ? _faceTarget(target, WireProtocol.geminiInteractions).config.endpoint
-        : target.config.endpoint;
+    final address = _imageProcessingEndpoint(target, interactions: _usesGeminiInteractions(target));
     return sha256.convert(utf8.encode(address)).toString();
   }
 
@@ -947,12 +975,14 @@ class LLMDispatcher {
   /// *contains* the whole submit → poll → download cycle (up to 10 minutes,
   /// see [MidjourneyProtocol]), so any guard sized for a chat completion
   /// would fail every non-streaming Midjourney call.
-  Duration generateTimeout(LLMModelConfig config, {Map<String, dynamic>? options}) {
-    final target = resolveTarget(config);
+  Duration generateTimeout(LLMModelConfig config, {Map<String, dynamic>? options}) =>
+      _generateTimeout(resolveTarget(config), options);
+
+  Duration _generateTimeout(LLMTarget target, Map<String, dynamic>? options) {
     if (target.vendor.family == ProtocolFamily.midjourney) {
       return const Duration(minutes: 11);
     }
-    if (keepsLateImageResults(config)) return GptImageTimeout.fromOptions(options);
+    if (_keepsLateImageResults(target)) return GptImageTimeout.fromOptions(options);
     if (_responsesImageTool(target, options)) return GptImageTimeout.fromOptions(options);
     // Routes whose single request runs the generation to completion upstream
     // (DashScope's synchronous image surface). Declared per model in layer 3
@@ -1298,9 +1328,12 @@ class LLMDispatcher {
     // compatible-mode Bailian channel pinned to ④ offered ①'s six rungs to a
     // budget spelling that has two, and a native channel pinned to ① offered
     // the native switch for a wire that spells it differently.
-    final menu = protocolMenu(channelType, modelId, tag: tag);
-    if (menu.surface != Surface.chat) return const [];
-    final face = _validPin(menu, wireProtocol) ?? menu.auto;
+    final face = resolvedChatFace(
+      channelType: channelType,
+      modelId: modelId,
+      tag: tag,
+      wireProtocol: wireProtocol,
+    );
     if (face == null || !chatConsumesReasoningEffort(face)) return const [];
     final vendor = Vendors.byId(channelType);
     switch (face) {
@@ -1414,9 +1447,12 @@ class LLMDispatcher {
     String? tag,
     String? wireProtocol,
   }) {
-    final menu = protocolMenu(channelType, modelId, tag: tag);
-    if (menu.surface != Surface.chat) return ServerWebSearch.unsupported;
-    final face = _validPin(menu, wireProtocol) ?? menu.auto;
+    final face = resolvedChatFace(
+      channelType: channelType,
+      modelId: modelId,
+      tag: tag,
+      wireProtocol: wireProtocol,
+    );
     if (face == null) return ServerWebSearch.unsupported;
     return Vendors.byId(channelType).webSearchOn(face);
   }
@@ -1662,11 +1698,12 @@ class LLMDispatcher {
 
   /// GPT Image has already been billed by the time a slow response arrives.
   /// Keep waiting on this route, including its older single-response models.
-  bool keepsLateImageResults(LLMModelConfig config) {
-    final target = resolveTarget(config);
-    return target.vendor.family == ProtocolFamily.openai &&
-        target.model.family == ModelFamily.openaiImage;
-  }
+  bool keepsLateImageResults(LLMModelConfig config) =>
+      _keepsLateImageResults(resolveTarget(config));
+
+  bool _keepsLateImageResults(LLMTarget target) =>
+      target.vendor.family == ProtocolFamily.openai &&
+      target.model.family == ModelFamily.openaiImage;
 
   /// How long a live image stream (Ark or GPT Image) may go quiet, or
   /// null for every other route.
@@ -1684,7 +1721,7 @@ class LLMDispatcher {
         _pinnedProtocol(target, Surface.imageGen) != WireProtocol.geminiInteractionsImage) {
       return null;
     }
-    return generateTimeout(config, options: options);
+    return _generateTimeout(target, options);
   }
 
   /// Surface a single-shot [response] through the chunk protocol.
@@ -1730,6 +1767,7 @@ class LLMDispatcher {
       return LLMOperationTicket(
         submission.requestId,
         route.surface,
+        origin: _videoOrigin(target, route.surface, submission.requestId),
         inputImages: submission.inputImages,
         inputVideoSeconds: submission.inputVideoSeconds,
       );
@@ -1773,10 +1811,8 @@ class LLMDispatcher {
           );
           // No wire surface issued this id; a null surface routes its polls
           // through the legacy family switch, whose sim check answers them.
-          return LLMOperationTicket(
-            'openai_lro_sim_${DateTime.now().millisecondsSinceEpoch}',
-            null,
-          );
+          final name = 'openai_lro_sim_${DateTime.now().millisecondsSinceEpoch}';
+          return LLMOperationTicket(name, null, origin: _videoOrigin(target, null, name));
         }
 
         throw UnsupportedError(
@@ -1784,6 +1820,46 @@ class LLMDispatcher {
           'Use a sora-* / grok-imagine-* / wan2.5-* / kling-* model for video generation.',
         );
     }
+  }
+
+  /// A one-way, versioned identity of the actual submission target. Include
+  /// the complete effective address (including project, region and base
+  /// path) without serializing the address itself or any credentials.
+  String _videoOrigin(LLMTarget target, WireProtocol? surface, String operationName) {
+    final config = target.config;
+    final base = switch (surface) {
+      WireProtocol.dashscopeVideo => dashscopeNativeBase(config.endpoint),
+      WireProtocol.minimaxVideo => minimaxV2Base(config.endpoint),
+      _ => trimBaseUrl(config.endpoint),
+    };
+    final encoded = jsonEncode([
+      config.channelId,
+      config.id,
+      config.modelId,
+      config.responsesRoute,
+      target.vendor.id,
+      surface?.id,
+      base,
+      operationName,
+    ]);
+    return 'v1:${sha256.convert(utf8.encode(encoded))}';
+  }
+
+  bool matchesVideoOrigin(
+    LLMModelConfig config,
+    String operationName,
+    String? surfaceId,
+    String origin,
+  ) {
+    final target = resolveTarget(config);
+    final surface = _videoSubmitRoute(target)?.surface;
+    if (surfaceId != surface?.id) return false;
+    if (surface == null &&
+        (target.vendor.family != ProtocolFamily.openai ||
+            !operationName.startsWith('openai_lro_sim_'))) {
+      return false;
+    }
+    return origin == _videoOrigin(target, surface, operationName);
   }
 
   /// Polls a long-running operation.

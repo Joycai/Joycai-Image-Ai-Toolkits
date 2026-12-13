@@ -9,6 +9,7 @@ export 'param_spec.dart';
 
 part 'generation/profiles/gemini_profiles.dart';
 part 'generation/profiles/openai_profiles.dart';
+part 'generation/profiles/profile_registry.dart';
 part 'generation/profiles/video_profiles.dart';
 part 'generation/profiles/dashscope_profiles.dart';
 part 'generation/profiles/xai_profiles.dart';
@@ -132,91 +133,28 @@ class ModelCapabilities {
     this.streamsImages = false,
   });
 
-  /// The tables [forModel] reaches by id alone — a version or variant whose
-  /// family default ([forFamily]) differs from it. Together with [forFamily]
-  /// over every family and [forProtocol] over every protocol this is every
-  /// table there is, which is what the spec-billing picker needs: its
-  /// condition values are the union of every table's vocabulary, and a tier
-  /// only one version offers (Seedream 5.0 pro's `1.5K`, lite's `3K`) would
-  /// otherwise be missing from it.
-  static const List<ModelCapabilities> idRoutedTables = [
-    _openaiImage2,
-    _openaiImage25,
-    _openaiImage26,
-    _geminiImageV2,
-    _geminiImageV21,
-    _geminiImageV3,
-    _geminiImagePro,
-    _geminiImageLegacy,
-    _xaiImageLegacy,
-    _grokImagineVideo,
-    _grokImagineVideoClassic,
-    _grokImagineVideoLite,
-    _dashscopeWanVideo,
-    _minimaxVideo,
-    _minimaxHighspeed,
-    _minimaxLite,
-    _minimaxMax,
-    _minimaxH3Base,
-    _dashscopeWanImage,
-    _dashscopeWanImagePro,
-    _dashscopeQwenImageFixed,
-    _dashscopeQwenImageEditMaxPlus,
-    _dashscopeQwenImageEdit,
-    _dashscopeQwenImage,
-    _dashscopeQwenImage21,
-    _dashscopeQwenImage3,
-    _seedream50Pro,
-    _seedream50Lite,
-    _seedream45,
-    _seedream40,
-    _seedream30,
-  ];
+  /// Version and variant tables that model-ID classification can select in
+  /// place of the family default.
+  static final List<ModelCapabilities> idRoutedTables = List.unmodifiable(
+    _idRoutedProfiles.map((profile) => profile.capabilities),
+  );
 
-  /// Stable declaration identities, shared by schema snapshots and alias selection.
-  static const Map<String, ModelCapabilities> profiles = {
-    'geminiImage': _geminiImage,
-    'geminiImageLegacy': _geminiImageLegacy,
-    'geminiImagePro': _geminiImagePro,
-    'geminiImageV2': _geminiImageV2,
-    'geminiImageV21': _geminiImageV21,
-    'geminiImageV3': _geminiImageV3,
-    'imagen': _imagen,
-    'openaiImage': _openaiImage,
-    'veoVideo': _veoVideo,
-    'openaiVideo': _openaiVideo,
-    'grokImagineVideo': _grokImagineVideo,
-    'grokImagineVideoClassic': _grokImagineVideoClassic,
-    'grokImagineVideoLite': _grokImagineVideoLite,
-    'dashscopeWanVideo': _dashscopeWanVideo,
-    'xaiImage': _xaiImage,
-    'xaiImageLegacy': _xaiImageLegacy,
-    'dashscopeQwenImage': _dashscopeQwenImage,
-    'dashscopeQwenImage21': _dashscopeQwenImage21,
-    'dashscopeQwenImage3': _dashscopeQwenImage3,
-    'dashscopeQwenImageEditMaxPlus': _dashscopeQwenImageEditMaxPlus,
-    'dashscopeImageFallback': _dashscopeImageFallback,
-    'dashscopeQwenImageFixed': _dashscopeQwenImageFixed,
-    'dashscopeQwenImageEdit': _dashscopeQwenImageEdit,
-    'dashscopeWanImage': _dashscopeWanImage,
-    'dashscopeWanImagePro': _dashscopeWanImagePro,
-    'midjourney': _midjourney,
-    'openaiImage2': _openaiImage2,
-    'openaiImage25': _openaiImage25,
-    'openaiImage26': _openaiImage26,
-    'minimaxImage': _minimaxImage,
-    'minimaxVideo': _minimaxVideo,
-    'minimaxHighspeed': _minimaxHighspeed,
-    'minimaxLite': _minimaxLite,
-    'minimaxMax': _minimaxMax,
-    'minimaxH3Base': _minimaxH3Base,
-    'seedream50Pro': _seedream50Pro,
-    'seedream50Lite': _seedream50Lite,
-    'seedream45': _seedream45,
-    'seedream40': _seedream40,
-    'seedream30': _seedream30,
-    'seedreamGeneric': _seedreamGeneric,
-  };
+  /// Stable declaration identities shared by schema snapshots and billing.
+  static final Map<String, ModelCapabilities> profiles = _profileTables();
+
+  static Map<String, ModelCapabilities> _profileTables() {
+    final tables = {
+      for (final profile in _GenerationProfile.values) profile.id: profile.capabilities,
+    };
+    assert(tables.length == _GenerationProfile.values.length, 'Duplicate generation profile ID');
+    return Map.unmodifiable(tables);
+  }
+
+  /// Alias options admitted by each wire. Vendor routing is resolved separately.
+  static final Map<WireProtocol, List<String>> aliasProfilesByWire = Map.unmodifiable({
+    for (final entry in _aliasProfiles.entries)
+      entry.key: List<String>.unmodifiable(entry.value.map((profile) => profile.id)),
+  });
 
   String get profileId =>
       profiles.entries

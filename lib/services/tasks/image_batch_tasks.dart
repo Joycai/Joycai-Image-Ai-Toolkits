@@ -73,6 +73,10 @@ extension ImageBatchTasks on TaskQueueService {
     state['phase'] = 'submitting';
     state['submittedAt'] = DateTime.now().toUtc().toIso8601String();
     await _db.saveTask(task);
+    if (_disposed || state['cancelRequested'] == true) {
+      if (!_disposed) await _finishBatch(task, TaskStatus.cancelled);
+      return;
+    }
     // No catch/retry here. Ambiguous create is recovered through reconcile.
     final remote = await session.create(
       state['inputFileId'] as String,
@@ -83,7 +87,6 @@ extension ImageBatchTasks on TaskQueueService {
     task.status = TaskStatus.awaitingRemote;
     state['nextPollAt'] = DateTime.now().add(const Duration(seconds: 30)).toUtc().toIso8601String();
     await _db.saveTask(task);
-    if (state['cancelRequested'] == true) unawaited(refreshBatchTask(task.id));
   }
 
   void _applyBatchRemote(TaskItem task, Map<String, dynamic> remote) {
@@ -105,7 +108,9 @@ extension ImageBatchTasks on TaskQueueService {
   Future<void> refreshBatchTask(String id) {
     if (_batchRefreshes[id] case final Future<void> existing) return existing;
     final task = _queue.where((t) => t.id == id).firstOrNull;
-    if (_disposed || task == null || !task.canRefresh) return Future.value();
+    if (_disposed || task == null || !task.canRefresh || _taskRuns.containsKey(id)) {
+      return Future.value();
+    }
     // Put the future into the map before the async work can notify listeners.
     final future = _batchSerial.then((_) async {
       if (!_disposed && task.canRefresh) await _refreshBatch(task);
@@ -120,6 +125,14 @@ extension ImageBatchTasks on TaskQueueService {
       _notify();
       _scheduleBatchPoll();
     });
+  }
+
+  Future<void> _waitForBatchRefresh(String id) async {
+    try {
+      await _batchRefreshes[id];
+    } catch (_) {
+      // The refresh records its failure. Recheck the task after it settles.
+    }
   }
 
   Future<void> refreshBatchTasks() async {
@@ -333,7 +346,7 @@ extension ImageBatchTasks on TaskQueueService {
       rethrow;
     }
     _emit(task.id, TaskEventType.statusChanged, status);
-    onTaskFinished?.call(task);
+    if (!_disposed && !_taskRuns.containsKey(task.id)) onTaskFinished?.call(task);
     _notify();
   }
 }

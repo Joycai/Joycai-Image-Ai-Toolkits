@@ -17,7 +17,8 @@ String decompositionWorkspaceId(ImageProcessingSource source) => sha256
     .toString();
 
 extension ImageDecompositionQueue on TaskQueueService {
-  bool isDecompositionExecuting(String id) => _decompositionRuns.containsKey(id);
+  bool isDecompositionExecuting(String id) =>
+      _taskRuns.containsKey(id) && _queuedTask(id)?.type == TaskType.imageDecomposition;
   Future<T> _serializeDecomposition<T>(Future<T> Function() operation) {
     final next = _decompositionSerial.then((_) => operation());
     _decompositionSerial = next.then((_) {}, onError: (Object _, StackTrace _) {});
@@ -207,7 +208,7 @@ extension ImageDecompositionQueue on TaskQueueService {
   Future<void> relinkDecomposition(String id, ImageProcessingSource source) =>
       _serializeDecomposition(() async {
         final task = await decompositionTask(id);
-        if (task == null || !task.isTerminal || _decompositionRuns.containsKey(id)) return;
+        if (task == null || !task.isTerminal || _taskRuns.containsKey(id)) return;
         final data = task.readDecomposition();
         if (data.sourceDigest != decompositionSourceDigest(source)) {
           throw const DecompositionFailure('inputChanged');
@@ -347,10 +348,11 @@ extension ImageDecompositionQueue on TaskQueueService {
   }
 
   Future<void> _retryDecomposition(String id, {required bool confirmResend}) async {
-    await _decompositionRuns[id]?.future;
+    if (_queuedTask(id) case final task? when !task.isTerminal) return;
+    await _taskRuns[id]?.done.future;
     await _serializeDecomposition(() async {
       final task = await decompositionTask(id);
-      if (task == null || !task.isTerminal || _decompositionRuns.containsKey(id)) return;
+      if (_disposed || task == null || !task.isTerminal || _taskRuns.containsKey(id)) return;
       final original = task.decomposition;
       if (original == null || original.disposition == DecompositionDisposition.discarded) return;
       final data = await _reconcileDecomposition(task);
@@ -411,7 +413,7 @@ extension ImageDecompositionQueue on TaskQueueService {
     if (intent == null || intent.modelRowId == null || intent.modelRowId != task.modelDbId) {
       throw const DecompositionFailure('configurationChanged');
     }
-    bool cancelled() => _disposed || task.status == TaskStatus.cancelled;
+    final cancelled = _cancellationProbe(task);
     final source = await _loadDecompositionSource(intent, data);
     Future<void> checkpoint(int index, DecompositionStep step) async {
       final next = data.update(steps: [...data.steps]..[index] = step);
@@ -522,7 +524,7 @@ extension ImageDecompositionQueue on TaskQueueService {
 
   Future<void> adoptDecomposition(String id) => _serializeDecomposition(() async {
     final task = await decompositionTask(id);
-    if (task == null || task.status != TaskStatus.completed || _decompositionRuns.containsKey(id)) {
+    if (task == null || task.status != TaskStatus.completed || _taskRuns.containsKey(id)) {
       return;
     }
     final data = await _reconcileDecomposition(task);
@@ -549,7 +551,7 @@ extension ImageDecompositionQueue on TaskQueueService {
     if (task == null ||
         data == null ||
         !task.isTerminal ||
-        _decompositionRuns.containsKey(id) ||
+        _taskRuns.containsKey(id) ||
         data.disposition != DecompositionDisposition.open) {
       return;
     }
@@ -565,7 +567,7 @@ extension ImageDecompositionQueue on TaskQueueService {
 
   Future<void> _removeDecomposition(String id) => _serializeDecomposition(() async {
     final task = await decompositionTask(id);
-    if (task == null || !task.canRemove || _decompositionRuns.containsKey(id)) return;
+    if (task == null || !task.canRemove || _taskRuns.containsKey(id)) return;
     final data = task.decomposition;
     if (data != null && data.disposition != DecompositionDisposition.discarded) {
       final rows = await decompositionHistory(workspaceId: data.workspaceId);
