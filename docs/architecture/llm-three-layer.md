@@ -117,20 +117,21 @@ surface 开关"表达不了它。绑定关系升级为：
   `/v1/videos`，④ 族没有默认，null 就是最终答案。`startLongRunning`、
   `checkOperation`、`canRunVideoJob` 三处共用，避免"提交能跑、轮询不认"这类
   半边路由。
-- **视频任务的轮询按持久化的提交佐证路由，不按渠道现状。**
-  `startLongRunning` 返回 `LLMOperationTicket`（operation id + 发出它的
-  `WireProtocol`），executor 把两者一起写进 `tasks` 表
-  （v38 的 `operation_name` / `operation_surface` 列；2026-09 起两列都在提交
-  被受理的当下写入——此前 `operation_name` 实际没写。启动时仍处于
-  processing 且带 operation id 的视频任务回到 pending，executor 见到持久化的
-  id 就跳过提交、直接续轮询，而不是被标成 failed 后让用户再付一次钱；用户
-  手动 retry 则清空 id、重新提交）；此后每一轮
-  `checkOperation` / `cancelOperation` 带回 `surfaceId`，dispatcher 经
-  `_videoJobProtocolFor`（`_nativeVideoProtocol` 的超集，补上两个从不被声明
-  的家族默认面 ①/`veo`）直达当初的面。任务比启动它的配置活得久：渠道中途
-  被改指到别家 vendor，轮询也不会再送进陌生的状态词表。`video_` 前缀守卫
-  仍在家族分支里，作为 v38 之前旧行与无佐证调用方的兜底；cancel 在佐证面
-  没有取消能力时回答 null，**绝不**回落到渠道当前声明的面。
+- **视频任务按持久化的提交来源验证后续请求。**
+  `startLongRunning` 返回 `LLMOperationTicket`，执行器在受理时保存
+  `operation_name`、`operation_surface` 和任务参数中的版本化 `video_job_origin`。
+  指纹绑定操作 ID、渠道、模型主键与模型 ID、线路、vendor、协议面及实际服务地址。
+  地址仅参与哈希，凭据不参与，同一来源可正常轮换密钥。具备佐证的中断任务恢复时
+  跳过提交，并用每次重新读取、通过指纹验证的配置执行轮询和远端取消。需要认证的
+  下载沿用最终轮询的已验证配置，公开签名链接不带渠道凭据。来源变化、缺少来源的
+  旧票据及损坏票据均保留原票据并结束本次恢复，等待用户处理；显式重试清空旧票据
+  并启动一次新提交。已验证的协议面缺少取消能力时返回 null。
+- **配置读取按请求执行。** `LLMConfigResolver` 按整数主键读取单个模型和计价组；
+  旧字符串 ID 使用目录顺序的首个精确匹配，按 `sort_order` 排序，同序按主键。
+  四个代理项在一次 SQLite 查询中读取并沿用设置的凭据解封规则。渠道、模型参数、
+  计价和 Responses 授权在每次解析时读取当前值；会话授权仍绑定当前线路及连接版本。
+  200 个模型、40 个计价组、一个渠道和五条相关设置的内存库中，一次配置解析从
+  8 次查询、246 行降到 5 次、8 行，10 次连续解析从 80 次、2,460 行降到 50 次、80 行。
 - **`test/services/llm/wire_protocol_routing_test.dart`** 钉住"重构前存在的每个
   (vendor, model) 组合仍解析到同一条路"；
   `test/services/llm/dashscope_chat_payload_test.dart` 钉住私有 chat 面的线上规则
@@ -1135,3 +1136,21 @@ Ordinary requests and Image Batch share disjoint modality components; asynchrono
 video keeps submitted rules, separate input/output seconds, pending evidence and
 atomic durable replay. Protocols supply measurements; current prices never
 reprice a submitted job. Missing fields remain incomplete rather than actual zero.
+
+## Route policy and generation history
+
+`LLMDispatcher` shares the Gemini Interactions decision between menu eligibility
+and the effective request target. A stale protocol choice falls back to
+automatic selection. A missing channel route can still show menu choices, and
+execution reports the missing route before dispatch. Image processing checks
+vendor eligibility and endpoint constraints separately. The global Vertex
+restriction for NB3 image processing is narrower than the region policy for
+ordinary Interactions.
+
+The generation profile registry declares each persisted ID and its capability
+table once. ID-routed pricing and opt-in alias menus reference registry entries
+in their existing order, independently of vendor admission. Generation history
+allows the directed upgrades `openaiImage2 → openaiImage26` and
+`dashscopeQwenImage → dashscopeQwenImage21 / dashscopeQwenImage3` on the
+compatible effective wire. The snapshot's model, channel, protocol and schema
+version checks also apply when a profile upgrade is accepted.

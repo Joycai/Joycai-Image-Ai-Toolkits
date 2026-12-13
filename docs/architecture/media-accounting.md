@@ -29,10 +29,13 @@ Fractional seconds and explicit zero survive settlement; media-container duratio
 is not substituted for billing usage. Unsupported generation APIs (regeneration,
 Context-IR, etc.) are not introduced by this accounting change.
 
-Video usage IDs include the local task scope and are persisted beside the remote
-operation identity in task parameters. Resuming pre-v52 tasks retains the legacy
-identity; without a full historic price table their estimate is not repriced with
-current settings. Terminal components, legacy display projections and a reported
+Video usage IDs include the local task scope and are persisted with the remote
+ticket and its versioned submission origin. A resumed job first verifies its
+origin against the effective request configuration. Settlement rebuilds the
+usage identity from the local task ID and remote operation name and applies the
+submission snapshot. An unverifiable ticket is
+retained without polling, resubmission or settlement. Terminal components,
+legacy display projections and a reported
 USD total are updated atomically. A complete trusted reported total (including 0)
 replaces the estimate, while `snapshotCost` remains available. No report is not a
 free result. Failure, cancellation and absence of output do not independently

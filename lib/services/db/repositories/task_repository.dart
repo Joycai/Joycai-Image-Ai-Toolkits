@@ -150,8 +150,8 @@ class TaskRepository {
   ///
   /// A video task that already has an upstream job id goes back to
   /// `pending`: its job was accepted and billed, and may well have finished
-  /// while the app was closed, so the executor resumes polling that id
-  /// instead of the task being written off (and re-bought by a retry).
+  /// while the app was closed. The executor verifies the saved submission
+  /// origin before polling. Unverifiable tickets remain on the failed task.
   /// Everything else interrupted mid-run is marked failed, as before.
   Future<void> cleanupStuckTasks() async {
     final db = await _db;

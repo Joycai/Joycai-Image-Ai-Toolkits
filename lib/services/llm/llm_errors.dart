@@ -71,6 +71,8 @@ class LLMHostedImageDeliveryFailed extends LLMApiException {
   final Map<String, dynamic> usage;
 }
 
+enum VideoJobOriginFailure implements Exception { missing, invalid, changed }
+
 /// The Responses endpoint rejected the configured storage or continuation feature.
 class LLMServerSessionUnsupported extends LLMApiException {
   LLMServerSessionUnsupported(int? statusCode)

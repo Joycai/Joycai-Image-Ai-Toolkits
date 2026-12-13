@@ -1,4 +1,7 @@
 {
+  "videoJobOriginMissing": "This video job was saved without its submission address. The job ID is kept, but the original service cannot be verified.",
+  "videoJobOriginInvalid": "This video job has an invalid submission record. Any saved job ID is kept for recovery.",
+  "videoJobOriginChanged": "The original model or service for this video job is unavailable or has changed. Restore the original configuration and resume the job.",
   "tasks": "Tasks",
   "taskQueueManager": "Task Queue Manager",
   "noTasksInQueue": "No tasks in queue",

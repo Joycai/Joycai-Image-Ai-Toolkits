@@ -525,6 +525,8 @@ class DatabaseService {
   Future<void> updateModelOrder(List<int> ids) => _models.updateModelOrder(ids);
   Future<void> deleteModel(int id) => _models.deleteModel(id);
   Future<List<LLMModel>> getModels() => _models.getModels();
+  Future<LLMModel?> getModel(int id) => _models.getModel(id);
+  Future<LLMModel?> getModelByLegacyId(String modelId) => _models.getModelByLegacyId(modelId);
   Future<void> updateModelEstimation(int modelDbId, double mean, double sd, int tasksSinceUpdate) =>
       _models.updateModelEstimation(modelDbId, mean, sd, tasksSinceUpdate);
 
@@ -543,9 +545,23 @@ class DatabaseService {
     final db = await database;
     final maps = await db.query('settings', where: 'key = ?', whereArgs: [key]);
     if (maps.isEmpty) return null;
-    final value = maps.first['value'] as String;
-    return CredentialProtection.settingKeys.contains(key) ? revealCredential(value) : value;
+    return _revealSetting(key, maps.single['value'] as String);
   }
+
+  Future<Map<String, String>> getSettings(Set<String> keys) async {
+    if (keys.isEmpty) return {};
+    final db = await database;
+    final rows = await _querySettings(db, keys);
+    final values = <String, String>{};
+    for (final row in rows) {
+      final key = row['key'] as String;
+      values[key] = await _revealSetting(key, row['value'] as String);
+    }
+    return values;
+  }
+
+  Future<String> _revealSetting(String key, String value) async =>
+      CredentialProtection.settingKeys.contains(key) ? revealCredential(value) : value;
 
   Future<void> resetAllSettings() async {
     final db = await database;
@@ -600,6 +616,7 @@ class DatabaseService {
       _models.updatePricingGroup(id, group);
   Future<void> deletePricingGroup(int id) => _models.deletePricingGroup(id);
   Future<List<PricingGroup>> getPricingGroups() => _models.getPricingGroups();
+  Future<PricingGroup?> getPricingGroup(int id) => _models.getPricingGroup(id);
   Future<void> updatePricingGroupOrder(List<int> orderedIds) =>
       _models.updatePricingGroupOrder(orderedIds);
 

@@ -5037,6 +5037,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get nativeMenuHelp => 'Help';
 
   @override
+  String get videoJobOriginMissing =>
+      'This video job was saved without its submission address. The job ID is kept, but the original service cannot be verified.';
+
+  @override
+  String get videoJobOriginInvalid =>
+      'This video job has an invalid submission record. Any saved job ID is kept for recovery.';
+
+  @override
+  String get videoJobOriginChanged =>
+      'The original model or service for this video job is unavailable or has changed. Restore the original configuration and resume the job.';
+
+  @override
   String get tasks => 'Tasks';
 
   @override

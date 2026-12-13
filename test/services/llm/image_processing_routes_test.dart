@@ -68,4 +68,23 @@ void main() {
       );
     }
   });
+
+  test('NB3 image processing requires a global Vertex endpoint on either wire', () {
+    for (final region in ['us', 'eu']) {
+      final regional = vertex.replaceFirst('/global', '/$region');
+      for (final pin in [null, WireProtocol.geminiInteractionsImage.id]) {
+        expect(
+          dispatcher.canProcessImage(
+            route(
+              vendor: Vendors.googleCloudVertex,
+              endpoint: '$regional/publishers/google',
+              protocol: pin,
+            ),
+          ),
+          isFalse,
+          reason: '$region $pin',
+        );
+      }
+    }
+  });
 }

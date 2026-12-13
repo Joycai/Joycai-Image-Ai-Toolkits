@@ -6,6 +6,8 @@ extension _ImageDecompositionExecutor on TaskQueueService {
 
 /// Overall bound on a video job: every poll, and the download after it.
 const Duration _videoJobDeadline = Duration(minutes: 30);
+const _videoJobOriginKey = 'video_job_origin';
+final _videoOriginFormat = RegExp(r'^v1:[a-f0-9]{64}$');
 
 /// The least time a finished job's download gets, even at the very end of
 /// [_videoJobDeadline] — the job is already billed in full.
@@ -99,6 +101,8 @@ extension TaskExecutors on TaskQueueService {
   }
 
   Future<void> _executeImageProcessTask(TaskItem task) async {
+    final run = _taskRuns[task.id]!;
+    final cancelled = _cancellationProbe(task);
     task.addLog('Start processing with model: ${task.modelDbId ?? task.modelId}');
 
     final outputDir = await _getEffectiveOutputDir(task);
@@ -136,14 +140,14 @@ extension TaskExecutors on TaskQueueService {
       ...task.generationOptions,
       ImageJob.resumeKey: ?resumeJob,
       ImageJob.callbackKey: (ImageJob job) async {
+        if (!identical(_taskRuns[task.id], run) || run.finishing) return;
         task.operationName = job.id;
         task.operationSurface = ImageJob.surface;
         task.parameters[ImageJob.taskKey] = job.toJson();
         await _db.saveTask(task);
         _notify();
       },
-      ...GenerationExecutionContext(isCancelled: () => task.status == TaskStatus.cancelled)
-          .legacyOptions,
+      ...GenerationExecutionContext(isCancelled: cancelled).legacyOptions,
     };
 
     var received = 0;
@@ -194,6 +198,7 @@ extension TaskExecutors on TaskQueueService {
       if (layer != null) await _recordLayer(task, filePath, layerSetId, layer);
       // Persist every delivered image before exposing it outside the executor.
       await _db.saveTask(task);
+      if (cancelled()) return;
       _emit(task.id, TaskEventType.imageResult, filePath);
       task.addLog('Saved result image to: $filePath');
 
@@ -209,7 +214,7 @@ extension TaskExecutors on TaskQueueService {
       );
 
       await for (final chunk in stream) {
-        if (task.status == TaskStatus.cancelled) break;
+        if (cancelled()) break;
 
         if (chunk.textPart != null) {
           reply.write(chunk.textPart);
@@ -243,22 +248,22 @@ extension TaskExecutors on TaskQueueService {
         useStream: false,
       );
 
+      if (cancelled()) return;
       if (response.text.isNotEmpty) {
         reply.write(response.text);
         _emit(task.id, TaskEventType.textChunk, response.text);
         task.addLog('AI: ${response.text}');
       }
 
-      if (task.status != TaskStatus.cancelled) {
-        for (final (i, bytes) in response.generatedImages.indexed) {
-          await save(bytes, i < response.imageLayers.length ? response.imageLayers[i] : null);
-        }
+      for (final (i, bytes) in response.generatedImages.indexed) {
+        if (cancelled()) break;
+        await save(bytes, i < response.imageLayers.length ? response.imageLayers[i] : null);
       }
     }
 
     task.addLog('LLM Task finished.');
 
-    if (task.status == TaskStatus.cancelled) return;
+    if (cancelled()) return;
 
     final failure = imageTaskFailure(
       received: received,
@@ -312,6 +317,7 @@ extension TaskExecutors on TaskQueueService {
   ///  * Otherwise — legacy one-shot refinement (kept for tasks restored from
   ///    the database).
   Future<void> _executePromptRefineTask(TaskItem task) async {
+    final cancelled = _cancellationProbe(task);
     final sessionId = task.parameters['sessionId'] as String?;
     if (sessionId != null) {
       final session = PromptOptimizerAgent.sessions[sessionId];
@@ -431,13 +437,15 @@ extension TaskExecutors on TaskQueueService {
         kbSubAgentContextWindow: kbSubAgentWindow,
         kbSubAgentAcceptsImages: kbSubAgentAcceptsImages,
         onLog: (msg) {
+          if (cancelled()) return;
           task.addLog(msg);
           refreshQueue();
         },
-        isCancelled: () => task.status == TaskStatus.cancelled,
+        isCancelled: cancelled,
         database: _db,
       );
 
+      if (cancelled()) return;
       if (session.refinedPrompt != null) {
         task.parameters['refinedPrompt'] = session.refinedPrompt;
       }
@@ -468,8 +476,7 @@ extension TaskExecutors on TaskQueueService {
     final actualUseStream = await _shouldUseStream(task);
     final requestOptions = <String, dynamic>{
       ...task.generationOptions,
-      ...GenerationExecutionContext(isCancelled: () => task.status == TaskStatus.cancelled)
-          .legacyOptions,
+      ...GenerationExecutionContext(isCancelled: cancelled).legacyOptions,
     };
 
     if (actualUseStream) {
@@ -481,7 +488,7 @@ extension TaskExecutors on TaskQueueService {
       );
 
       await for (final chunk in stream) {
-        if (task.status == TaskStatus.cancelled) break;
+        if (cancelled()) break;
         if (chunk.textPart != null) {
           resultText += chunk.textPart!;
           _emit(task.id, TaskEventType.textChunk, chunk.textPart);
@@ -494,13 +501,14 @@ extension TaskExecutors on TaskQueueService {
         messages: messages,
         options: requestOptions,
         useStream: false,
-        isCancelled: () => task.status == TaskStatus.cancelled,
+        isCancelled: cancelled,
       );
       resultText = response.text;
+      if (cancelled()) return;
       _emit(task.id, TaskEventType.textChunk, resultText);
     }
 
-    if (task.status == TaskStatus.cancelled) return;
+    if (cancelled()) return;
 
     task.parameters['refinedPrompt'] = resultText;
     task.addLog('Refinement complete.');
@@ -515,6 +523,7 @@ extension TaskExecutors on TaskQueueService {
   ///  * Otherwise — run [AiRenameAgent] (list_files / rename_file tools) to
   ///    collect proposals, then apply them.
   Future<void> _executeAiRenameTask(TaskItem task) async {
+    final cancelled = _cancellationProbe(task);
     task.addLog('Start AI Batch Rename for ${task.imagePaths.length} files.');
 
     List<RenameProposal> proposals;
@@ -548,16 +557,17 @@ extension TaskExecutors on TaskQueueService {
         instructions: task.parameters['instructions'],
         contextId: task.id,
         onLog: (msg) {
+          if (cancelled()) return;
           task.addLog(msg);
           _emit(task.id, TaskEventType.textChunk, msg);
           refreshQueue();
         },
-        isCancelled: () => task.status == TaskStatus.cancelled,
+        isCancelled: cancelled,
       );
       task.addLog('Agent staged ${proposals.length} rename proposal(s).');
     }
 
-    if (task.status == TaskStatus.cancelled) return;
+    if (cancelled()) return;
 
     final renamed = await AiRenameAgent.applyProposals(
       proposals,
@@ -569,6 +579,7 @@ extension TaskExecutors on TaskQueueService {
   }
 
   Future<void> _executeVideoGenerateTask(TaskItem task) async {
+    final cancelled = _cancellationProbe(task);
     task.addLog('Start video generation with model: ${task.modelDbId ?? task.modelId}');
 
     final outputDir = await _getEffectiveOutputDir(task);
@@ -577,17 +588,29 @@ extension TaskExecutors on TaskQueueService {
     // — and billed. Resuming its poll is the only correct move; submitting
     // again would pay for the same video twice.
     final persistedOperation = task.operationName;
+    final hasOrigin = task.parameters.containsKey(_videoJobOriginKey);
     final String operationName;
     if (persistedOperation != null && persistedOperation.isNotEmpty) {
+      if (!hasOrigin) throw VideoJobOriginFailure.missing;
       operationName = persistedOperation;
       task.addLog(
         'Resuming upstream job $operationName submitted by an earlier run; '
         'no new job is submitted.',
       );
     } else {
+      if (hasOrigin ||
+          task.operationSurface != null ||
+          task.parameters.containsKey('video_usage_row_id')) {
+        throw VideoJobOriginFailure.invalid;
+      }
       operationName = await _submitVideoJob(task);
     }
-    _emit(task.id, TaskEventType.progress, 0.05);
+    if (_disposed) return;
+    final origin = task.parameters[_videoJobOriginKey];
+    if (origin is! String || !_videoOriginFormat.hasMatch(origin)) {
+      throw VideoJobOriginFailure.invalid;
+    }
+    if (!cancelled()) _emit(task.id, TaskEventType.progress, 0.05);
 
     // Polling through the shared loop (standard 14 §3): a failed poll is
     // ridden out up to three times in a row — a single one used to kill a
@@ -596,6 +619,7 @@ extension TaskExecutors on TaskQueueService {
     // LLMJobAbandoned, which names the job id.
     final jobStart = DateTime.now();
     final Map<String, dynamic> done;
+    late LLMModelConfig pollConfig;
     try {
       done = await pollJobUntilDone<Map<String, dynamic>>(
         job: 'Video job $operationName',
@@ -603,7 +627,7 @@ extension TaskExecutors on TaskQueueService {
         deadline: _videoJobDeadline,
         interval: _videoPollInterval,
         sleepBeforeFirstPoll: false,
-        isCancelled: () => task.status == TaskStatus.cancelled,
+        isCancelled: cancelled,
         // A terminal job state is thrown by the poll with no status code and
         // is not retryable; only transport failures and 5xx/429 polls count
         // toward the tolerance.
@@ -612,30 +636,44 @@ extension TaskExecutors on TaskQueueService {
           task.addLog(level == 'INFO' ? msg : '$level: $msg');
           refreshQueue();
         },
-        fetch: () => _llm.checkOperation(
-          modelIdentifier: task.modelDbId ?? task.modelId,
-          operationName: operationName,
-          operationSurface: task.operationSurface,
-          contextId: task.id,
-          isCancelled: () => task.status == TaskStatus.cancelled,
-        ),
+        fetch: () async {
+          final poll = await _llm.checkOperation(
+            modelIdentifier: task.modelDbId ?? task.modelId,
+            operationName: operationName,
+            operationSurface: task.operationSurface,
+            origin: origin,
+            contextId: task.id,
+            isCancelled: cancelled,
+          );
+          pollConfig = poll.config;
+          return poll.status;
+        },
         interpret: (opStatus) {
           if (opStatus['done'] == true) return opStatus;
+          if (cancelled()) return null;
           task.addLog('Generation in progress...');
           _emit(task.id, TaskEventType.progress, 0.5); // Placeholder progress
           return null;
         },
       );
     } on LLMCancelled {
+      if (_disposed) return;
       // The local task is over either way; this only decides whether the
       // upstream one goes with it. Most surfaces have no cancel and answer
       // null without a request — see LLMDispatcher.cancelOperation.
-      final action = await _llm.cancelOperation(
-        modelIdentifier: task.modelDbId ?? task.modelId,
-        operationName: operationName,
-        operationSurface: task.operationSurface,
-        contextId: task.id,
-      );
+      final String? action;
+      try {
+        action = await _llm.cancelOperation(
+          modelIdentifier: task.modelDbId ?? task.modelId,
+          operationName: operationName,
+          operationSurface: task.operationSurface,
+          origin: origin,
+          contextId: task.id,
+        );
+      } on VideoJobOriginFailure catch (error) {
+        task.addLog(videoJobOriginMessage(error, taskLocale?.call()));
+        return;
+      }
       task.addLog(
         action == null
             ? 'Cancelled locally; the upstream job was left running.'
@@ -656,9 +694,7 @@ extension TaskExecutors on TaskQueueService {
       await _llm.settleVideoUsage(
         modelIdentifier: task.modelDbId ?? task.modelId,
         operationName: operationName,
-        usageRowId:
-            task.parameters['video_usage_row_id'] as String? ??
-            LLMService.videoUsageRowId(operationName),
+        usageRowId: LLMService.videoUsageRowId(operationName, scope: task.id),
         renderedSeconds: settle?.renderedSeconds,
         evidence: {
           if (done['input_video_seconds'] != null) ...{
@@ -684,16 +720,13 @@ extension TaskExecutors on TaskQueueService {
     final videoUri = video?['uri'] as String?;
     if (videoUri == null || videoUri.isEmpty) {
       await _forgetVideoJob(task);
-      throw Exception(
-        'Operation $operationName finished but no video URI found. '
-        'Response: ${jsonEncode(response)}',
-      );
+      throw Exception('Operation $operationName finished without a video URL.');
     }
     // The protocol that produced the URL decided whether it may carry the
     // channel's key (signed storage links must not).
     final requiresAuth = video?[videoRequiresAuthKey] == true;
 
-    if (task.status == TaskStatus.cancelled) return;
+    if (cancelled()) return;
 
     // Download, bounded by what is left of the job deadline — with a floor,
     // because a job that finished at minute 29 was billed in full and is
@@ -701,15 +734,22 @@ extension TaskExecutors on TaskQueueService {
     task.addLog(
       videoUri.startsWith('data:')
           ? 'Downloading video from: inline base64 payload (${videoUri.length} chars)'
-          : 'Downloading video from: $videoUri',
+          : 'Downloading generated video.',
     );
     _emit(task.id, TaskEventType.progress, 0.8);
 
     var budget = _videoJobDeadline - DateTime.now().difference(jobStart);
     if (budget < _videoDownloadFloor) budget = _videoDownloadFloor;
-    final headers = requiresAuth ? await _videoDownloadHeaders(task) : const <String, String>{};
+    final headers = requiresAuth ? _llm.videoDownloadHeaders(pollConfig) : const <String, String>{};
     final downloaded = File(
-      await _downloadVideo(videoUri, task, outputDir, headers: headers, budget: budget),
+      await _downloadVideo(
+        videoUri,
+        task,
+        outputDir,
+        config: pollConfig,
+        headers: headers,
+        budget: budget,
+      ),
     );
     final file = task.parameters['origin'] == 'mcp'
         ? File(await downloaded.resolveSymbolicLinks())
@@ -718,6 +758,7 @@ extension TaskExecutors on TaskQueueService {
 
     task.resultPaths.add(downloadPath);
     await saveGenerationResultText(task, downloadPath);
+    if (cancelled()) return;
     _emit(task.id, TaskEventType.imageResult, downloadPath); // Reusing imageResult for video path
     task.addLog('Saved video to: $downloadPath');
 
@@ -737,12 +778,15 @@ extension TaskExecutors on TaskQueueService {
     );
     task.operationName = null;
     task.operationSurface = null;
+    task.parameters.remove(_videoJobOriginKey);
+    task.parameters.remove('video_usage_row_id');
     await _db.saveTask(task);
   }
 
   /// Builds the request, submits the job, and persists its id and surface
   /// before anything else can fail. Returns the operation id.
   Future<String> _submitVideoJob(TaskItem task) async {
+    final cancelled = _cancellationProbe(task);
     // 1. Prepare messages and attachments
     final attachments = <LLMAttachment>[];
 
@@ -822,40 +866,19 @@ extension TaskExecutors on TaskQueueService {
       // it into an AbortableRequest trigger while the job is being submitted.
       options: {
         ...task.generationOptions,
-        ...GenerationExecutionContext(isCancelled: () => task.status == TaskStatus.cancelled)
-            .legacyOptions,
+        ...GenerationExecutionContext(isCancelled: cancelled).legacyOptions,
       },
     );
 
-    // Persist both halves of the job's provenance immediately. The id is
-    // what a restart resumes and what a failure message names; the surface
-    // keeps every later poll on the surface that issued the id, even if the
-    // channel is re-pointed at another vendor while the job runs.
+    // Keep the ticket, protocol, and target identity in the same durable write.
     task.operationName = ticket.name;
     task.operationSurface = ticket.surfaceId;
+    task.parameters[_videoJobOriginKey] = ticket.origin;
     task.parameters['video_usage_row_id'] = LLMService.videoUsageRowId(ticket.name, scope: task.id);
     await _db.saveTask(task);
 
     task.addLog('LRO started: ${ticket.name}');
     return ticket.name;
-  }
-
-  /// The channel's credential headers for a download whose URL needs them.
-  /// A lookup failure downgrades to no headers — the job is done and billed,
-  /// and a public link may well work without them.
-  Future<Map<String, String>> _videoDownloadHeaders(TaskItem task) async {
-    try {
-      return await _llm.downloadHeadersFor(
-        modelIdentifier: task.modelDbId ?? task.modelId,
-        contextId: task.id,
-      );
-    } catch (e) {
-      task.addLog(
-        'Warning: could not resolve channel credentials for the download '
-        '($e); trying without them.',
-      );
-      return const {};
-    }
   }
 
   String _videoStem(TaskItem task) {
@@ -874,11 +897,19 @@ extension TaskExecutors on TaskQueueService {
     String url,
     TaskItem task,
     String outputDir, {
+    required LLMModelConfig config,
     required Map<String, String> headers,
     required Duration budget,
   }) async {
+    final cancelled = _cancellationProbe(task);
+    if (cancelled()) throw const LLMCancelled();
     if (url.startsWith('data:')) {
-      final bytes = UriData.parse(url).contentAsBytes();
+      final Uint8List bytes;
+      try {
+        bytes = UriData.parse(url).contentAsBytes();
+      } on FormatException {
+        throw const FormatException('Invalid inline video payload.');
+      }
       final head = Uint8List.sublistView(bytes, 0, math.min(bytes.length, videoMagicHeadLength));
       final extension = videoExtensionFromBytes(head);
       if (extension == null) {
@@ -892,17 +923,18 @@ extension TaskExecutors on TaskQueueService {
     final deadline = DateTime.now().add(budget);
     Object? lastError;
     for (var attempt = 1; attempt <= 2; attempt++) {
-      if (task.status == TaskStatus.cancelled) throw const LLMCancelled();
+      if (cancelled()) throw const LLMCancelled();
       if (!DateTime.now().isBefore(deadline)) break;
       try {
-        return await _downloadVideoOnce(url, task, outputDir, headers, deadline);
+        return await _downloadVideoOnce(url, task, outputDir, config, headers, deadline);
       } on AiConsentRequired {
         rethrow;
       } on LLMCancelled {
         rethrow;
       } catch (e) {
-        lastError = e;
-        task.addLog('Video download attempt $attempt failed: $e');
+        // Client and parse failures may embed the URL, including its signature.
+        lastError = e is http.ClientException || e is FormatException ? e.runtimeType : e;
+        task.addLog('Video download attempt $attempt failed: $lastError');
         if (e is FileSystemException && (Platform.isMacOS || Platform.isIOS)) {
           outputDir = (await _media.resultsDirectory()).path;
           task.warnings.add('Video download will retry in persistent app storage.');
@@ -915,7 +947,7 @@ extension TaskExecutors on TaskQueueService {
     throw Exception(
       'Video download failed after one retry: '
       '${lastError ?? 'the job deadline passed'}. The job itself finished '
-      'upstream; its URL may still work for a while: $url',
+      'upstream and can be resumed.',
     );
   }
 
@@ -927,9 +959,11 @@ extension TaskExecutors on TaskQueueService {
     String url,
     TaskItem task,
     String outputDir,
+    LLMModelConfig config,
     Map<String, String> headers,
     DateTime deadline,
   ) async {
+    final cancelled = _cancellationProbe(task);
     Duration left() {
       final remaining = deadline.difference(DateTime.now());
       if (remaining <= Duration.zero) {
@@ -938,10 +972,7 @@ extension TaskExecutors on TaskQueueService {
       return remaining;
     }
 
-    final client = await _llm.downloadClientFor(
-      modelIdentifier: task.modelDbId ?? task.modelId,
-      contextId: task.id,
-    );
+    final client = config.createClient();
     File? part;
     try {
       final request = http.Request('GET', Uri.parse(url))..headers.addAll(headers);
@@ -956,7 +987,7 @@ extension TaskExecutors on TaskQueueService {
       var received = 0;
       try {
         await for (final chunk in response.stream.timeout(const Duration(seconds: 60))) {
-          if (task.status == TaskStatus.cancelled) throw const LLMCancelled();
+          if (cancelled()) throw const LLMCancelled();
           left();
           sink.add(chunk);
           received += chunk.length;
@@ -1001,6 +1032,7 @@ extension TaskExecutors on TaskQueueService {
   }
 
   Future<void> _executeDownloadTask(TaskItem task) async {
+    final cancelled = _cancellationProbe(task);
     task.addLog('Start downloading ${task.imagePaths.length} images.');
 
     final outputDir = await _getEffectiveOutputDir(task);
@@ -1023,7 +1055,7 @@ extension TaskExecutors on TaskQueueService {
     client.connectionTimeout = const Duration(seconds: 30);
 
     for (int i = 0; i < task.imagePaths.length; i++) {
-      if (task.status == TaskStatus.cancelled) break;
+      if (cancelled()) break;
 
       final url = task.imagePaths[i];
       task.addLog('Downloading: $url');
@@ -1036,6 +1068,7 @@ extension TaskExecutors on TaskQueueService {
         }
 
         final response = await request.close().timeout(const Duration(seconds: 30));
+        if (cancelled()) break;
         if (response.statusCode != 200) {
           throw Exception('Failed to download image: ${response.statusCode}');
         }
@@ -1054,6 +1087,7 @@ extension TaskExecutors on TaskQueueService {
           rethrow;
         }
         task.resultPaths.add(filePath);
+        if (cancelled()) break;
         _emit(task.id, TaskEventType.imageResult, filePath);
         _emit(task.id, TaskEventType.progress, (i + 1) / task.imagePaths.length);
         task.addLog('Saved to: $filePath');
@@ -1065,7 +1099,7 @@ extension TaskExecutors on TaskQueueService {
         // We continue with other images even if one fails
       }
     }
-    client.close();
+    client.close(force: true);
   }
 
   String _getExtensionFromUrl(String url) {

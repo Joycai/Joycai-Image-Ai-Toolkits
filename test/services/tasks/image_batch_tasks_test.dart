@@ -41,6 +41,8 @@ class _Remote extends ImageBatchSession {
   bool includeOutput = false;
   Object? pollError;
   Completer<void>? pollGate;
+  Completer<void>? uploadStarted;
+  Completer<void>? uploadGate;
   Map<String, dynamic> body = {
     'data': [
       {'b64_json': base64Encode(_png)},
@@ -54,6 +56,8 @@ class _Remote extends ImageBatchSession {
   @override
   Future<String> upload(String id, Map<String, dynamic> body) async {
     customId = id;
+    uploadStarted?.complete();
+    await uploadGate?.future;
     return 'file-input';
   }
 
@@ -169,6 +173,35 @@ void main() {
     await TaskRepository(db: db).deleteTask(task.id);
     expect(q.queue, hasLength(1));
     expect(await TaskRepository(db: db).getTask(task.id), isNotNull);
+  });
+
+  test('cancel during upload finishes once and removal waits for the last checkpoint', () async {
+    final started = remote.uploadStarted = Completer<void>();
+    final release = remote.uploadGate = Completer<void>();
+    addTearDown(() {
+      if (!release.isCompleted) release.complete();
+    });
+    final q = queue();
+    final removed = Completer<void>();
+    final terminal = <TaskStatus>[];
+    q.onTaskFinished = (task) {
+      terminal.add(task.status);
+      if (terminal.length == 1) removed.complete(q.removeTask(task.id));
+    };
+    const id = 'cancel-during-upload';
+    await q.addTask([], 'gpt-image-2', {
+      'executionMode': 'batch',
+      'outputDirectory': dir.path,
+    }, id: id);
+    await started.future;
+    await q.cancelTask(id);
+    release.complete();
+    await removed.future;
+    expect(terminal, [TaskStatus.cancelled]);
+    expect(remote.submissions, 0);
+    expect(q.runningCount, 0);
+    expect(q.queue, isEmpty);
+    expect(await TaskRepository(db: db).getTask(id), isNull);
   });
 
   test('completed result saves once and settles exact official mixed input rates once', () async {

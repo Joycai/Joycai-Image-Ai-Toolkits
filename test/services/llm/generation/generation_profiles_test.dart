@@ -14,6 +14,174 @@ import '../../../support/in_memory_database.dart';
 
 void main() {
   sqfliteFfiInit();
+  test('registered identities and profile menus retain their established order', () {
+    expect(ModelCapabilities.profiles.keys, [
+      'geminiImage',
+      'geminiImageLegacy',
+      'geminiImagePro',
+      'geminiImageV2',
+      'geminiImageV21',
+      'geminiImageV3',
+      'imagen',
+      'openaiImage',
+      'veoVideo',
+      'openaiVideo',
+      'grokImagineVideo',
+      'grokImagineVideoClassic',
+      'grokImagineVideoLite',
+      'dashscopeWanVideo',
+      'xaiImage',
+      'xaiImageLegacy',
+      'dashscopeQwenImage',
+      'dashscopeQwenImage21',
+      'dashscopeQwenImage3',
+      'dashscopeQwenImageEditMaxPlus',
+      'dashscopeImageFallback',
+      'dashscopeQwenImageFixed',
+      'dashscopeQwenImageEdit',
+      'dashscopeWanImage',
+      'dashscopeWanImagePro',
+      'midjourney',
+      'openaiImage2',
+      'openaiImage25',
+      'openaiImage26',
+      'minimaxImage',
+      'minimaxVideo',
+      'minimaxHighspeed',
+      'minimaxLite',
+      'minimaxMax',
+      'minimaxH3Base',
+      'seedream50Pro',
+      'seedream50Lite',
+      'seedream45',
+      'seedream40',
+      'seedream30',
+      'seedreamGeneric',
+    ]);
+    expect(ModelCapabilities.idRoutedTables.map((table) => table.profileId), [
+      'openaiImage2',
+      'openaiImage25',
+      'openaiImage26',
+      'geminiImageV2',
+      'geminiImageV21',
+      'geminiImageV3',
+      'geminiImagePro',
+      'geminiImageLegacy',
+      'xaiImageLegacy',
+      'grokImagineVideo',
+      'grokImagineVideoClassic',
+      'grokImagineVideoLite',
+      'dashscopeWanVideo',
+      'minimaxVideo',
+      'minimaxHighspeed',
+      'minimaxLite',
+      'minimaxMax',
+      'minimaxH3Base',
+      'dashscopeWanImage',
+      'dashscopeWanImagePro',
+      'dashscopeQwenImageFixed',
+      'dashscopeQwenImageEditMaxPlus',
+      'dashscopeQwenImageEdit',
+      'dashscopeQwenImage',
+      'dashscopeQwenImage21',
+      'dashscopeQwenImage3',
+      'seedream50Pro',
+      'seedream50Lite',
+      'seedream45',
+      'seedream40',
+      'seedream30',
+    ]);
+    expect(GenerationProfiles.byWire.keys, [
+      WireProtocol.openaiImages,
+      WireProtocol.xaiImages,
+      WireProtocol.geminiImagen,
+      WireProtocol.geminiImage,
+      WireProtocol.geminiInteractionsImage,
+      WireProtocol.geminiVeo,
+      WireProtocol.openaiVideos,
+      WireProtocol.xaiVideos,
+      WireProtocol.dashscopeImagesSync,
+      WireProtocol.dashscopeImagesAsync,
+      WireProtocol.dashscopeVideo,
+      WireProtocol.minimaxImages,
+      WireProtocol.minimaxVideo,
+      WireProtocol.minimaxH3BaseVideo,
+      WireProtocol.arkImages,
+      WireProtocol.midjourney,
+    ]);
+    expect(GenerationProfiles.compatible(WireProtocol.openaiImages), [
+      'openaiImage',
+      'openaiImage2',
+      'openaiImage25',
+      'openaiImage26',
+    ]);
+    expect(GenerationProfiles.compatible(WireProtocol.xaiImages), ['xaiImage', 'xaiImageLegacy']);
+    expect(GenerationProfiles.compatible(WireProtocol.geminiImagen), ['imagen']);
+    expect(GenerationProfiles.compatible(WireProtocol.geminiImage), [
+      'geminiImage',
+      'geminiImageLegacy',
+      'geminiImagePro',
+      'geminiImageV2',
+      'geminiImageV21',
+      'geminiImageV3',
+    ]);
+    expect(GenerationProfiles.compatible(WireProtocol.geminiInteractionsImage), [
+      'geminiImage',
+      'geminiImageLegacy',
+      'geminiImagePro',
+      'geminiImageV2',
+      'geminiImageV21',
+      'geminiImageV3',
+    ]);
+    expect(GenerationProfiles.compatible(WireProtocol.geminiVeo), ['veoVideo']);
+    expect(GenerationProfiles.compatible(WireProtocol.openaiVideos), ['openaiVideo']);
+    expect(GenerationProfiles.compatible(WireProtocol.xaiVideos), [
+      'grokImagineVideo',
+      'grokImagineVideoClassic',
+      'grokImagineVideoLite',
+    ]);
+    expect(GenerationProfiles.compatible(WireProtocol.dashscopeImagesSync), [
+      'dashscopeImageFallback',
+      'dashscopeQwenImage',
+      'dashscopeQwenImage21',
+      'dashscopeQwenImage3',
+      'dashscopeQwenImageFixed',
+      'dashscopeQwenImageEdit',
+      'dashscopeQwenImageEditMaxPlus',
+      'dashscopeWanImage',
+      'dashscopeWanImagePro',
+    ]);
+    expect(GenerationProfiles.compatible(WireProtocol.dashscopeImagesAsync), [
+      'dashscopeWanImage',
+      'dashscopeWanImagePro',
+    ]);
+    expect(GenerationProfiles.compatible(WireProtocol.dashscopeVideo), ['dashscopeWanVideo']);
+    expect(GenerationProfiles.compatible(WireProtocol.minimaxImages), ['minimaxImage']);
+    expect(GenerationProfiles.compatible(WireProtocol.minimaxVideo), [
+      'minimaxVideo',
+      'minimaxHighspeed',
+      'minimaxLite',
+      'minimaxMax',
+    ]);
+    expect(GenerationProfiles.compatible(WireProtocol.minimaxH3BaseVideo), ['minimaxH3Base']);
+    expect(GenerationProfiles.compatible(WireProtocol.arkImages), [
+      'seedreamGeneric',
+      'seedream30',
+      'seedream40',
+      'seedream45',
+      'seedream50Lite',
+      'seedream50Pro',
+    ]);
+    expect(GenerationProfiles.compatible(WireProtocol.midjourney), ['midjourney']);
+    final tables = ModelCapabilities.profiles.values.toSet();
+    expect(tables, hasLength(ModelCapabilities.profiles.length));
+    for (final entry in ModelCapabilities.profiles.entries) {
+      expect(entry.value.profileId, entry.key);
+    }
+    expect(GenerationProfiles.compatible(WireProtocol.chatImage), isEmpty);
+    expect(GenerationProfiles.compatible(null), isEmpty);
+  });
+
   test('alias profile persistence reaches the runtime through its injected database', () async {
     final database = await openTestDatabase();
     addTearDown(() => closeTestDatabase(database));

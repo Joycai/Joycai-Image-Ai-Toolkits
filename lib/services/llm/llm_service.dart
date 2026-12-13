@@ -1237,11 +1237,18 @@ class LLMService {
     required Function(String, {String level}) logger,
     Map<String, dynamic>? options,
   }) async {
+    final config = await _readConfig(modelIdentifier, logger: logger);
+    return GoogleServiceAccountAuth.instance.authorize(configForCall(config, options));
+  }
+
+  Future<LLMModelConfig> _readConfig(
+    dynamic modelIdentifier, {
+    required Function(String, {String level}) logger,
+  }) async {
     final override = configResolverOverride;
-    final config = override != null
+    return override != null
         ? override(modelIdentifier)
         : await _configResolver.resolveConfig(modelIdentifier, logger: logger);
-    return GoogleServiceAccountAuth.instance.authorize(configForCall(config, options));
   }
 
   /// [config] as one call sees it: per-call options that narrow the model's
@@ -1442,28 +1449,58 @@ class LLMService {
     }
   }
 
-  Future<Map<String, dynamic>> checkOperation({
+  Future<LLMModelConfig> _resolveVideoJobConfig({
     required dynamic modelIdentifier,
     required String operationName,
-    String? operationSurface,
+    required String? operationSurface,
+    required String origin,
+    String? contextId,
+  }) async {
+    final LLMModelConfig config;
+    try {
+      config = await _readConfig(
+        modelIdentifier,
+        logger: (msg, {level = 'INFO'}) => _emitLog(msg, level: level, contextId: contextId),
+      );
+    } on LLMConfigException {
+      throw VideoJobOriginFailure.changed;
+    }
+    if (!_dispatcher.matchesVideoOrigin(config, operationName, operationSurface, origin)) {
+      throw VideoJobOriginFailure.changed;
+    }
+    // Verify before even exchanging a service-account credential. The
+    // authorized copy keeps the validated routing and changes only the key.
+    return GoogleServiceAccountAuth.instance.authorize(config);
+  }
+
+  Future<({Map<String, dynamic> status, LLMModelConfig config})> checkOperation({
+    required dynamic modelIdentifier,
+    required String operationName,
+    required String? operationSurface,
+    required String origin,
     String? contextId,
     bool Function()? isCancelled,
   }) async {
-    final config = await _resolveConfig(
-      modelIdentifier,
-      logger: (msg, {level = 'INFO'}) => _emitLog(msg, level: level, contextId: contextId),
+    if (isCancelled?.call() ?? false) throw const LLMCancelled();
+    final config = await _resolveVideoJobConfig(
+      modelIdentifier: modelIdentifier,
+      operationName: operationName,
+      operationSurface: operationSurface,
+      origin: origin,
+      contextId: contextId,
     );
     if (isCancelled?.call() ?? false) throw const LLMCancelled();
     final abort = Completer<void>();
     final cancelWatch = _abortWhenCancelled(isCancelled, abort);
     try {
-      return await _dispatcher.checkOperation(
+      final status = await _dispatcher.checkOperation(
         config,
         operationName,
         surfaceId: operationSurface,
         options: {llmAbortTriggerKey: abort.future},
         logger: (msg, {level = 'INFO'}) => _emitLog(msg, level: level, contextId: contextId),
       );
+      return (status: status, config: config);
     } on http.RequestAbortedException {
       if (isCancelled?.call() ?? false) throw const LLMCancelled();
       rethrow;
@@ -1473,31 +1510,11 @@ class LLMService {
     }
   }
 
-  /// Result retrieval uses the same recipient gate as submissions and polls.
-  Future<http.Client> downloadClientFor({
-    required dynamic modelIdentifier,
-    String? contextId,
-  }) async {
-    final config = await _resolveConfig(
-      modelIdentifier,
-      logger: (msg, {level = 'INFO'}) => _emitLog(msg, level: level, contextId: contextId),
-    );
-    return config.createClient();
-  }
-
   /// Credential headers for downloading a generated asset from this model's
   /// channel. Callers apply them only to a URL its protocol marked as needing
   /// auth (`videoRequiresAuthKey`); a signed storage link gets none.
-  Future<Map<String, String>> downloadHeadersFor({
-    required dynamic modelIdentifier,
-    String? contextId,
-  }) async {
-    final config = await _resolveConfig(
-      modelIdentifier,
-      logger: (msg, {level = 'INFO'}) => _emitLog(msg, level: level, contextId: contextId),
-    );
-    return _dispatcher.downloadHeaders(config);
-  }
+  Map<String, String> videoDownloadHeaders(LLMModelConfig config) =>
+      _dispatcher.downloadHeaders(config);
 
   /// How long an upstream cancel may take before the local task gives up on
   /// it. Short on purpose: see [cancelOperation].
@@ -1505,7 +1522,7 @@ class LLMService {
 
   /// Best-effort: ask upstream to stop an operation the user cancelled here.
   ///
-  /// Swallows everything. This runs on a task that is already being abandoned
+  /// Swallows provider failures. This runs on a task that is already being abandoned
   /// — the user pressed cancel and the local work is over — so a failure to
   /// reach upstream must not surface as a task error on top of that. Returns
   /// what upstream reports it did, or null when it had no cancel to offer,
@@ -1513,13 +1530,18 @@ class LLMService {
   Future<String?> cancelOperation({
     required dynamic modelIdentifier,
     required String operationName,
-    String? operationSurface,
+    required String? operationSurface,
+    required String origin,
     String? contextId,
   }) async {
     try {
-      final config = await _resolveConfig(
-        modelIdentifier,
-        logger: (msg, {level = 'INFO'}) => _emitLog(msg, level: level, contextId: contextId),
+      if (operationSurface == null) return null; // Simulated job.
+      final config = await _resolveVideoJobConfig(
+        modelIdentifier: modelIdentifier,
+        operationName: operationName,
+        operationSurface: operationSurface,
+        origin: origin,
+        contextId: contextId,
       );
       // Bounded, unlike the poll it replaces. This runs on a user pressing
       // cancel, and the caller cannot finalize the task until it returns —
@@ -1534,6 +1556,8 @@ class LLMService {
             logger: (msg, {level = 'INFO'}) => _emitLog(msg, level: level, contextId: contextId),
           )
           .timeout(_cancelTimeout);
+    } on VideoJobOriginFailure {
+      rethrow;
     } catch (e) {
       _emitLog(
         'Upstream cancel failed for $operationName: $e',

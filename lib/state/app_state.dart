@@ -158,6 +158,7 @@ class AppState extends ChangeNotifier {
     };
 
     taskQueue.onLogAdded = addLog;
+    taskQueue.taskLocale = () => locale;
 
     // Added, not assigned: the service keeps a listener list so another
     // subscriber cannot silently replace the console sink.

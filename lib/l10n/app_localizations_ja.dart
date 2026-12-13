@@ -4861,6 +4861,16 @@ class AppLocalizationsJa extends AppLocalizations {
   String get nativeMenuHelp => 'ヘルプ';
 
   @override
+  String get videoJobOriginMissing => 'この動画タスクには送信先が保存されていません。タスク ID は保持されていますが、元のサービスを確認できません。';
+
+  @override
+  String get videoJobOriginInvalid => 'この動画タスクの送信記録が無効です。タスク ID が保存されていれば、復旧のために保持されます。';
+
+  @override
+  String get videoJobOriginChanged =>
+      'この動画タスクの元のモデルまたはサービスが変更されたか、利用できなくなりました。元の設定に戻してからタスクを再開してください。';
+
+  @override
   String get tasks => 'タスク';
 
   @override

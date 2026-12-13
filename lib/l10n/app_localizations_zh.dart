@@ -4820,6 +4820,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get nativeMenuHelp => '帮助';
 
   @override
+  String get videoJobOriginMissing => '此视频任务未保存提交地址。任务编号已保留，但无法核实原服务。';
+
+  @override
+  String get videoJobOriginInvalid => '此视频任务的提交记录无效。若已保存任务编号，会将其保留以便恢复。';
+
+  @override
+  String get videoJobOriginChanged => '此视频任务的原模型或服务已变更或不可用。请恢复原配置后继续任务。';
+
+  @override
   String get tasks => '任务';
 
   @override
@@ -12248,6 +12257,15 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get nativeMenuHelp => '輔助說明';
+
+  @override
+  String get videoJobOriginMissing => '此影片任務未儲存提交位址。任務編號已保留，但無法核實原服務。';
+
+  @override
+  String get videoJobOriginInvalid => '此影片任務的提交記錄無效。若已儲存任務編號，會將其保留以便復原。';
+
+  @override
+  String get videoJobOriginChanged => '此影片任務的原模型或服務已變更或無法使用。請還原原始設定後繼續任務。';
 
   @override
   String get tasks => '任務';

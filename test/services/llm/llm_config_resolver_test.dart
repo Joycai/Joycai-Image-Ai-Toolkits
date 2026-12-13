@@ -7,6 +7,7 @@ import 'package:joycai_image_ai_toolkits/services/db/database_service.dart';
 import 'package:joycai_image_ai_toolkits/services/llm/channel_routes.dart';
 import 'package:joycai_image_ai_toolkits/services/llm/channel_upload_config.dart';
 import 'package:joycai_image_ai_toolkits/services/llm/llm_config_resolver.dart';
+import 'package:joycai_image_ai_toolkits/services/llm/llm_dispatcher.dart';
 import 'package:joycai_image_ai_toolkits/services/llm/llm_service.dart';
 import 'package:joycai_image_ai_toolkits/services/llm/llm_types.dart';
 import 'package:joycai_image_ai_toolkits/services/llm/model_routes.dart';
@@ -27,6 +28,121 @@ void main() {
 
     setUp(() async => db = await openTestDatabase());
     tearDown(() async => closeTestDatabase(db));
+
+    test('configuration read volume stays bounded across consecutive video polls', () async {
+      final channel = await db.addChannel(
+        LLMChannel(
+          displayName: 'Relay',
+          type: Vendors.openAIRest,
+          endpoint: 'https://relay.example/v1',
+          apiKey: 'test-key',
+        ),
+      );
+      final feeGroups = [
+        for (var i = 0; i < 40; i++) await db.addPricingGroup(PricingGroup(name: 'Group $i')),
+      ];
+      final models = [
+        for (var i = 0; i < 200; i++)
+          await db.addModel(
+            LLMModel(
+              modelId: 'mock-$i',
+              modelName: 'Mock $i',
+              tag: 'chat',
+              channelId: channel,
+              feeGroupId: feeGroups.last,
+            ),
+          ),
+      ];
+      await db.saveSetting('proxy_enabled', 'true');
+      await db.saveSetting('proxy_url', 'http://proxy.example:8080');
+      await db.saveSetting('proxy_username', 'test-user');
+      await db.saveSetting('proxy_password', 'test-password');
+      await db.saveSetting('generation_profile.${models.last}', '');
+      await db.saveSetting('unrelated', 'ignored');
+
+      final traced = _QueryTrace(await db.database);
+      final tracedDb = DatabaseService.forDatabase(traced);
+      final resolver = LLMConfigResolver(database: tracedDb);
+      final config = await resolver.resolveConfig(models.last);
+      expect(config.id, models.last);
+      expect(config.generationProfile, isNull);
+      expect(traced.rowCounts, [1, 1, 1, 4, 1]);
+
+      final ticket = await LLMDispatcher().startLongRunning(
+        config,
+        const [],
+        options: {'simulation': true},
+      );
+      traced.rowCounts.clear();
+      final service = LLMService(database: tracedDb);
+      for (var i = 0; i < 10; i++) {
+        final poll = await service.checkOperation(
+          modelIdentifier: models.last,
+          operationName: ticket.name,
+          operationSurface: ticket.surfaceId,
+          origin: ticket.origin,
+        );
+        expect(poll.status['done'], isTrue);
+      }
+      expect(traced.rowCounts, hasLength(50));
+      expect(traced.rowCounts.fold(0, (sum, rows) => sum + rows), 80);
+    });
+
+    test('the same resolver observes config changes and deletion immediately', () async {
+      LLMChannel channel(String key) => LLMChannel(
+        displayName: 'Relay',
+        type: Vendors.openAIRest,
+        endpoint: 'https://relay.example/v1',
+        apiKey: key,
+      );
+      final channelId = await db.addChannel(channel('old-key'));
+      final feeGroupId = await db.addPricingGroup(PricingGroup(name: 'Price', inputPrice: 1));
+      final id = await db.addModel(
+        LLMModel(
+          modelId: 'test-custom',
+          modelName: 'Custom',
+          tag: 'chat',
+          channelId: channelId,
+          feeGroupId: feeGroupId,
+        ),
+      );
+      final resolver = LLMConfigResolver(database: db);
+      final initial = await resolver.resolveConfig(id);
+      expect(initial.apiKey, 'old-key');
+      expect(initial.inputFee, 1);
+      expect(initial.proxyEnabled, isFalse);
+      expect(initial.proxyPassword, isNull);
+
+      await db.updateChannel(channelId, channel('new-key'));
+      await db.updatePricingGroup(feeGroupId, PricingGroup(name: 'Price', inputPrice: 2));
+      await db.saveSetting('proxy_enabled', 'true');
+      await db.saveSetting('proxy_url', 'https://proxy.example');
+      await db.saveSetting('proxy_username', 'user');
+      await db.saveSetting('proxy_password', 'first-password');
+      final updated = await resolver.resolveConfig(id);
+      expect(updated.apiKey, 'new-key');
+      expect(updated.inputFee, 2);
+      expect(updated.proxyEnabled, isTrue);
+      expect(updated.proxyUrl, 'https://proxy.example');
+      expect(updated.proxyUsername, 'user');
+      expect(updated.proxyPassword, 'first-password');
+
+      await db.saveSetting('proxy_enabled', 'false');
+      await db.saveSetting('proxy_password', 'second-password');
+      await db.deletePricingGroup(feeGroupId);
+      final disabled = await resolver.resolveConfig(id);
+      expect(disabled.pricingKnown, isFalse);
+      expect(disabled.proxyEnabled, isFalse);
+      expect(disabled.proxyPassword, 'second-password');
+
+      await db.deleteModel(id);
+      await expectLater(
+        resolver.resolveConfig(id),
+        throwsA(
+          isA<LLMConfigException>().having((e) => e.kind, 'kind', LLMConfigErrorKind.modelNotFound),
+        ),
+      );
+    });
 
     test('independent upload credentials survive database normalization and resolution', () async {
       const endpoint = 'https://token-plan.cn-beijing.maas.aliyuncs.com/api/v1';
@@ -487,4 +603,43 @@ void main() {
       );
     });
   });
+}
+
+class _QueryTrace implements Database {
+  _QueryTrace(this._delegate);
+
+  final Database _delegate;
+  final rowCounts = <int>[];
+
+  @override
+  Future<List<Map<String, Object?>>> query(
+    String table, {
+    bool? distinct,
+    List<String>? columns,
+    String? where,
+    List<Object?>? whereArgs,
+    String? groupBy,
+    String? having,
+    String? orderBy,
+    int? limit,
+    int? offset,
+  }) async {
+    final result = await _delegate.query(
+      table,
+      distinct: distinct,
+      columns: columns,
+      where: where,
+      whereArgs: whereArgs,
+      groupBy: groupBy,
+      having: having,
+      orderBy: orderBy,
+      limit: limit,
+      offset: offset,
+    );
+    rowCounts.add(result.length);
+    return result;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

@@ -6,6 +6,7 @@ import 'package:joycai_image_ai_toolkits/services/llm/generation/generation_sche
 import 'package:joycai_image_ai_toolkits/services/llm/generation/generation_value.dart';
 import 'package:joycai_image_ai_toolkits/services/llm/llm_dispatcher.dart';
 import 'package:joycai_image_ai_toolkits/services/llm/llm_types.dart';
+import 'package:joycai_image_ai_toolkits/services/llm/model_capabilities.dart';
 import 'package:joycai_image_ai_toolkits/services/llm/vendors/vendors.dart';
 
 void main() {
@@ -86,5 +87,97 @@ void main() {
       isTrue,
     );
     expect(request().matches(model: 'new-model', vendor: Vendors.xaiApi, schema: schema), isFalse);
+  });
+
+  test('historical profiles round trip and match only forward on their original wire', () {
+    const model = 'saved-image-model';
+    const vendor = Vendors.openAIRest;
+    for (final (wire, oldProfile, currentProfile) in [
+      (WireProtocol.openaiImages, 'openaiImage2', 'openaiImage26'),
+      (WireProtocol.dashscopeImagesSync, 'dashscopeQwenImage', 'dashscopeQwenImage21'),
+      (WireProtocol.dashscopeImagesSync, 'dashscopeQwenImage', 'dashscopeQwenImage3'),
+    ]) {
+      final original = {
+        ...request().toJson(),
+        'modelId': model,
+        'channelType': vendor,
+        'operation': GenerationOperation.textImage.name,
+        'protocolId': wire.id,
+        'profileId': oldProfile,
+        'modelRowId': 12,
+        'channelRowId': 34,
+      };
+      GenerationRequest restore([Map<String, dynamic> overrides = const {}]) =>
+          GenerationRequest.fromJson({...original, ...overrides});
+      GenerationSchema effective(WireProtocol protocol, String profile) => GenerationSchema(
+        protocol: protocol,
+        capabilities: ModelCapabilities.profiles[profile]!,
+        profileId: profile,
+      );
+
+      final current = effective(wire, currentProfile);
+      final restored = restore();
+      expect(restored.toJson(), original);
+      expect(restored.matches(model: model, vendor: vendor, schema: current), isTrue);
+      expect(restored.matches(model: 'other', vendor: vendor, schema: current), isFalse);
+      expect(restored.matches(model: model, vendor: Vendors.xaiApi, schema: current), isFalse);
+      expect(
+        restore({'schemaVersion': GenerationSchema.version + 1})
+            .matches(model: model, vendor: vendor, schema: current),
+        isFalse,
+      );
+      expect(
+        restore({'profileId': currentProfile})
+            .matches(model: model, vendor: vendor, schema: effective(wire, oldProfile)),
+        isFalse,
+      );
+      final otherWire = wire == WireProtocol.openaiImages
+          ? WireProtocol.dashscopeImagesSync
+          : WireProtocol.dashscopeImagesAsync;
+      final otherSchema = effective(otherWire, currentProfile);
+      expect(restored.matches(model: model, vendor: vendor, schema: otherSchema), isFalse);
+      expect(
+        restore({'protocolId': otherWire.id})
+            .matches(model: model, vendor: vendor, schema: otherSchema),
+        isFalse,
+      );
+    }
+  });
+
+  test('unchanged automatic and fixed routes retain their historical upgrades', () {
+    for (final (vendor, model, wire, oldProfile, currentProfile) in [
+      (
+        Vendors.googleRest,
+        'gpt-image-2.6',
+        WireProtocol.chatImage,
+        'openaiImage2',
+        'openaiImage26',
+      ),
+      (
+        Vendors.openAIRest,
+        'qwen-image-3.0',
+        WireProtocol.chatImage,
+        'dashscopeQwenImage',
+        'dashscopeQwenImage3',
+      ),
+      (Vendors.midjourneyProxy, 'gpt-image-2.6', null, 'openaiImage2', 'openaiImage26'),
+    ]) {
+      final current = LLMDispatcher.generationSchemaFor(
+        channelType: vendor,
+        modelId: model,
+        tag: 'image',
+      );
+      expect(current.protocol, wire);
+      expect(current.profileId, currentProfile);
+      final restored = GenerationRequest.fromJson({
+        ...request().toJson(),
+        'modelId': model,
+        'channelType': vendor,
+        'operation': GenerationOperation.textImage.name,
+        'protocolId': wire?.id,
+        'profileId': oldProfile,
+      });
+      expect(restored.matches(model: model, vendor: vendor, schema: current), isTrue);
+    }
   });
 }

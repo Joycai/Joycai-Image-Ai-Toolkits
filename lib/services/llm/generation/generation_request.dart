@@ -1,3 +1,4 @@
+import '../vendors/vendor_profile.dart' show WireProtocol;
 import 'generation_schema.dart';
 import 'generation_value.dart';
 
@@ -32,6 +33,15 @@ class GenerationRequest {
   final int schemaVersion;
   static const codecVersion = 1;
   static const taskKey = 'generation';
+
+  // Stored profile → the replacements that can read its existing values.
+  static const _profileUpgrades = {
+    'openaiImage2': (wire: WireProtocol.openaiImages, replacements: {'openaiImage26'}),
+    'dashscopeQwenImage': (
+      wire: WireProtocol.dashscopeImagesSync,
+      replacements: {'dashscopeQwenImage21', 'dashscopeQwenImage3'},
+    ),
+  };
 
   Map<String, dynamic> toJson() => {
     'version': codecVersion,
@@ -115,11 +125,19 @@ class GenerationRequest {
       modelId == model &&
       channelType == vendor &&
       protocolId == schema.protocol?.id &&
-      (profileId == schema.profileId ||
-          (profileId == 'openaiImage2' && schema.profileId == 'openaiImage26') ||
-          (profileId == 'dashscopeQwenImage' &&
-              const ['dashscopeQwenImage21', 'dashscopeQwenImage3'].contains(schema.profileId))) &&
+      _matchesProfile(schema) &&
       schemaVersion == GenerationSchema.version;
+
+  bool _matchesProfile(GenerationSchema schema) {
+    if (profileId == schema.profileId) return true;
+    final upgrade = _profileUpgrades[profileId];
+    if (upgrade == null) return false;
+    // Automatic chat-image routes and fixed routes may retain the model's
+    // ID-derived table. The caller has already checked that the wire is unchanged.
+    final wire = schema.protocol;
+    return (wire == upgrade.wire || wire == WireProtocol.chatImage || wire == null) &&
+        upgrade.replacements.contains(schema.profileId);
+  }
 }
 
 Map<String, dynamic> generationTaskOptions(Map<String, dynamic> parameters) {

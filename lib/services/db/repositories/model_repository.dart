@@ -61,10 +61,31 @@ class ModelRepository {
     await db.delete('llm_models', where: 'id = ?', whereArgs: [id]);
   }
 
+  static const _modelOrder = 'sort_order ASC, id ASC';
+
   Future<List<LLMModel>> getModels() async {
     final db = await _db;
-    final maps = await db.query('llm_models', orderBy: 'sort_order ASC');
+    final maps = await db.query('llm_models', orderBy: _modelOrder);
     return maps.map(LLMModel.fromMap).toList();
+  }
+
+  Future<LLMModel?> getModel(int id) async {
+    final db = await _db;
+    final rows = await db.query('llm_models', where: 'id = ?', whereArgs: [id]);
+    return rows.isEmpty ? null : LLMModel.fromMap(rows.single);
+  }
+
+  /// Legacy references used the first matching model in the catalogue order.
+  Future<LLMModel?> getModelByLegacyId(String modelId) async {
+    final db = await _db;
+    final rows = await db.query(
+      'llm_models',
+      where: 'model_id = ?',
+      whereArgs: [modelId],
+      orderBy: _modelOrder,
+      limit: 1,
+    );
+    return rows.isEmpty ? null : LLMModel.fromMap(rows.single);
   }
 
   Future<void> updateModelEstimation(
@@ -325,5 +346,11 @@ class ModelRepository {
     // written before the column existed still lists in creation order.
     final maps = await db.query('fee_groups', orderBy: 'sort_order ASC, id ASC');
     return maps.map(PricingGroup.fromMap).toList();
+  }
+
+  Future<PricingGroup?> getPricingGroup(int id) async {
+    final db = await _db;
+    final rows = await db.query('fee_groups', where: 'id = ?', whereArgs: [id]);
+    return rows.isEmpty ? null : PricingGroup.fromMap(rows.single);
   }
 }
