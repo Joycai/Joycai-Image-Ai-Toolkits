@@ -13522,6 +13522,288 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Resend step'**
   String get ipConfirmResend;
+
+  /// No description provided for @ipCharacterParts.
+  ///
+  /// In en, this message translates to:
+  /// **'Character parts'**
+  String get ipCharacterParts;
+
+  /// No description provided for @ipPreset.
+  ///
+  /// In en, this message translates to:
+  /// **'Split preset'**
+  String get ipPreset;
+
+  /// No description provided for @ipPresetDetailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Detailed (10–12 parts)'**
+  String get ipPresetDetailed;
+
+  /// No description provided for @ipPresetLight.
+  ///
+  /// In en, this message translates to:
+  /// **'Light (4–6 parts)'**
+  String get ipPresetLight;
+
+  /// No description provided for @ipImageSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Output resolution'**
+  String get ipImageSize;
+
+  /// No description provided for @ipRemoveBgFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Isolate background first'**
+  String get ipRemoveBgFirst;
+
+  /// No description provided for @ipTransparentDetected.
+  ///
+  /// In en, this message translates to:
+  /// **'Transparent background detected; pre-isolation skipped by default.'**
+  String get ipTransparentDetected;
+
+  /// No description provided for @ipIncludeTwinTails.
+  ///
+  /// In en, this message translates to:
+  /// **'Twin-tails / long side hair'**
+  String get ipIncludeTwinTails;
+
+  /// No description provided for @ipIncludeExpressions.
+  ///
+  /// In en, this message translates to:
+  /// **'Closed-eye & open-mouth diffs'**
+  String get ipIncludeExpressions;
+
+  /// No description provided for @ipPartsList.
+  ///
+  /// In en, this message translates to:
+  /// **'Parts list'**
+  String get ipPartsList;
+
+  /// No description provided for @ipAddCustomPart.
+  ///
+  /// In en, this message translates to:
+  /// **'Add custom part'**
+  String get ipAddCustomPart;
+
+  /// No description provided for @ipCustomPartDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Accessory'**
+  String get ipCustomPartDefault;
+
+  /// No description provided for @ipPartOptionalTag.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional'**
+  String get ipPartOptionalTag;
+
+  /// No description provided for @ipPartCleanSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Clean source'**
+  String get ipPartCleanSource;
+
+  /// No description provided for @ipPartBackHair.
+  ///
+  /// In en, this message translates to:
+  /// **'Back hair'**
+  String get ipPartBackHair;
+
+  /// No description provided for @ipPartTwinTailL.
+  ///
+  /// In en, this message translates to:
+  /// **'Left twin-tail'**
+  String get ipPartTwinTailL;
+
+  /// No description provided for @ipPartTwinTailR.
+  ///
+  /// In en, this message translates to:
+  /// **'Right twin-tail'**
+  String get ipPartTwinTailR;
+
+  /// No description provided for @ipPartBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Body / outfit'**
+  String get ipPartBody;
+
+  /// No description provided for @ipPartHeadBase.
+  ///
+  /// In en, this message translates to:
+  /// **'Head base'**
+  String get ipPartHeadBase;
+
+  /// No description provided for @ipPartEyeL.
+  ///
+  /// In en, this message translates to:
+  /// **'Left eye'**
+  String get ipPartEyeL;
+
+  /// No description provided for @ipPartEyeR.
+  ///
+  /// In en, this message translates to:
+  /// **'Right eye'**
+  String get ipPartEyeR;
+
+  /// No description provided for @ipPartEyeClosed.
+  ///
+  /// In en, this message translates to:
+  /// **'Closed eyes'**
+  String get ipPartEyeClosed;
+
+  /// No description provided for @ipPartEyebrows.
+  ///
+  /// In en, this message translates to:
+  /// **'Eyebrows'**
+  String get ipPartEyebrows;
+
+  /// No description provided for @ipPartMouth.
+  ///
+  /// In en, this message translates to:
+  /// **'Mouth (closed)'**
+  String get ipPartMouth;
+
+  /// No description provided for @ipPartMouthOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Mouth (open)'**
+  String get ipPartMouthOpen;
+
+  /// No description provided for @ipPartFrontHair.
+  ///
+  /// In en, this message translates to:
+  /// **'Front hair'**
+  String get ipPartFrontHair;
+
+  /// No description provided for @ipToggleLayerVisibility.
+  ///
+  /// In en, this message translates to:
+  /// **'Toggle layer visibility'**
+  String get ipToggleLayerVisibility;
+
+  /// No description provided for @ipQualityWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Quality warning'**
+  String get ipQualityWarning;
+
+  /// No description provided for @ipQualityPassed.
+  ///
+  /// In en, this message translates to:
+  /// **'Quality checks passed'**
+  String get ipQualityPassed;
+
+  /// No description provided for @ipQualityInteriorHole.
+  ///
+  /// In en, this message translates to:
+  /// **'Enclosed transparent hole detected (~{percent}% of layer area).'**
+  String ipQualityInteriorHole(int percent);
+
+  /// No description provided for @ipQualityAlignmentMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Visible pixels diverge from the source (RGB MAE {mae}).'**
+  String ipQualityAlignmentMismatch(int mae);
+
+  /// No description provided for @ipQualityAlignmentOutside.
+  ///
+  /// In en, this message translates to:
+  /// **'Visible pixels fall mostly outside the source character silhouette.'**
+  String get ipQualityAlignmentOutside;
+
+  /// No description provided for @ipQualityPositionDrift.
+  ///
+  /// In en, this message translates to:
+  /// **'Part position drifted away from the expected facial region.'**
+  String get ipQualityPositionDrift;
+
+  /// No description provided for @ipQualityLowCoverage.
+  ///
+  /// In en, this message translates to:
+  /// **'Composite layers cover only {percent}% of the character silhouette.'**
+  String ipQualityLowCoverage(int percent);
+
+  /// No description provided for @ipGuidedRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Guided retry'**
+  String get ipGuidedRetry;
+
+  /// No description provided for @ipVisionModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Analysis model (optional)'**
+  String get ipVisionModel;
+
+  /// No description provided for @ipNoVisionModel.
+  ///
+  /// In en, this message translates to:
+  /// **'No multimodal chat model'**
+  String get ipNoVisionModel;
+
+  /// No description provided for @ipAnalyzeCharacter.
+  ///
+  /// In en, this message translates to:
+  /// **'Detect features & landmarks'**
+  String get ipAnalyzeCharacter;
+
+  /// No description provided for @ipAnalyzingCharacter.
+  ///
+  /// In en, this message translates to:
+  /// **'Analyzing character…'**
+  String get ipAnalyzingCharacter;
+
+  /// No description provided for @ipLandmarksDetected.
+  ///
+  /// In en, this message translates to:
+  /// **'Landmarks detected; facial position QA enabled.'**
+  String get ipLandmarksDetected;
+
+  /// No description provided for @ipAnalysisFallback.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not parse landmarks; using default bust coordinates.'**
+  String get ipAnalysisFallback;
+
+  /// No description provided for @ipExportKomaRigBundle.
+  ///
+  /// In en, this message translates to:
+  /// **'Export KomaRig bundle'**
+  String get ipExportKomaRigBundle;
+
+  /// No description provided for @ipExportBundleSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Exported {count} parts and rig.model.json.'**
+  String ipExportBundleSuccess(int count);
+
+  /// No description provided for @ipOpenLayerCanvas.
+  ///
+  /// In en, this message translates to:
+  /// **'Layer canvas'**
+  String get ipOpenLayerCanvas;
+
+  /// No description provided for @ipConcurrency.
+  ///
+  /// In en, this message translates to:
+  /// **'Concurrency'**
+  String get ipConcurrency;
+
+  /// No description provided for @ipRequestCountConcurrentHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Will send {count} model requests (up to {concurrency} in parallel).'**
+  String ipRequestCountConcurrentHint(int count, int concurrency);
+
+  /// No description provided for @ipRequestCountHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Will send {count} model requests sequentially.'**
+  String ipRequestCountHint(int count);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

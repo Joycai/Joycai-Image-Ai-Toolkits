@@ -63,8 +63,10 @@ class DecompositionTestService extends ImageProcessingService {
   final calls =
       <
         ({
+          ImageProcessingSource source,
           ImageProcessingTarget target,
           String correction,
+          ImageProcessingSize imageSize,
           bool Function() cancelled,
           ImageProcessingExecution? execution,
         })
@@ -74,16 +76,23 @@ class DecompositionTestService extends ImageProcessingService {
   int? failSlot;
   Object failure = LLMApiException('Fixture rejected request', statusCode: 403);
   Future<void> Function(ImageProcessingTarget)? onProcess;
+  Uint8List? Function(ImageProcessingTarget)? onResult;
 
   @override
   Future<ImageProcessingSource> loadSource(String path) async {
     final bytes = await File(path).readAsBytes();
+    final decoded = img.decodePng(bytes);
+    final hasTransparency =
+        decoded != null &&
+        decoded.hasAlpha &&
+        decoded.any((pixel) => pixel.a < decoded.maxChannelValue);
     return ImageProcessingSource(
       path: path,
       name: p.basename(path),
-      width: 4,
-      height: 3,
+      width: decoded?.width ?? 4,
+      height: decoded?.height ?? 3,
       png: bytes,
+      hasTransparency: hasTransparency,
     );
   }
 
@@ -94,12 +103,20 @@ class DecompositionTestService extends ImageProcessingService {
     required int modelId,
     required bool Function() cancelled,
     String correction = '',
+    ImageProcessingSize imageSize = ImageProcessingSize.s2k,
     ImageProcessingExecution? execution,
   }) async {
-    calls.add((target: target, correction: correction, cancelled: cancelled, execution: execution));
+    calls.add((
+      source: source,
+      target: target,
+      correction: correction,
+      imageSize: imageSize,
+      cancelled: cancelled,
+      execution: execution,
+    ));
     await onProcess?.call(target);
     if (target.slot == failSlot) throw failure;
-    return png;
+    return onResult?.call(target) ?? png;
   }
 }
 

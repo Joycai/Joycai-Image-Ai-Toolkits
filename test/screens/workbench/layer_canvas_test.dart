@@ -200,4 +200,43 @@ void main() {
     expect(p.basename(second), 'base_composite (2).png');
     expect(p.dirname(first), p.dirname(base));
   });
+
+  testWidgets('renders full-canvas transparent stack without a base image', (tester) async {
+    final back = png('char_back.png', 120, 160, img.ColorRgba8(40, 80, 160, 255));
+    final front = png('char_front.png', 120, 160, img.ColorRgba8(160, 80, 40, 255));
+    final transparentSet = ImageLayerSet('char', [
+      ImageLayer(path: back, setId: 'char', zIndex: 10, name: 'Back hair'),
+      ImageLayer(path: front, setId: 'char', zIndex: 70, name: 'Front hair'),
+    ]);
+
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ChangeNotifierProvider(
+        create: (_) => WorkbenchUIState(),
+        child: MaterialApp(
+          theme: buildAppTheme(
+            accent: ThemeAccent.fromSeed(Colors.blue),
+            brightness: Brightness.light,
+          ),
+          locale: const Locale('en'),
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: LayerCanvasPage(set: transparentSet),
+        ),
+      ),
+    );
+    final firstLayer = find.byWidgetPredicate((w) => w is Image && w.key == ValueKey(back));
+    for (var i = 0; i < 50 && firstLayer.evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
+    expect(find.text('Back hair'), findsOneWidget);
+    expect(find.text('Front hair'), findsOneWidget);
+    expect(find.textContaining('120×160'), findsOneWidget);
+    final rect = rectOfImage(tester, back);
+    expect(rect.width / rect.height, closeTo(120 / 160, 0.01));
+    expect(tester.takeException(), isNull);
+  });
 }

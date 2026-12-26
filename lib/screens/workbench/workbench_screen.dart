@@ -651,6 +651,7 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> with SingleTickerProv
         centerContent = ImageProcessingWorkspace(
           state: appState.imageProcessingState,
           models: appState.imageProcessingModels,
+          visionModels: appState.characterVisionModels,
         );
         showRightPanel = false;
         showLeftPanel = false;

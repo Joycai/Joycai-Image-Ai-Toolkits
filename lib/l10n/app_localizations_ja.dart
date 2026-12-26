@@ -7489,4 +7489,157 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get ipConfirmResend => '工程を再送';
+
+  @override
+  String get ipCharacterParts => 'キャラパーツ分解';
+
+  @override
+  String get ipPreset => '分解プリセット';
+
+  @override
+  String get ipPresetDetailed => '精細パーツ（10–12層）';
+
+  @override
+  String get ipPresetLight => '軽量コア（4–6層）';
+
+  @override
+  String get ipImageSize => '出力解像度';
+
+  @override
+  String get ipRemoveBgFirst => '先に背景を透過する';
+
+  @override
+  String get ipTransparentDetected => '透過背景を検出したため、前処理は既定でオフです。';
+
+  @override
+  String get ipIncludeTwinTails => 'ツインテール / 長い横髪を分ける';
+
+  @override
+  String get ipIncludeExpressions => '閉じ目・開口差分を生成';
+
+  @override
+  String get ipPartsList => 'パーツ一覧';
+
+  @override
+  String get ipAddCustomPart => 'カスタムパーツを追加';
+
+  @override
+  String get ipCustomPartDefault => '装飾品';
+
+  @override
+  String get ipPartOptionalTag => '任意';
+
+  @override
+  String get ipPartCleanSource => '背景透過済み元画像';
+
+  @override
+  String get ipPartBackHair => '後ろ髪';
+
+  @override
+  String get ipPartTwinTailL => '左ツインテール / 横髪';
+
+  @override
+  String get ipPartTwinTailR => '右ツインテール / 横髪';
+
+  @override
+  String get ipPartBody => '体 / 衣装';
+
+  @override
+  String get ipPartHeadBase => '顔ベース';
+
+  @override
+  String get ipPartEyeL => '左目';
+
+  @override
+  String get ipPartEyeR => '右目';
+
+  @override
+  String get ipPartEyeClosed => '閉じ目差分';
+
+  @override
+  String get ipPartEyebrows => '眉';
+
+  @override
+  String get ipPartMouth => '口（閉じ）';
+
+  @override
+  String get ipPartMouthOpen => '口（開き）';
+
+  @override
+  String get ipPartFrontHair => '前髪 / もみあげ';
+
+  @override
+  String get ipToggleLayerVisibility => 'レイヤー表示切替';
+
+  @override
+  String get ipQualityWarning => '品質チェック警告';
+
+  @override
+  String get ipQualityPassed => '品質チェックを通過しました';
+
+  @override
+  String ipQualityInteriorHole(int percent) {
+    return '内部に閉じた透過穴を検出しました（レイヤー面積の約 $percent%）。';
+  }
+
+  @override
+  String ipQualityAlignmentMismatch(int mae) {
+    return '表示ピクセルが元画像と乖離しています（RGB 誤差 $mae）。';
+  }
+
+  @override
+  String get ipQualityAlignmentOutside => '表示ピクセルの大部分が元画像のキャラクター輪郭の外側にあります。';
+
+  @override
+  String get ipQualityPositionDrift => 'パーツ位置が想定される顔パーツ領域からずれています。';
+
+  @override
+  String ipQualityLowCoverage(int percent) {
+    return '合成レイヤーがキャラクター輪郭の $percent% しか覆っていません。';
+  }
+
+  @override
+  String get ipGuidedRetry => 'ガイド付き再生成';
+
+  @override
+  String get ipVisionModel => '解析モデル（任意）';
+
+  @override
+  String get ipNoVisionModel => '利用可能なマルチモーダルモデルがありません';
+
+  @override
+  String get ipAnalyzeCharacter => '特徴とランドマークを検出';
+
+  @override
+  String get ipAnalyzingCharacter => 'キャラクターを解析中…';
+
+  @override
+  String get ipLandmarksDetected => 'ランドマークを検出済み（位置ずれチェック有効）。';
+
+  @override
+  String get ipAnalysisFallback => 'ランドマークの解析に失敗したため既定値を使用します。';
+
+  @override
+  String get ipExportKomaRigBundle => 'KomaRig バンドルを出力';
+
+  @override
+  String ipExportBundleSuccess(int count) {
+    return '$count 個のパーツと rig.model.json を書き出しました。';
+  }
+
+  @override
+  String get ipOpenLayerCanvas => 'レイヤーキャンバス';
+
+  @override
+  String get ipConcurrency => '同時実行数';
+
+  @override
+  String ipRequestCountConcurrentHint(int count, int concurrency) {
+    return '合計 $count 回のモデルリクエストを送信します（最大 $concurrency 件並列）。';
+  }
+
+  @override
+  String ipRequestCountHint(int count) {
+    return '合計 $count 回のモデルリクエストを順番に送信します。';
+  }
 }

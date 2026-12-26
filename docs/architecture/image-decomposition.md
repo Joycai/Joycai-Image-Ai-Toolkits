@@ -1,10 +1,18 @@
 # Image decomposition tasks
 
-The workbench submits cutout, segmentation, and layer decomposition as
-`TaskType.imageDecomposition`. Each submission occupies one queue slot and
-sends targets in order. Cutout generates one PNG, segmentation generates 2–8
-PNGs, and decomposition generates an opaque base followed by 3–6 foreground
-PNGs. A scoped candidate keeps the slot of its original target.
+The workbench submits cutout, segmentation, layer decomposition, and character
+part decomposition as `TaskType.imageDecomposition`. Each submission occupies one queue slot and can process parts sequentially or
+with bounded per-task concurrency (`1–3`, default `2` for `characterParts` and
+`1` for all other modes and single-part reruns). Cutout generates one PNG, segmentation
+generates 2–8 PNGs, decomposition generates an opaque base followed by 3–6
+foreground PNGs, and character parts (`characterParts`, document version 2, with
+version 1 history still readable) optionally isolate a clean transparent source
+at slot 0 followed by 1–16 transparent RGBA character parts ordered by `zIndex`
+(supporting `1K`/`2K`, optional differential parts that skip on failure instead
+of failing the whole group, and KomaRig `v1`-compatible `landmarks` and rig
+metadata). A scoped candidate keeps the slot of its original target, and a
+single-part character rerun reuses the adopted ancestor's clean source when
+present.
 
 ## Durable request and checkpoints
 
@@ -18,11 +26,40 @@ PNGs. A scoped candidate keeps the slot of its original target.
 - The document version defines how target instructions are turned into model
   requests. Any incompatible change to that interpretation needs a version
   update that can still read old history safely.
-- Before each attempt, the queue stores the slot and attempt number. The
-  service validates the response, writes a temporary PNG and renames it
-  beside that temporary file. The queue records the final file and then
-  publishes progress. Output names are relative to the application's
-  `media/decomposition` directory and identify the task, slot and attempt.
+- Before each attempt, the queue stores the slot and attempt number using a
+  serialized in-task checkpoint chain so concurrent workers never overwrite each
+  other's step transitions. The service validates the response, writes a
+  temporary PNG and renames it beside that temporary file. The queue records the
+  final file and then publishes progress. Output names are relative to the
+  application's `media/decomposition` directory and identify the task, slot
+  and attempt.
+- In `characterParts`, any Stage 0 background-isolation step (`isPreprocess`)
+  runs serially as a barrier before concurrent part workers launch. If a
+  worker hits a retryable `429` or pre-acceptance connection failure, a shared
+  cooldown gate pauses all workers before dispatching new `sending` checkpoints
+  until the backoff window clears. On a fatal required-part failure, workers stop
+  dispatching new slots while letting already-in-flight paid responses finish
+  saving their checkpoints cleanly.
+- In `characterParts`, each saved non-preprocess layer runs through
+  `LayerQualityValidator` in a background isolate to check RGB alignment MAE on
+  `extract` parts, enclosed interior transparent holes via border flood-fill on
+  `amodal` parts, centroid drift against `landmarks` only when
+  `landmarksDetected` is true, and composite silhouette coverage against
+  transparent clean sources (`compositeCoverage < 0.85`). All QA flags and
+  metrics are persisted as advisory metadata without blocking completion,
+  confirmation, or adoption, and surface guided single-part retry hints in the
+  workbench.
+- Optionally before running `characterParts`, `CharacterAnalysisService` sends
+  a downscaled character preview to a selected multimodal chat model to infer
+  `hasTwinTails`, `hasLongBackHair`, and clamped 14-point `CharacterLandmarks`
+  (falling back safely to bust defaults on parse failure). When detected,
+  `landmarksDetected = true` enables Phase 3 facial centroid drift QA.
+- `DecompositionExportService` exports finished `characterParts` stacks into a
+  `komarig/v1` directory (`parts/<z>_<role>.png`, `source.png`, and
+  `rig.model.json` with `landmarks`, computed `pivot`, `bounds`, and rig
+  attributes) and registers them in `ImageLayerRepository`. Both `layers` and
+  `characterParts` results can open directly in `LayerCanvasPage`, which reads
+  dimensions from the first transparent overlay when no base image exists.
 - On restart the queue reconciles files before opening a connection. A
   complete PNG from an interrupted save can finish its checkpoint locally.
   A send with no recoverable PNG requires confirmation before another

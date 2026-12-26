@@ -4888,5 +4888,97 @@
   "ipRouteChanged": "Check the original model, route and credentials before continuing.",
   "ipAlreadyRunning": "Processing is already queued for this image and mode.",
   "ipResendCost": "Sending this step again may incur another charge.",
-  "ipConfirmResend": "Resend step"
+  "ipConfirmResend": "Resend step",
+  "ipCharacterParts": "Character parts",
+  "ipPreset": "Split preset",
+  "ipPresetDetailed": "Detailed (10–12 parts)",
+  "ipPresetLight": "Light (4–6 parts)",
+  "ipImageSize": "Output resolution",
+  "ipRemoveBgFirst": "Isolate background first",
+  "ipTransparentDetected": "Transparent background detected; pre-isolation skipped by default.",
+  "ipIncludeTwinTails": "Twin-tails / long side hair",
+  "ipIncludeExpressions": "Closed-eye & open-mouth diffs",
+  "ipPartsList": "Parts list",
+  "ipAddCustomPart": "Add custom part",
+  "ipCustomPartDefault": "Accessory",
+  "ipPartOptionalTag": "Optional",
+  "ipPartCleanSource": "Clean source",
+  "ipPartBackHair": "Back hair",
+  "ipPartTwinTailL": "Left twin-tail",
+  "ipPartTwinTailR": "Right twin-tail",
+  "ipPartBody": "Body / outfit",
+  "ipPartHeadBase": "Head base",
+  "ipPartEyeL": "Left eye",
+  "ipPartEyeR": "Right eye",
+  "ipPartEyeClosed": "Closed eyes",
+  "ipPartEyebrows": "Eyebrows",
+  "ipPartMouth": "Mouth (closed)",
+  "ipPartMouthOpen": "Mouth (open)",
+  "ipPartFrontHair": "Front hair",
+  "ipToggleLayerVisibility": "Toggle layer visibility",
+  "ipQualityWarning": "Quality warning",
+  "ipQualityPassed": "Quality checks passed",
+  "ipQualityInteriorHole": "Enclosed transparent hole detected (~{percent}% of layer area).",
+  "@ipQualityInteriorHole": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "ipQualityAlignmentMismatch": "Visible pixels diverge from the source (RGB MAE {mae}).",
+  "@ipQualityAlignmentMismatch": {
+    "placeholders": {
+      "mae": {
+        "type": "int"
+      }
+    }
+  },
+  "ipQualityAlignmentOutside": "Visible pixels fall mostly outside the source character silhouette.",
+  "ipQualityPositionDrift": "Part position drifted away from the expected facial region.",
+  "ipQualityLowCoverage": "Composite layers cover only {percent}% of the character silhouette.",
+  "@ipQualityLowCoverage": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "ipGuidedRetry": "Guided retry",
+  "ipVisionModel": "Analysis model (optional)",
+  "ipNoVisionModel": "No multimodal chat model",
+  "ipAnalyzeCharacter": "Detect features & landmarks",
+  "ipAnalyzingCharacter": "Analyzing character…",
+  "ipLandmarksDetected": "Landmarks detected; facial position QA enabled.",
+  "ipAnalysisFallback": "Could not parse landmarks; using default bust coordinates.",
+  "ipExportKomaRigBundle": "Export KomaRig bundle",
+  "ipExportBundleSuccess": "Exported {count} parts and rig.model.json.",
+  "@ipExportBundleSuccess": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ipOpenLayerCanvas": "Layer canvas",
+  "ipConcurrency": "Concurrency",
+  "ipRequestCountConcurrentHint": "Will send {count} model requests (up to {concurrency} in parallel).",
+  "@ipRequestCountConcurrentHint": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "concurrency": {
+        "type": "int"
+      }
+    }
+  },
+  "ipRequestCountHint": "Will send {count} model requests sequentially.",
+  "@ipRequestCountHint": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

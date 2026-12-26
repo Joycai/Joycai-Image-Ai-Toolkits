@@ -14,6 +14,7 @@ import 'package:joycai_image_ai_toolkits/services/db/repositories/usage_reposito
 import 'package:joycai_image_ai_toolkits/services/files/persistent_media_service.dart';
 import 'package:joycai_image_ai_toolkits/services/llm/llm_types.dart';
 import 'package:joycai_image_ai_toolkits/services/media/image_processing_workspace_service.dart';
+import 'package:joycai_image_ai_toolkits/services/media/layer_quality_validator.dart';
 import 'package:joycai_image_ai_toolkits/services/tasks/task_queue_service.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -532,6 +533,669 @@ void main() {
     expect(await partial.exists(), isFalse);
     expect(await orphan.exists(), isFalse);
     expect(await published.exists(), isTrue);
+  });
+
+  test('characterParts chains Stage 0 clean source across initial run and single-part rerun, '
+      'and skips optional diffs on failure', () async {
+    final fixture = await fixtureForTest();
+    final queue = fixture.createQueue();
+    addTearDown(queue.dispose);
+
+    final cleanImg = img.Image(width: 4, height: 3, numChannels: 4);
+    cleanImg.setPixelRgba(1, 1, 99, 88, 77, 255);
+    final cleanPng = img.encodePng(cleanImg);
+    final partImg = img.Image(width: 4, height: 3, numChannels: 4);
+    partImg.setPixelRgba(2, 2, 11, 22, 33, 255);
+    final partPng = img.encodePng(partImg);
+
+    fixture.service.onResult = (target) => target.isPreprocess ? cleanPng : partPng;
+    fixture.service.failSlot = 2; // optional closed-eyes diff fails
+
+    final source = await fixture.service.loadSource(fixture.sourcePath);
+    final targets = [
+      ImageProcessingTarget(
+        slot: 0,
+        subject: 'clean_source',
+        role: 'clean_source',
+        zIndex: 0,
+        partKind: CharacterPartKind.cleanSource,
+        isPreprocess: true,
+      ),
+      ImageProcessingTarget(
+        slot: 1,
+        subject: 'Back hair',
+        role: 'back_hair',
+        zIndex: 10,
+        partKind: CharacterPartKind.amodal,
+      ),
+      ImageProcessingTarget(
+        slot: 2,
+        subject: 'Closed eyes',
+        role: 'eye_closed',
+        zIndex: 54,
+        partKind: CharacterPartKind.generatedDiff,
+        optional: true,
+      ),
+    ];
+
+    final id = await queue.submitDecomposition(
+      source: source,
+      mode: ImageProcessingMode.characterParts,
+      modelId: fixture.modelId,
+      targets: targets,
+      correction: 'Keep hair crisp',
+      imageSize: ImageProcessingSize.s1k,
+      removeBgFirst: true,
+      characterPreset: CharacterPartPreset.light,
+      landmarks: CharacterLandmarks.defaults(),
+    );
+    await waitForDecomposition(queue, id, TaskStatus.completed);
+
+    final task = queue.queue.single;
+    final data = task.readDecomposition();
+    expect(data.allFinished, isTrue);
+    expect(data.savedNonPreprocessCount, 1);
+    expect(data.steps[0].status, DecompositionStepStatus.saved);
+    expect(data.steps[1].status, DecompositionStepStatus.saved);
+    expect(data.steps[2].status, DecompositionStepStatus.skipped);
+    expect(fixture.service.calls[0].source.png, source.png);
+    expect(fixture.service.calls[0].correction, isEmpty);
+    expect(fixture.service.calls[1].source.png, cleanPng);
+    expect(fixture.service.calls[1].correction, 'Keep hair crisp');
+    expect(fixture.service.calls[1].imageSize, ImageProcessingSize.s1k);
+
+    // Single-part rerun on slot 1 must reuse the ancestor's clean source.
+    fixture.service.failSlot = null;
+    final rerunId = await queue.submitDecomposition(
+      source: source,
+      mode: ImageProcessingMode.characterParts,
+      modelId: fixture.modelId,
+      targets: [targets[1]],
+      baseId: id,
+      single: true,
+      imageSize: ImageProcessingSize.s1k,
+      removeBgFirst: false,
+      characterPreset: CharacterPartPreset.light,
+    );
+    await waitForDecomposition(queue, rerunId, TaskStatus.completed);
+    expect(fixture.service.calls.last.source.png, cleanPng);
+    await queue.adoptDecomposition(rerunId);
+    expect(
+      (await queue.decompositionTask(rerunId))!.readDecomposition().disposition,
+      DecompositionDisposition.adopted,
+    );
+
+    // Missing clean source on the active non-single ancestor fails with outputMissing.
+    await File(p.join(fixture.root.path, 'media', 'decomposition', data.steps[0].output!)).delete();
+    final missingCleanSingle = await queue.submitDecomposition(
+      source: source,
+      mode: ImageProcessingMode.characterParts,
+      modelId: fixture.modelId,
+      targets: [targets[1]],
+      baseId: rerunId,
+      single: true,
+    );
+    await waitForDecomposition(queue, missingCleanSingle, TaskStatus.failed);
+    expect((await queue.decompositionTask(missingCleanSingle))!.error?['code'], 'outputMissing');
+
+    // A full-group rerun without removeBgFirst stops clean-source lookup at itself.
+    final fullNoBgId = await queue.submitDecomposition(
+      source: source,
+      mode: ImageProcessingMode.characterParts,
+      modelId: fixture.modelId,
+      targets: [
+        ImageProcessingTarget(
+          slot: 0,
+          subject: 'Back hair',
+          role: 'back_hair',
+          zIndex: 10,
+          partKind: CharacterPartKind.amodal,
+        ),
+      ],
+      baseId: rerunId,
+      removeBgFirst: false,
+    );
+    await waitForDecomposition(queue, fullNoBgId, TaskStatus.completed);
+    await queue.adoptDecomposition(fullNoBgId);
+    final singleAfterNoBg = await queue.submitDecomposition(
+      source: source,
+      mode: ImageProcessingMode.characterParts,
+      modelId: fixture.modelId,
+      targets: [
+        ImageProcessingTarget(
+          slot: 0,
+          subject: 'Back hair',
+          role: 'back_hair',
+          zIndex: 10,
+          partKind: CharacterPartKind.amodal,
+        ),
+      ],
+      baseId: fullNoBgId,
+      single: true,
+    );
+    await waitForDecomposition(queue, singleAfterNoBg, TaskStatus.completed);
+    expect(fixture.service.calls.last.source.png, source.png);
+  });
+
+  test(
+    'decompositionSource preserves hasTransparency and fails when all optional parts fail',
+    () async {
+      final fixture = await fixtureForTest();
+      final queue = fixture.createQueue();
+      addTearDown(queue.dispose);
+
+      final transparentImg = img.Image(width: 4, height: 3, numChannels: 4);
+      transparentImg.setPixelRgba(1, 1, 10, 20, 30, 255);
+      await File(fixture.sourcePath).writeAsBytes(img.encodePng(transparentImg));
+      final source = await fixture.service.loadSource(fixture.sourcePath);
+      expect(source.hasTransparency, isTrue);
+
+      fixture.service.failSlot = 0;
+      final id = await queue.submitDecomposition(
+        source: source,
+        mode: ImageProcessingMode.characterParts,
+        modelId: fixture.modelId,
+        targets: [
+          ImageProcessingTarget(
+            slot: 0,
+            subject: 'Closed eyes',
+            role: 'eye_closed',
+            zIndex: 54,
+            partKind: CharacterPartKind.generatedDiff,
+            optional: true,
+          ),
+        ],
+      );
+      await waitForDecomposition(queue, id, TaskStatus.failed);
+      final task = (await queue.decompositionTask(id))!;
+      expect((await queue.decompositionSource(task)).hasTransparency, isTrue);
+    },
+  );
+
+  test(
+    'skipped optional step with invalidAlpha does not require confirmation or re-run on retry',
+    () async {
+      final fixture = await fixtureForTest();
+      final queue = fixture.createQueue();
+      addTearDown(queue.dispose);
+
+      var failFrontHair = true;
+      fixture.service.onProcess = (target) async {
+        if (target.slot == 0) throw ImageProcessingFailure.invalidAlpha;
+        if (target.slot == 1 && failFrontHair) {
+          throw LLMApiException('Forbidden', statusCode: 403);
+        }
+      };
+
+      final source = await fixture.service.loadSource(fixture.sourcePath);
+      final id = await queue.submitDecomposition(
+        source: source,
+        mode: ImageProcessingMode.characterParts,
+        modelId: fixture.modelId,
+        targets: [
+          ImageProcessingTarget(
+            slot: 0,
+            subject: 'Closed eyes',
+            role: 'eye_closed',
+            zIndex: 54,
+            partKind: CharacterPartKind.generatedDiff,
+            optional: true,
+          ),
+          ImageProcessingTarget(
+            slot: 1,
+            subject: 'Front hair',
+            role: 'front_hair',
+            zIndex: 70,
+            partKind: CharacterPartKind.amodal,
+          ),
+        ],
+      );
+      await waitForDecomposition(queue, id, TaskStatus.failed);
+      expect(fixture.service.slots, [0, 1]);
+      expect(
+        queue.queue.single.readDecomposition().steps.first.status,
+        DecompositionStepStatus.skipped,
+      );
+      expect(queue.queue.single.readDecomposition().needsConfirmation, isFalse);
+
+      failFrontHair = false;
+      await queue.retryTask(id);
+      await waitForDecomposition(queue, id, TaskStatus.completed);
+      expect(fixture.service.slots, [0, 1, 1]);
+      expect(
+        queue.queue.single.readDecomposition().steps.first.status,
+        DecompositionStepStatus.skipped,
+      );
+    },
+  );
+
+  test(
+    'Stage 0 runs before concurrent workers and bounded concurrency keeps checkpoints intact',
+    () async {
+      final fixture = await fixtureForTest();
+      final queue = fixture.createQueue();
+      addTearDown(queue.dispose);
+
+      final cleanImg = img.Image(width: 4, height: 3, numChannels: 4);
+      cleanImg.setPixelRgba(1, 1, 99, 88, 77, 255);
+      final cleanPng = img.encodePng(cleanImg);
+      fixture.service.onResult = (target) => target.isPreprocess ? cleanPng : fixture.service.png;
+
+      var inFlight = 0;
+      var maxInFlight = 0;
+      final bothPartsRunning = Completer<void>();
+      final releaseParts = Completer<void>();
+      var stage0Done = false;
+
+      fixture.service.onProcess = (target) async {
+        if (target.isPreprocess) {
+          expect(inFlight, 0);
+          stage0Done = true;
+          return;
+        }
+        expect(stage0Done, isTrue);
+        inFlight++;
+        if (inFlight > maxInFlight) maxInFlight = inFlight;
+        if (target.slot == 1 || target.slot == 2) {
+          if (inFlight == 2 && !bothPartsRunning.isCompleted) {
+            bothPartsRunning.complete();
+          }
+          await releaseParts.future;
+        }
+        inFlight--;
+      };
+
+      final source = await fixture.service.loadSource(fixture.sourcePath);
+      final id = await queue.submitDecomposition(
+        source: source,
+        mode: ImageProcessingMode.characterParts,
+        modelId: fixture.modelId,
+        removeBgFirst: true,
+        concurrency: 2,
+        targets: [
+          ImageProcessingTarget(
+            slot: 0,
+            subject: 'clean_source',
+            role: 'clean_source',
+            zIndex: 0,
+            partKind: CharacterPartKind.cleanSource,
+            isPreprocess: true,
+          ),
+          for (final i in [1, 2, 3, 4])
+            ImageProcessingTarget(
+              slot: i,
+              subject: 'Part $i',
+              role: 'custom',
+              zIndex: i * 10,
+              partKind: CharacterPartKind.amodal,
+            ),
+        ],
+      );
+
+      await bothPartsRunning.future.timeout(const Duration(seconds: 5));
+      expect(maxInFlight, 2);
+      releaseParts.complete();
+      await waitForDecomposition(queue, id, TaskStatus.completed);
+
+      final data = queue.queue.single.readDecomposition();
+      expect(data.allFinished, isTrue);
+      expect(data.savedNonPreprocessCount, 4);
+      expect(maxInFlight, 2);
+      for (var i = 1; i < fixture.service.calls.length; i++) {
+        expect(fixture.service.calls[i].source.png, cleanPng);
+      }
+    },
+  );
+
+  test('429 cooldown pauses sibling workers before dispatching queued slots', () async {
+    final fixture = await fixtureForTest();
+    final queue = fixture.createQueue();
+    addTearDown(queue.dispose);
+
+    DateTime? rateLimitAt;
+    DateTime? slot2StartAt;
+    var slot0Calls = 0;
+
+    fixture.service.onProcess = (target) async {
+      if (target.slot == 0) {
+        slot0Calls++;
+        if (slot0Calls == 1) {
+          rateLimitAt = DateTime.now();
+          throw LLMApiException('Rate limited', statusCode: 429);
+        }
+      }
+      if (target.slot == 2) {
+        slot2StartAt = DateTime.now();
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    };
+
+    final id = await queue.submitDecomposition(
+      source: await fixture.service.loadSource(fixture.sourcePath),
+      mode: ImageProcessingMode.characterParts,
+      modelId: fixture.modelId,
+      concurrency: 2,
+      targets: [
+        for (final i in [0, 1, 2])
+          ImageProcessingTarget(
+            slot: i,
+            subject: 'Part $i',
+            role: 'custom',
+            zIndex: (i + 1) * 10,
+            partKind: CharacterPartKind.amodal,
+          ),
+      ],
+    );
+
+    await waitForDecomposition(queue, id, TaskStatus.completed);
+    expect(slot0Calls, 2);
+    expect(rateLimitAt, isNotNull);
+    expect(slot2StartAt, isNotNull);
+    expect(
+      slot2StartAt!.difference(rateLimitAt!),
+      greaterThanOrEqualTo(const Duration(milliseconds: 1800)),
+    );
+  });
+
+  test('required failure stops dispatching new slots while saving in-flight sibling', () async {
+    final fixture = await fixtureForTest();
+    final queue = fixture.createQueue();
+    addTearDown(queue.dispose);
+
+    final slot1Entered = Completer<void>();
+    final releaseSlot1 = Completer<void>();
+    var failSlot0 = true;
+
+    fixture.service.onProcess = (target) async {
+      if (target.slot == 1) {
+        if (!slot1Entered.isCompleted) slot1Entered.complete();
+        await releaseSlot1.future;
+      } else if (target.slot == 0 && failSlot0) {
+        await slot1Entered.future;
+        throw LLMApiException('Rejected', statusCode: 403);
+      }
+    };
+
+    final id = await queue.submitDecomposition(
+      source: await fixture.service.loadSource(fixture.sourcePath),
+      mode: ImageProcessingMode.characterParts,
+      modelId: fixture.modelId,
+      concurrency: 2,
+      targets: [
+        for (final i in [0, 1, 2])
+          ImageProcessingTarget(
+            slot: i,
+            subject: 'Part $i',
+            role: 'custom',
+            zIndex: (i + 1) * 10,
+            partKind: CharacterPartKind.amodal,
+          ),
+      ],
+    );
+
+    await slot1Entered.future;
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    releaseSlot1.complete();
+    await waitForDecomposition(queue, id, TaskStatus.failed);
+
+    final failedData = queue.queue.single.readDecomposition();
+    expect(failedData.steps[0].status, DecompositionStepStatus.failed);
+    expect(failedData.steps[1].status, DecompositionStepStatus.saved);
+    expect(failedData.steps[2].status, DecompositionStepStatus.waiting);
+    expect(fixture.service.slots, unorderedEquals([0, 1]));
+
+    failSlot0 = false;
+    await queue.retryTask(id);
+    await waitForDecomposition(queue, id, TaskStatus.completed);
+    expect(fixture.service.slots.skip(2), unorderedEquals([0, 2]));
+  });
+
+  test('optional failure under concurrency skips while sibling workers complete', () async {
+    final fixture = await fixtureForTest();
+    final queue = fixture.createQueue();
+    addTearDown(queue.dispose);
+
+    fixture.service.failSlot = 0;
+    final id = await queue.submitDecomposition(
+      source: await fixture.service.loadSource(fixture.sourcePath),
+      mode: ImageProcessingMode.characterParts,
+      modelId: fixture.modelId,
+      concurrency: 2,
+      targets: [
+        ImageProcessingTarget(
+          slot: 0,
+          subject: 'Closed eyes',
+          role: 'eye_closed',
+          zIndex: 54,
+          partKind: CharacterPartKind.generatedDiff,
+          optional: true,
+        ),
+        ImageProcessingTarget(
+          slot: 1,
+          subject: 'Front hair',
+          role: 'front_hair',
+          zIndex: 70,
+          partKind: CharacterPartKind.amodal,
+        ),
+      ],
+    );
+
+    await waitForDecomposition(queue, id, TaskStatus.completed);
+    final data = queue.queue.single.readDecomposition();
+    expect(data.steps[0].status, DecompositionStepStatus.skipped);
+    expect(data.steps[1].status, DecompositionStepStatus.saved);
+  });
+
+  test('concurrent characterParts task occupies only one outer queue slot', () async {
+    final fixture = await fixtureForTest();
+    final queue = fixture.createQueue();
+    addTearDown(queue.dispose);
+    queue.updateConcurrency(1);
+
+    final allThreeActive = Completer<void>();
+    final release = Completer<void>();
+    var inFlight = 0;
+    fixture.service.onProcess = (_) async {
+      inFlight++;
+      if (inFlight == 3 && !allThreeActive.isCompleted) {
+        allThreeActive.complete();
+      }
+      await release.future;
+      inFlight--;
+    };
+
+    final id = await queue.submitDecomposition(
+      source: await fixture.service.loadSource(fixture.sourcePath),
+      mode: ImageProcessingMode.characterParts,
+      modelId: fixture.modelId,
+      concurrency: 3,
+      targets: [
+        for (final i in [0, 1, 2])
+          ImageProcessingTarget(
+            slot: i,
+            subject: 'Part $i',
+            role: 'custom',
+            zIndex: (i + 1) * 10,
+            partKind: CharacterPartKind.amodal,
+          ),
+      ],
+    );
+    await allThreeActive.future;
+    await queue.addTask(
+      [],
+      'offline',
+      {'outputDirectory': fixture.root.path},
+      type: TaskType.imageDownload,
+      id: 'offline-download',
+    );
+    expect(queue.runningCount, 1);
+    expect(queue.queue.last.status, TaskStatus.pending);
+    release.complete();
+    await waitForDecomposition(queue, id, TaskStatus.completed);
+    await waitForDecomposition(queue, 'offline-download', TaskStatus.completed);
+  });
+
+  test(
+    'characterParts persists advisory step QA and composite coverage and clears on guided rerun',
+    () async {
+      final fixture = await fixtureForTest();
+      final queue = fixture.createQueue();
+      addTearDown(queue.dispose);
+
+      Uint8List draw64(void Function(img.Image im) paint) {
+        final im = img.Image(width: 64, height: 64, numChannels: 4);
+        paint(im);
+        return img.encodePng(im);
+      }
+
+      final src64 = draw64((im) {
+        img.fillRect(im, x1: 12, y1: 12, x2: 51, y2: 51, color: img.ColorRgba8(220, 40, 40, 255));
+      });
+      final srcPath = p.join(fixture.root.path, 'char64.png');
+      await File(srcPath).writeAsBytes(src64);
+      final source = await fixture.service.loadSource(srcPath);
+      expect(source.hasTransparency, isTrue);
+
+      var useSolidBackHair = false;
+      final hollowBackHair = draw64((im) {
+        img.fillRect(im, x1: 12, y1: 12, x2: 51, y2: 51, color: img.ColorRgba8(220, 40, 40, 255));
+        img.fillRect(
+          im,
+          x1: 22,
+          y1: 22,
+          x2: 41,
+          y2: 41,
+          color: img.ColorRgba8(0, 0, 0, 0),
+          alphaBlend: false,
+        );
+      });
+      final solidBackHair = draw64((im) {
+        img.fillRect(im, x1: 12, y1: 12, x2: 51, y2: 51, color: img.ColorRgba8(220, 40, 40, 255));
+      });
+      final mismatchedEye = draw64((im) {
+        img.fillRect(im, x1: 12, y1: 12, x2: 20, y2: 20, color: img.ColorRgba8(20, 40, 230, 255));
+      });
+
+      fixture.service.onResult = (target) => switch (target.slot) {
+        0 => useSolidBackHair ? solidBackHair : hollowBackHair,
+        _ => mismatchedEye,
+      };
+
+      final targets = [
+        ImageProcessingTarget(
+          slot: 0,
+          subject: 'Back hair',
+          role: 'back_hair',
+          zIndex: 10,
+          partKind: CharacterPartKind.amodal,
+        ),
+        ImageProcessingTarget(
+          slot: 1,
+          subject: 'Left eye',
+          role: 'eye_l',
+          zIndex: 50,
+          partKind: CharacterPartKind.extract,
+        ),
+      ];
+
+      final id = await queue.submitDecomposition(
+        source: source,
+        mode: ImageProcessingMode.characterParts,
+        modelId: fixture.modelId,
+        concurrency: 2,
+        targets: targets,
+      );
+      await waitForDecomposition(queue, id, TaskStatus.completed);
+
+      final data = queue.queue.single.readDecomposition();
+      expect(data.needsConfirmation, isFalse);
+      expect(data.steps[0].quality!.flags, contains(LayerQualityFlag.interiorHole));
+      expect(data.steps[1].quality!.flags, contains(LayerQualityFlag.alignmentMismatch));
+      expect(data.compositeCoverage, isNotNull);
+      expect(data.compositeCoverage!, lessThan(kLayerLowCoverageThreshold));
+
+      useSolidBackHair = true;
+      final rerunId = await queue.submitDecomposition(
+        source: source,
+        mode: ImageProcessingMode.characterParts,
+        modelId: fixture.modelId,
+        baseId: id,
+        single: true,
+        correction: LayerQualityValidator.guidedRetryHintFor(data.steps[0].quality!),
+        targets: [targets[0]],
+      );
+      await waitForDecomposition(queue, rerunId, TaskStatus.completed);
+      final rerunData = (await queue.decompositionTask(rerunId))!.readDecomposition();
+      expect(rerunData.steps.single.quality!.hasWarnings, isFalse);
+    },
+  );
+
+  test('decompositionCleanSourceBytes applies only to single reruns unless current task has preprocess', () async {
+    final fixture = await fixtureForTest();
+    final queue = fixture.createQueue();
+    addTearDown(queue.dispose);
+    final source = await fixture.service.loadSource(fixture.sourcePath);
+
+    final preprocessTargets = [
+      ImageProcessingTarget(
+        slot: 0,
+        subject: 'clean_source',
+        role: 'clean_source',
+        zIndex: 0,
+        partKind: CharacterPartKind.cleanSource,
+        isPreprocess: true,
+      ),
+      ImageProcessingTarget(
+        slot: 1,
+        subject: 'Back hair',
+        role: 'back_hair',
+        zIndex: 10,
+        partKind: CharacterPartKind.amodal,
+      ),
+    ];
+    final initialId = await queue.submitDecomposition(
+      source: source,
+      mode: ImageProcessingMode.characterParts,
+      modelId: fixture.modelId,
+      removeBgFirst: true,
+      targets: preprocessTargets,
+    );
+    await waitForDecomposition(queue, initialId, TaskStatus.completed);
+    final initialTask = (await queue.decompositionTask(initialId))!;
+    expect(await queue.decompositionCleanSourceBytes(initialTask), isNotNull);
+
+    final fullRerunId = await queue.submitDecomposition(
+      source: source,
+      mode: ImageProcessingMode.characterParts,
+      modelId: fixture.modelId,
+      baseId: initialId,
+      single: false,
+      removeBgFirst: false,
+      targets: [
+        ImageProcessingTarget(
+          slot: 0,
+          subject: 'Back hair',
+          role: 'back_hair',
+          zIndex: 10,
+          partKind: CharacterPartKind.amodal,
+        ),
+      ],
+    );
+    await waitForDecomposition(queue, fullRerunId, TaskStatus.completed);
+    final fullRerunTask = (await queue.decompositionTask(fullRerunId))!;
+    expect(await queue.decompositionCleanSourceBytes(fullRerunTask), isNull);
+
+    final singleRerunId = await queue.submitDecomposition(
+      source: source,
+      mode: ImageProcessingMode.characterParts,
+      modelId: fixture.modelId,
+      baseId: initialId,
+      single: true,
+      targets: [preprocessTargets[1]],
+    );
+    await waitForDecomposition(queue, singleRerunId, TaskStatus.completed);
+    final singleRerunTask = (await queue.decompositionTask(singleRerunId))!;
+    expect(await queue.decompositionCleanSourceBytes(singleRerunTask), isNotNull);
   });
 }
 

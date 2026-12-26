@@ -89,6 +89,16 @@ class _ProcessingReviewState extends State<_ProcessingReview> {
                   ),
                 ],
               ),
+              if (after?.quality case final q?) ...[
+                const SizedBox(height: AppSpace.s10),
+                if (q.hasWarnings)
+                  _QualityBanner(messages: _qualityMessages(l10n, q))
+                else if (before?.quality?.hasWarnings ?? false)
+                  const _QualityBanner(messages: [], isSuccess: true),
+              ] else if (before?.quality case final q? when q.hasWarnings) ...[
+                const SizedBox(height: AppSpace.s10),
+                _QualityBanner(messages: _qualityMessages(l10n, q)),
+              ],
               const SizedBox(height: AppSpace.s10),
               _ProcessingField(
                 value: state.correction,

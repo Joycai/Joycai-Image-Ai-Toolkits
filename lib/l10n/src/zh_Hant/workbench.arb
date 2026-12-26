@@ -1484,5 +1484,97 @@
   "ipRouteChanged": "請檢查原本的模型、路徑和憑證後繼續。",
   "ipAlreadyRunning": "這張圖在目前模式已有任務排隊或執行。",
   "ipResendCost": "重新傳送這一步可能產生額外費用。",
-  "ipConfirmResend": "重新傳送"
+  "ipConfirmResend": "重新傳送",
+  "ipCharacterParts": "角色拆層",
+  "ipPreset": "拆解預設",
+  "ipPresetDetailed": "精細部件（10–12層）",
+  "ipPresetLight": "輕量核心（4–6層）",
+  "ipImageSize": "輸出解析度",
+  "ipRemoveBgFirst": "先去背處理",
+  "ipTransparentDetected": "已偵測到透明背景，預設略過前處理去背。",
+  "ipIncludeTwinTails": "拆分雙馬尾 / 長側髮",
+  "ipIncludeExpressions": "產生閉眼與張嘴差分",
+  "ipPartsList": "部件清單",
+  "ipAddCustomPart": "新增自訂部件",
+  "ipCustomPartDefault": "配飾",
+  "ipPartOptionalTag": "選填",
+  "ipPartCleanSource": "去背原圖",
+  "ipPartBackHair": "後髮",
+  "ipPartTwinTailL": "左雙馬尾 / 側髮",
+  "ipPartTwinTailR": "右雙馬尾 / 側髮",
+  "ipPartBody": "身體 / 服裝",
+  "ipPartHeadBase": "臉部基底",
+  "ipPartEyeL": "左眼",
+  "ipPartEyeR": "右眼",
+  "ipPartEyeClosed": "閉眼差分",
+  "ipPartEyebrows": "眉毛",
+  "ipPartMouth": "閉嘴",
+  "ipPartMouthOpen": "張嘴差分",
+  "ipPartFrontHair": "前瀏海 / 鬢角",
+  "ipToggleLayerVisibility": "切換圖層可見性",
+  "ipQualityWarning": "品質提示",
+  "ipQualityPassed": "品質校驗已通過",
+  "ipQualityInteriorHole": "偵測到內部封閉透明空洞（約佔圖層面積 {percent}%）。",
+  "@ipQualityInteriorHole": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "ipQualityAlignmentMismatch": "可見像素與原圖存在偏差（RGB 誤差 {mae}）。",
+  "@ipQualityAlignmentMismatch": {
+    "placeholders": {
+      "mae": {
+        "type": "int"
+      }
+    }
+  },
+  "ipQualityAlignmentOutside": "可見像素大部分落在原圖角色輪廓之外。",
+  "ipQualityPositionDrift": "部件位置偏離預期五官區域。",
+  "ipQualityLowCoverage": "合成圖層僅覆蓋角色輪廓的 {percent}%，可能存在缺漏。",
+  "@ipQualityLowCoverage": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "ipGuidedRetry": "引導重繪此層",
+  "ipVisionModel": "視覺分析模型（選填）",
+  "ipNoVisionModel": "無可用多模態對話模型",
+  "ipAnalyzeCharacter": "偵測特徵與錨點",
+  "ipAnalyzingCharacter": "正在辨識角色特徵…",
+  "ipLandmarksDetected": "已偵測五官錨點，已啟用位置偏移校驗。",
+  "ipAnalysisFallback": "錨點解析失敗，已回退至預設胸像座標。",
+  "ipExportKomaRigBundle": "匯出 KomaRig 資產包",
+  "ipExportBundleSuccess": "已匯出 {count} 個部件圖層與 rig.model.json。",
+  "@ipExportBundleSuccess": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ipOpenLayerCanvas": "圖層畫布",
+  "ipConcurrency": "並行數",
+  "ipRequestCountConcurrentHint": "本次將發送 {count} 次模型請求（最多 {concurrency} 個並行）。",
+  "@ipRequestCountConcurrentHint": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "concurrency": {
+        "type": "int"
+      }
+    }
+  },
+  "ipRequestCountHint": "本次將依序發送 {count} 次模型請求。",
+  "@ipRequestCountHint": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }
