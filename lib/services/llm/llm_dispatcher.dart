@@ -854,7 +854,12 @@ class LLMDispatcher {
   }
 
   Set<ImageProcessingMode> imageProcessingModes(LLMModelConfig config) => canProcessImage(config)
-      ? const {ImageProcessingMode.cutout, ImageProcessingMode.segment, ImageProcessingMode.layers}
+      ? const {
+          ImageProcessingMode.cutout,
+          ImageProcessingMode.segment,
+          ImageProcessingMode.layers,
+          ImageProcessingMode.characterParts,
+        }
       : const {};
 
   /// The address actually used by the workspace, including a selected face.

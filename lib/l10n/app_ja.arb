@@ -4072,5 +4072,97 @@
   "ipRouteChanged": "元のモデル、ルート、認証情報を確認してから再開してください。",
   "ipAlreadyRunning": "この画像とモードの処理は待機中か実行中です。",
   "ipResendCost": "この工程を再送すると、追加料金が発生する場合があります。",
-  "ipConfirmResend": "工程を再送"
+  "ipConfirmResend": "工程を再送",
+  "ipCharacterParts": "キャラパーツ分解",
+  "ipPreset": "分解プリセット",
+  "ipPresetDetailed": "精細パーツ（10–12層）",
+  "ipPresetLight": "軽量コア（4–6層）",
+  "ipImageSize": "出力解像度",
+  "ipRemoveBgFirst": "先に背景を透過する",
+  "ipTransparentDetected": "透過背景を検出したため、前処理は既定でオフです。",
+  "ipIncludeTwinTails": "ツインテール / 長い横髪を分ける",
+  "ipIncludeExpressions": "閉じ目・開口差分を生成",
+  "ipPartsList": "パーツ一覧",
+  "ipAddCustomPart": "カスタムパーツを追加",
+  "ipCustomPartDefault": "装飾品",
+  "ipPartOptionalTag": "任意",
+  "ipPartCleanSource": "背景透過済み元画像",
+  "ipPartBackHair": "後ろ髪",
+  "ipPartTwinTailL": "左ツインテール / 横髪",
+  "ipPartTwinTailR": "右ツインテール / 横髪",
+  "ipPartBody": "体 / 衣装",
+  "ipPartHeadBase": "顔ベース",
+  "ipPartEyeL": "左目",
+  "ipPartEyeR": "右目",
+  "ipPartEyeClosed": "閉じ目差分",
+  "ipPartEyebrows": "眉",
+  "ipPartMouth": "口（閉じ）",
+  "ipPartMouthOpen": "口（開き）",
+  "ipPartFrontHair": "前髪 / もみあげ",
+  "ipToggleLayerVisibility": "レイヤー表示切替",
+  "ipQualityWarning": "品質チェック警告",
+  "ipQualityPassed": "品質チェックを通過しました",
+  "ipQualityInteriorHole": "内部に閉じた透過穴を検出しました（レイヤー面積の約 {percent}%）。",
+  "@ipQualityInteriorHole": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "ipQualityAlignmentMismatch": "表示ピクセルが元画像と乖離しています（RGB 誤差 {mae}）。",
+  "@ipQualityAlignmentMismatch": {
+    "placeholders": {
+      "mae": {
+        "type": "int"
+      }
+    }
+  },
+  "ipQualityAlignmentOutside": "表示ピクセルの大部分が元画像のキャラクター輪郭の外側にあります。",
+  "ipQualityPositionDrift": "パーツ位置が想定される顔パーツ領域からずれています。",
+  "ipQualityLowCoverage": "合成レイヤーがキャラクター輪郭の {percent}% しか覆っていません。",
+  "@ipQualityLowCoverage": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "ipGuidedRetry": "ガイド付き再生成",
+  "ipVisionModel": "解析モデル（任意）",
+  "ipNoVisionModel": "利用可能なマルチモーダルモデルがありません",
+  "ipAnalyzeCharacter": "特徴とランドマークを検出",
+  "ipAnalyzingCharacter": "キャラクターを解析中…",
+  "ipLandmarksDetected": "ランドマークを検出済み（位置ずれチェック有効）。",
+  "ipAnalysisFallback": "ランドマークの解析に失敗したため既定値を使用します。",
+  "ipExportKomaRigBundle": "KomaRig バンドルを出力",
+  "ipExportBundleSuccess": "{count} 個のパーツと rig.model.json を書き出しました。",
+  "@ipExportBundleSuccess": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ipOpenLayerCanvas": "レイヤーキャンバス",
+  "ipConcurrency": "同時実行数",
+  "ipRequestCountConcurrentHint": "合計 {count} 回のモデルリクエストを送信します（最大 {concurrency} 件並列）。",
+  "@ipRequestCountConcurrentHint": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "concurrency": {
+        "type": "int"
+      }
+    }
+  },
+  "ipRequestCountHint": "合計 {count} 回のモデルリクエストを順番に送信します。",
+  "@ipRequestCountHint": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

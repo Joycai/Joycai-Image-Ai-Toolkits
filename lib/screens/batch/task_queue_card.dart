@@ -160,6 +160,7 @@ String _decompositionLabel(TaskItem task, AppLocalizations l10n) =>
       ImageProcessingMode.cutout => l10n.ipCutout,
       ImageProcessingMode.segment => l10n.ipSegment,
       ImageProcessingMode.layers => l10n.ipLayers,
+      ImageProcessingMode.characterParts => l10n.ipCharacterParts,
       null => l10n.wbImageProcessing,
     };
 

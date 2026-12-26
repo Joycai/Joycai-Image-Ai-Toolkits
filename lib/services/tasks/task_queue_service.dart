@@ -45,6 +45,7 @@ import '../llm/model_descriptor.dart';
 import '../llm/model_routes.dart';
 import '../llm/output_spec.dart' show reportedCostOf;
 import '../media/image_processing_workspace_service.dart';
+import '../media/layer_quality_validator.dart';
 import '../media/web_scraper_service.dart';
 import '../privacy/ai_consent_service.dart';
 import 'ai_rename_agent.dart';

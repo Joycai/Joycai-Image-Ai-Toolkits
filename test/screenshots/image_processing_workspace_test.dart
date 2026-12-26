@@ -191,6 +191,7 @@ class _PaintedImages extends ImageProcessingService {
     required int modelId,
     required bool Function() cancelled,
     String correction = '',
+    ImageProcessingSize imageSize = ImageProcessingSize.s2k,
     ImageProcessingExecution? execution,
   }) async {
     if (pause case final gate?) {

@@ -125,7 +125,7 @@ class AppState extends ChangeNotifier {
       taskListState = TaskListState(database: database),
       modelListState = ModelListState(database: database),
       uiPrefs = UiPrefs(database: database) {
-    imageProcessingState = ImageProcessingState(taskQueue);
+    imageProcessingState = ImageProcessingState(taskQueue, database: database);
     mcpServer = McpServerState(queue: taskQueue, database: database);
     // Wire up logs
     galleryState.onLog = addLog;
@@ -520,6 +520,33 @@ class AppState extends ChangeNotifier {
           ),
         );
       }
+    }
+    return options;
+  }
+
+  /// Multimodal chat models eligible for optional Stage 1 character analysis.
+  List<CharacterVisionModel> get characterVisionModels {
+    final options = <CharacterVisionModel>[];
+    for (final model in _chatModels) {
+      final id = model.id;
+      final channel = _channels.where((c) => c.id == model.channelId).firstOrNull;
+      if (id == null || channel == null) continue;
+      final route = RoutedChannel.forModel(channel, model);
+      if (route.missing) continue;
+      final descriptor = LLMDispatcher.descriptorFor(
+        channelType: route.channelType,
+        modelId: model.modelId,
+        tag: model.tag,
+        wireProtocol: route.wireProtocol,
+      );
+      if (!descriptor.acceptsImageInput) continue;
+      options.add(
+        CharacterVisionModel(
+          id: id,
+          model: model.modelName.isEmpty ? model.modelId : model.modelName,
+          channel: channel.displayName,
+        ),
+      );
     }
     return options;
   }

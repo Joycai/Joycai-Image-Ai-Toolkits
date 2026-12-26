@@ -97,8 +97,11 @@ class _LayerCanvasPageState extends State<LayerCanvasPage> {
   Future<void> _readBaseSize() async {
     final base = _set.base;
     Size? size;
-    if (base != null) {
-      final meta = await ImageMetadataService().readNow(base.path);
+    final sourcePath =
+        base?.path ??
+        (_set.overlays.every((l) => l.box == null) ? _set.layers.firstOrNull?.path : null);
+    if (sourcePath != null) {
+      final meta = await ImageMetadataService().readNow(sourcePath);
       if (meta != null && meta.width > 0 && meta.height > 0) {
         size = Size(meta.width.toDouble(), meta.height.toDouble());
       }

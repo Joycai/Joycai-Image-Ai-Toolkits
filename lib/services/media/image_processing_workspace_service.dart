@@ -11,6 +11,7 @@ import '../db/database_service.dart';
 import '../llm/generation/generation_request.dart';
 import '../llm/llm_service.dart';
 import '../llm/llm_types.dart';
+import 'character_part_presets.dart';
 
 /// One configured request per target. This makes a rerun independent of the
 /// provider's output ordering and prevents it from replacing adjacent layers.
@@ -29,35 +30,50 @@ class ImageProcessingService {
     required int modelId,
     required bool Function() cancelled,
     String correction = '',
+    ImageProcessingSize imageSize = ImageProcessingSize.s2k,
     ImageProcessingExecution? execution,
   }) async {
     final attachments = await compute(_references, (source.png, target.pins));
     if (cancelled()) throw const LLMCancelled();
-    final subjects = target.removeSubjects.map((subject) => '• $subject').join('\n');
-    final prompt = target.isBackground
-        ? 'Return just the reconstructed background as one opaque image. '
-              'Remove these foreground elements and fill the areas they hid:\n$subjects'
-        : 'Extract only this subject as one transparent PNG, with real alpha. '
-              'Keep the subject appearance and remove all other pixels, including any '
-              'unrelated shadows. Subject: ${target.subject}';
-    final marked = target.pins.isEmpty
-        ? ''
-        : '\nThe second reference shows point markers for the subject only. '
-              'Work from the unmarked first reference. Do not copy the markers.';
     final extra = correction.trim();
-    final ratio = _supportedRatio(source.width, source.height);
-    final message = LLMMessage(
-      role: LLMRole.user,
-      content:
+    final String fullPrompt;
+    if (target.isPreprocess) {
+      final basePrompt = target.promptOverride ?? kRemoveBgPrompt;
+      fullPrompt =
+          '$basePrompt\nOutput as a crisp RGBA PNG with a pure transparent background.'
+          '${extra.isEmpty ? '' : '\nAdditional user refinement: $extra'}';
+    } else if (target.promptOverride != null && target.promptOverride!.trim().isNotEmpty) {
+      fullPrompt =
+          '${target.promptOverride!.trim()}\n'
+          'Output as a crisp RGBA PNG with a pure transparent background.'
+          '${extra.isEmpty ? '' : '\nAdditional user refinement: $extra'}';
+    } else {
+      final subjects = target.removeSubjects.map((subject) => '• $subject').join('\n');
+      final prompt = target.isBackground
+          ? 'Return just the reconstructed background as one opaque image. '
+                'Remove these foreground elements and fill the areas they hid:\n$subjects'
+          : 'Extract only this subject as one transparent PNG, with real alpha. '
+                'Keep the subject appearance and remove all other pixels, including any '
+                'unrelated shadows. Subject: ${target.subject}';
+      final marked = target.pins.isEmpty
+          ? ''
+          : '\nThe second reference shows point markers for the subject only. '
+                'Work from the unmarked first reference. Do not copy the markers.';
+      fullPrompt =
           '$prompt\nUse the entire first reference as the canvas; keep its aspect ratio, '
           'orientation, framing, scale, and pixel-relative positions. Do not crop, center, '
           'zoom, add margins, or produce multiple images.$marked'
-          '${extra.isEmpty ? '' : '\nCorrection for this output: $extra'}',
+          '${extra.isEmpty ? '' : '\nCorrection for this output: $extra'}';
+    }
+    final ratio = _supportedRatio(source.width, source.height);
+    final message = LLMMessage(
+      role: LLMRole.user,
+      content: fullPrompt,
       attachments: [for (final bytes in attachments) LLMAttachment.fromBytes(bytes, 'image/png')],
     );
     final options = <String, dynamic>{
       'outputFormat': 'png',
-      'imageSize': '2K',
+      'imageSize': imageSize.apiValue,
       'aspectRatio': ?ratio,
       ...?execution?.intent.legacyOptions,
       'background': target.isBackground ? 'opaque' : 'transparent',
@@ -125,12 +141,14 @@ Future<ImageProcessingSource> _loadSource(String path) async {
   final image = img.bakeOrientation(
     _decode(await file.readAsBytes(), ImageProcessingFailure.invalidSource),
   );
+  final hasTransparency = image.hasAlpha && image.any((pixel) => pixel.a < image.maxChannelValue);
   return ImageProcessingSource(
     path: p.normalize(p.absolute(path)),
     name: p.basename(path),
     width: image.width,
     height: image.height,
     png: img.encodePng(image),
+    hasTransparency: hasTransparency,
   );
 }
 

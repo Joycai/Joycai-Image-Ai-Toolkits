@@ -39,12 +39,12 @@ class _ProcessingPreview extends StatelessWidget {
               label: draft.composite ? l10n.ipComposite : l10n.ipResult,
               emptyLabel: l10n.ipEmptyResult,
               source: source,
-              images: [
-                if (draft.composite)
-                  ...draft.results.map((r) => r.png)
-                else if (draft.results.isNotEmpty)
-                  draft.results[draft.selected].png,
-              ],
+              images: draft.composite
+                  ? [
+                      for (final r in draft.results)
+                        if (!draft.hiddenSlots.contains(r.target.slot)) r.png,
+                    ]
+                  : [if (draft.results.isNotEmpty) draft.results[draft.selected].png],
               checkerboard: true,
             ),
           ),
@@ -197,6 +197,9 @@ class _ProcessingTile extends StatelessWidget {
     required this.label,
     required this.selected,
     this.version,
+    this.quality,
+    this.visible,
+    this.onToggleVisibility,
     this.onTap,
   });
 
@@ -204,10 +207,14 @@ class _ProcessingTile extends StatelessWidget {
   final String label;
   final bool selected;
   final int? version;
+  final LayerQualityReport? quality;
+  final bool? visible;
+  final VoidCallback? onToggleVisibility;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     final colors = Theme.of(context).colorScheme;
     return Semantics(
       selected: selected,
@@ -239,9 +246,38 @@ class _ProcessingTile extends StatelessWidget {
             ),
             const SizedBox(width: AppSpace.s6),
             Expanded(child: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis)),
+            if (quality case final q? when q.hasWarnings) ...[
+              const SizedBox(width: AppSpace.s4),
+              Tooltip(
+                message: _qualityMessages(l10n, q).join(' '),
+                child: Container(
+                  padding: const EdgeInsets.all(2),
+                  decoration: BoxDecoration(
+                    color: context.semantic.warningContainer,
+                    borderRadius: BorderRadius.circular(AppRadius.xs),
+                  ),
+                  child: Icon(
+                    Icons.warning_amber_rounded,
+                    size: AppSize.iconSm,
+                    color: context.semantic.onWarningContainer,
+                  ),
+                ),
+              ),
+            ],
             if (version != null) ...[
               const SizedBox(width: AppSpace.s4),
               Text('v$version', style: Theme.of(context).textTheme.labelSmall),
+            ],
+            if (onToggleVisibility != null) ...[
+              const SizedBox(width: AppSpace.s4),
+              AppIconButton(
+                icon: (visible ?? true) ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                tooltip: l10n.ipToggleLayerVisibility,
+                outlined: false,
+                size: AppSize.control,
+                color: (visible ?? true) ? null : colors.outline,
+                onPressed: onToggleVisibility,
+              ),
             ],
             if (selected) ...[
               const SizedBox(width: AppSpace.s4),

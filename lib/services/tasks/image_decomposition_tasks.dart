@@ -70,6 +70,12 @@ extension ImageDecompositionQueue on TaskQueueService {
     String? workspaceId,
     String? baseId,
     bool single = false,
+    ImageProcessingSize imageSize = ImageProcessingSize.s2k,
+    bool removeBgFirst = false,
+    int concurrency = 1,
+    CharacterPartPreset? characterPreset,
+    CharacterLandmarks? landmarks,
+    bool landmarksDetected = false,
   }) => _serializeDecomposition(() async {
     await ready;
     final workspace = workspaceId ?? decompositionWorkspaceId(source);
@@ -88,7 +94,7 @@ extension ImageDecompositionQueue on TaskQueueService {
             decompositionSourceDigest(source)) {
       throw const DecompositionFailure('inputChanged');
     }
-    final (intent, route) = await _decompositionIntent(modelId, source, mode);
+    final (intent, route) = await _decompositionIntent(modelId, source, mode, imageSize: imageSize);
     final data = ImageDecompositionTaskData(
       workspaceId: workspace,
       sourceDigest: decompositionSourceDigest(source),
@@ -101,6 +107,12 @@ extension ImageDecompositionQueue on TaskQueueService {
       correction: correction.trim(),
       baseId: baseId,
       single: single,
+      imageSize: imageSize,
+      removeBgFirst: removeBgFirst,
+      concurrency: concurrency,
+      characterPreset: characterPreset,
+      landmarks: landmarks,
+      landmarksDetected: landmarksDetected,
     );
     final id = _uuid.v4();
     await addTask(
@@ -117,8 +129,9 @@ extension ImageDecompositionQueue on TaskQueueService {
   Future<(GenerationRequest, String)> _decompositionIntent(
     int modelId,
     ImageProcessingSource source,
-    ImageProcessingMode mode,
-  ) async {
+    ImageProcessingMode mode, {
+    ImageProcessingSize imageSize = ImageProcessingSize.s2k,
+  }) async {
     final model = (await _db.getModels()).where((model) => model.id == modelId).firstOrNull;
     final channelId = model?.channelId;
     final channel = channelId == null ? null : await _db.getChannel(channelId);
@@ -154,9 +167,9 @@ extension ImageDecompositionQueue on TaskQueueService {
       GenerationRequest(
         prompt: '',
         operation: GenerationOperation.editImage,
-        values: const {
-          'outputFormat': GenerationValue(GenerationValueKind.choice, 'png'),
-          'imageSize': GenerationValue(GenerationValueKind.choice, '2K'),
+        values: {
+          'outputFormat': const GenerationValue(GenerationValueKind.choice, 'png'),
+          'imageSize': GenerationValue(GenerationValueKind.choice, imageSize.apiValue),
         },
         media: [GenerationMedia(GenerationMediaRole.source, source.path)],
         modelId: model.modelId,
@@ -189,6 +202,7 @@ extension ImageDecompositionQueue on TaskQueueService {
         width: loaded.width,
         height: loaded.height,
         png: loaded.png,
+        hasTransparency: loaded.hasTransparency,
       );
     } on DecompositionFailure {
       rethrow;
@@ -262,6 +276,30 @@ extension ImageDecompositionQueue on TaskQueueService {
     return step.output == name && await _decompositionFileReady(name, task.readDecomposition());
   }
 
+  Future<String?> decompositionOutputPath(TaskItem task, DecompositionStep step) async {
+    if (!await decompositionOutputAvailable(task, step)) return null;
+    final name = _decompositionFilename(task.id, step);
+    return (await _decompositionFile(name)).path;
+  }
+
+  Future<Uint8List?> decompositionCleanSourceBytes(TaskItem task) async {
+    try {
+      final data = task.readDecomposition();
+      for (final (i, target) in data.targets.indexed) {
+        if (target.isPreprocess && data.steps[i].status == DecompositionStepStatus.saved) {
+          return await decompositionOutput(task, data.steps[i]);
+        }
+      }
+      if (data.single && data.baseId != null) {
+        final clean = await _resolveCleanSource(task, data);
+        if (clean != null) return clean.png;
+      }
+    } on Object {
+      return null;
+    }
+    return null;
+  }
+
   Future<bool> _decompositionFileReady(String name, ImageDecompositionTaskData data) async {
     try {
       final file = await (await _decompositionFile(name)).open();
@@ -298,7 +336,7 @@ extension ImageDecompositionQueue on TaskQueueService {
     }
     await saved;
     task.parameters[ImageDecompositionTaskData.key] = encoded;
-    task.progress = data.completed / data.steps.length;
+    task.progress = data.finished / data.steps.length;
     _emit(task.id, TaskEventType.progress, task.progress);
     _notify();
   }
@@ -356,7 +394,7 @@ extension ImageDecompositionQueue on TaskQueueService {
       final original = task.decomposition;
       if (original == null || original.disposition == DecompositionDisposition.discarded) return;
       final data = await _reconcileDecomposition(task);
-      if (task.status == TaskStatus.completed && data.completed == data.steps.length) return;
+      if (task.status == TaskStatus.completed && data.allFinished) return;
       final rows = await decompositionHistory(workspaceId: data.workspaceId);
       if (rows.any(
         (row) =>
@@ -400,10 +438,48 @@ extension ImageDecompositionQueue on TaskQueueService {
     });
   }
 
+  Future<ImageProcessingSource?> _resolveCleanSource(
+    TaskItem task,
+    ImageDecompositionTaskData data,
+  ) async {
+    final rows = await decompositionHistory(workspaceId: data.workspaceId);
+    final byId = {for (final row in rows) row.id: row};
+    final visited = <String>{task.id};
+    for (
+      var id = data.baseId;
+      id != null && visited.add(id);
+      id = byId[id]?.decomposition?.baseId
+    ) {
+      final ancestor = byId[id];
+      final ancestorData = ancestor?.decomposition;
+      if (ancestor == null || ancestorData == null) continue;
+      if (ancestorData.single) continue;
+      for (final (i, target) in ancestorData.targets.indexed) {
+        if (!target.isPreprocess) continue;
+        final step = ancestorData.steps[i];
+        if (step.status != DecompositionStepStatus.saved) {
+          throw const DecompositionFailure('outputMissing');
+        }
+        final bytes = await decompositionOutput(ancestor, step);
+        if (bytes == null) throw const DecompositionFailure('outputMissing');
+        return ImageProcessingSource(
+          path: '',
+          name: data.sourceName,
+          width: data.width,
+          height: data.height,
+          png: bytes,
+          hasTransparency: true,
+        );
+      }
+      return null;
+    }
+    return null;
+  }
+
   Future<void> _runDecomposition(TaskItem task) async {
     var data = await _reconcileDecomposition(task);
     _checkDecompositionBase(data, await decompositionHistory(workspaceId: data.workspaceId));
-    if (data.completed == data.steps.length) return;
+    if (data.allFinished) return;
     if (data.needsConfirmation) {
       throw DecompositionFailure(
         data.steps.firstWhere((s) => s.needsConfirmation).error ?? 'outcomeUnknown',
@@ -415,38 +491,84 @@ extension ImageDecompositionQueue on TaskQueueService {
     }
     final cancelled = _cancellationProbe(task);
     final source = await _loadDecompositionSource(intent, data);
-    Future<void> checkpoint(int index, DecompositionStep step) async {
-      final next = data.update(steps: [...data.steps]..[index] = step);
-      await _saveDecomposition(task, next);
-      data = next;
+    var activeSource = source;
+    if (data.single && data.mode == ImageProcessingMode.characterParts && data.baseId != null) {
+      final clean = await _resolveCleanSource(task, data);
+      if (clean != null) activeSource = clean;
+    }
+    var checkpointChain = Future<void>.value();
+    final savedLayerBytes = <int, Uint8List>{};
+    Future<void> checkpoint(int index, DecompositionStep step) {
+      final op = checkpointChain.then((_) async {
+        final next = data.update(steps: [...data.steps]..[index] = step);
+        await _saveDecomposition(task, next);
+        data = next;
+      });
+      checkpointChain = op.then((_) {}, onError: (Object _, StackTrace _) {});
+      return op;
     }
 
-    for (final (index, target) in data.targets.indexed) {
-      if (data.steps[index].status == DecompositionStepStatus.saved) continue;
+    Object? fatalError;
+    String? lastSkippedError;
+    DateTime? backoffUntil;
+
+    void extendBackoff(Duration delay) {
+      final target = DateTime.now().add(delay);
+      if (backoffUntil == null || target.isAfter(backoffUntil!)) {
+        backoffUntil = target;
+      }
+    }
+
+    Future<void> waitForCooldown() async {
+      while (true) {
+        if (cancelled()) throw const LLMCancelled();
+        if (fatalError != null) return;
+        final until = backoffUntil;
+        if (until == null) return;
+        final remaining = until.difference(DateTime.now());
+        if (remaining <= Duration.zero) return;
+        await cancellableSleep(remaining, () => cancelled() || fatalError != null);
+      }
+    }
+
+    Future<void> runIndex(int index) async {
+      final target = data.targets[index];
+      var attempt = data.steps[index].attempt;
       for (var retry = 0; ; retry++) {
         if (cancelled()) throw const LLMCancelled();
+        if (fatalError != null) return;
+        await waitForCooldown();
+        if (cancelled()) throw const LLMCancelled();
+        if (fatalError != null) return;
+        attempt++;
         final step = DecompositionStep(
           target.slot,
           status: DecompositionStepStatus.sending,
-          attempt: data.steps[index].attempt + 1,
+          attempt: attempt,
         );
         final name = _decompositionFilename(task.id, step);
         final file = await _decompositionFile(name);
         if (cancelled()) throw const LLMCancelled();
+        if (fatalError != null) return;
         task.addLog('Image processing slot ${step.slot}, attempt ${step.attempt}.');
         await checkpoint(index, step);
         if (cancelled()) {
           await checkpoint(index, DecompositionStep(step.slot, attempt: step.attempt));
           throw const LLMCancelled();
         }
+        if (fatalError != null) {
+          await checkpoint(index, DecompositionStep(step.slot, attempt: step.attempt));
+          return;
+        }
         Uint8List result;
         try {
           result = await _imageProcessing.process(
-            source: source,
+            source: target.isPreprocess ? source : activeSource,
             target: target,
             modelId: intent.modelRowId!,
             cancelled: cancelled,
-            correction: data.correction,
+            correction: target.isPreprocess ? '' : data.correction,
+            imageSize: data.imageSize,
             execution: (
               intent: intent,
               routeDigest: data.routeDigest,
@@ -469,14 +591,51 @@ extension ImageDecompositionQueue on TaskQueueService {
             ),
           );
           final delay = safe && retry < 2 ? LLMService.retryDelayFor(error, retry + 1) : null;
-          if (delay == null) throw DecompositionFailure(code);
+          if (delay == null) {
+            if (error is! LLMCancelled && !cancelled() && target.optional && !data.single) {
+              lastSkippedError = code;
+              await checkpoint(
+                index,
+                DecompositionStep(
+                  step.slot,
+                  attempt: step.attempt,
+                  status: DecompositionStepStatus.skipped,
+                  error: code,
+                ),
+              );
+              task.addLog('Optional slot ${step.slot} skipped ($code).');
+              return;
+            }
+            throw DecompositionFailure(code);
+          }
+          if (cancelled()) throw const LLMCancelled();
+          if (fatalError != null) return;
+          extendBackoff(delay);
           task.addLog('Slot ${step.slot} was rejected before acceptance. Retrying after backoff.');
-          await cancellableSleep(delay, cancelled);
           continue;
         }
-        // A full response that beat cancellation is still safe to keep. No
-        // subsequent request can start once the cancellation flag has fired.
+        // A full response that beat cancellation or a sibling failure is still
+        // safe to keep. No subsequent request can start once stopping.
         await _media.saveResult(result, file.path, allowFallback: false);
+        LayerQualityReport? quality;
+        if (data.mode == ImageProcessingMode.characterParts &&
+            !target.isPreprocess &&
+            target.partKind != null) {
+          try {
+            quality = await LayerQualityValidator.validatePart(
+              sourcePng: activeSource.png,
+              layerPng: result,
+              partKind: target.partKind!,
+              role: target.role,
+              detectedLandmarks: data.landmarksDetected ? data.landmarks : null,
+            );
+          } on Object catch (error) {
+            debugPrint('Layer QA failed for slot ${step.slot}: $error');
+          }
+          if (target.partKind != CharacterPartKind.generatedDiff) {
+            savedLayerBytes[index] = result;
+          }
+        }
         await checkpoint(
           index,
           DecompositionStep(
@@ -484,9 +643,117 @@ extension ImageDecompositionQueue on TaskQueueService {
             status: DecompositionStepStatus.saved,
             attempt: step.attempt,
             output: name,
+            quality: quality,
           ),
         );
-        break;
+        if (target.isPreprocess) {
+          activeSource = ImageProcessingSource(
+            path: '',
+            name: data.sourceName,
+            width: data.width,
+            height: data.height,
+            png: result,
+            hasTransparency: true,
+          );
+        }
+        return;
+      }
+    }
+
+    int? preprocessIndex;
+    final pendingIndices = <int>[];
+    for (final (index, target) in data.targets.indexed) {
+      final existingStep = data.steps[index];
+      if (existingStep.status == DecompositionStepStatus.skipped) {
+        lastSkippedError ??= existingStep.error;
+        continue;
+      }
+      if (existingStep.status == DecompositionStepStatus.saved) {
+        if (target.isPreprocess) {
+          final bytes = await decompositionOutput(task, existingStep);
+          if (bytes == null) throw const DecompositionFailure('outputMissing');
+          activeSource = ImageProcessingSource(
+            path: '',
+            name: data.sourceName,
+            width: data.width,
+            height: data.height,
+            png: bytes,
+            hasTransparency: true,
+          );
+        }
+        continue;
+      }
+      if (target.isPreprocess) {
+        preprocessIndex = index;
+      } else {
+        pendingIndices.add(index);
+      }
+    }
+
+    if (preprocessIndex != null) {
+      await runIndex(preprocessIndex);
+    }
+    if (pendingIndices.isNotEmpty) {
+      final workerCount = data.concurrency.clamp(1, pendingIndices.length);
+      var cursor = 0;
+      Future<void> worker() async {
+        while (true) {
+          if (cancelled()) {
+            fatalError ??= const LLMCancelled();
+            return;
+          }
+          if (fatalError != null || cursor >= pendingIndices.length) return;
+          final index = pendingIndices[cursor++];
+          try {
+            await runIndex(index);
+          } on Object catch (error) {
+            fatalError ??= error;
+            return;
+          }
+        }
+      }
+
+      if (workerCount == 1) {
+        await worker();
+      } else {
+        await Future.wait(List.generate(workerCount, (_) => worker()));
+      }
+    }
+    if (fatalError != null) throw fatalError!;
+    if (cancelled()) throw const LLMCancelled();
+    if (data.savedNonPreprocessCount == 0) {
+      throw DecompositionFailure(lastSkippedError ?? 'generationFailed');
+    }
+    if (data.mode == ImageProcessingMode.characterParts &&
+        !data.single &&
+        activeSource.hasTransparency) {
+      final layerPngs = <Uint8List>[];
+      for (final (index, target) in data.targets.indexed) {
+        final step = data.steps[index];
+        if (step.status != DecompositionStepStatus.saved ||
+            target.isPreprocess ||
+            target.partKind == CharacterPartKind.generatedDiff) {
+          continue;
+        }
+        final bytes = savedLayerBytes[index] ?? await decompositionOutput(task, step);
+        if (bytes != null) layerPngs.add(bytes);
+      }
+      if (layerPngs.isNotEmpty) {
+        try {
+          final coverage = await LayerQualityValidator.validateCompositeCoverage(
+            sourcePng: activeSource.png,
+            sourceHasTransparency: activeSource.hasTransparency,
+            layerPngs: layerPngs,
+          );
+          if (coverage != null) {
+            await checkpointChain;
+            final next = data.update(compositeCoverage: coverage);
+            await _saveDecomposition(task, next);
+            data = next;
+          }
+        } on Object catch (error) {
+          debugPrint('Composite coverage QA failed for ${task.id}: $error');
+        }
       }
     }
   }
@@ -529,7 +796,14 @@ extension ImageDecompositionQueue on TaskQueueService {
     }
     final data = await _reconcileDecomposition(task);
     if (data.disposition != DecompositionDisposition.open) return;
-    if (data.completed != data.steps.length) throw const DecompositionFailure('outputMissing');
+    if (!data.allFinished ||
+        !data.steps.indexed.any(
+          (entry) =>
+              entry.$2.status == DecompositionStepStatus.saved &&
+              !data.targets[entry.$1].isPreprocess,
+        )) {
+      throw const DecompositionFailure('outputMissing');
+    }
     final rows = await decompositionHistory(workspaceId: data.workspaceId);
     _checkDecompositionBase(data, rows);
     final before = Map<String, dynamic>.of(task.parameters);

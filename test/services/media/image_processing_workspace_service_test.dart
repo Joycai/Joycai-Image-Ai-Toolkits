@@ -138,6 +138,56 @@ void main() {
     await expectLater(run(), throwsA(isA<LLMCancelled>()));
     expect(calls, 1);
   });
+
+  test('detects source transparency and sends promptOverride/isPreprocess with 1K size', () async {
+    final transparentSourcePath = '${folder.path}/transparent.png';
+    await File(transparentSourcePath).writeAsBytes(transparent);
+    final transparentSource = await ImageProcessingService().loadSource(transparentSourcePath);
+    expect(source.hasTransparency, isFalse);
+    expect(transparentSource.hasTransparency, isTrue);
+
+    final preprocess = ImageProcessingTarget(
+      slot: 0,
+      subject: 'clean_source',
+      role: 'clean_source',
+      isPreprocess: true,
+    );
+    final part = ImageProcessingTarget(
+      slot: 1,
+      subject: 'Back hair',
+      role: 'back_hair',
+      promptOverride: 'CUSTOM PART PROMPT',
+    );
+    final prompts = <String>[];
+    final sizes = <Object?>[];
+    final service = ImageProcessingService(
+      request: (_, message, options, _) async {
+        prompts.add(message.content);
+        sizes.add(options['imageSize']);
+        return [transparent];
+      },
+    );
+    await service.process(
+      source: source,
+      target: preprocess,
+      modelId: 17,
+      imageSize: ImageProcessingSize.s1k,
+      cancelled: () => false,
+    );
+    await service.process(
+      source: transparentSource,
+      target: part,
+      modelId: 17,
+      imageSize: ImageProcessingSize.s1k,
+      correction: 'More shadow',
+      cancelled: () => false,
+    );
+    expect(sizes, ['1K', '1K']);
+    expect(prompts[0], contains('Isolate the anime character cleanly'));
+    expect(prompts[0], contains('pure transparent background'));
+    expect(prompts[1], contains('CUSTOM PART PROMPT'));
+    expect(prompts[1], contains('Additional user refinement: More shadow'));
+  });
 }
 
 Uint8List _png(int width, int height, {bool opaque = false}) {

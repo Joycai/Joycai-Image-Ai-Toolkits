@@ -7440,6 +7440,159 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get ipConfirmResend => '重新发送';
+
+  @override
+  String get ipCharacterParts => '角色拆层';
+
+  @override
+  String get ipPreset => '拆解预设';
+
+  @override
+  String get ipPresetDetailed => '精细部件（10–12层）';
+
+  @override
+  String get ipPresetLight => '轻量核心（4–6层）';
+
+  @override
+  String get ipImageSize => '输出分辨率';
+
+  @override
+  String get ipRemoveBgFirst => '先抠除背景';
+
+  @override
+  String get ipTransparentDetected => '已检测到透明背景，默认跳过预处理抠图。';
+
+  @override
+  String get ipIncludeTwinTails => '拆分双马尾 / 长侧发';
+
+  @override
+  String get ipIncludeExpressions => '生成闭眼与张嘴差分';
+
+  @override
+  String get ipPartsList => '部件清单';
+
+  @override
+  String get ipAddCustomPart => '添加自定义部件';
+
+  @override
+  String get ipCustomPartDefault => '配饰';
+
+  @override
+  String get ipPartOptionalTag => '可选';
+
+  @override
+  String get ipPartCleanSource => '去背源图';
+
+  @override
+  String get ipPartBackHair => '后发';
+
+  @override
+  String get ipPartTwinTailL => '左双马尾 / 侧发';
+
+  @override
+  String get ipPartTwinTailR => '右双马尾 / 侧发';
+
+  @override
+  String get ipPartBody => '身体 / 服装';
+
+  @override
+  String get ipPartHeadBase => '脸部基底';
+
+  @override
+  String get ipPartEyeL => '左眼';
+
+  @override
+  String get ipPartEyeR => '右眼';
+
+  @override
+  String get ipPartEyeClosed => '闭眼差分';
+
+  @override
+  String get ipPartEyebrows => '眉毛';
+
+  @override
+  String get ipPartMouth => '闭嘴';
+
+  @override
+  String get ipPartMouthOpen => '张嘴差分';
+
+  @override
+  String get ipPartFrontHair => '前刘海 / 鬓角';
+
+  @override
+  String get ipToggleLayerVisibility => '切换图层可见性';
+
+  @override
+  String get ipQualityWarning => '质量提示';
+
+  @override
+  String get ipQualityPassed => '质量校验已通过';
+
+  @override
+  String ipQualityInteriorHole(int percent) {
+    return '检测到内部封闭透明空洞（约占图层面积 $percent%）。';
+  }
+
+  @override
+  String ipQualityAlignmentMismatch(int mae) {
+    return '可见像素与原图存在偏差（RGB 误差 $mae）。';
+  }
+
+  @override
+  String get ipQualityAlignmentOutside => '可见像素大部分落在原图角色轮廓之外。';
+
+  @override
+  String get ipQualityPositionDrift => '部件位置偏离预期五官区域。';
+
+  @override
+  String ipQualityLowCoverage(int percent) {
+    return '合成图层仅覆盖角色轮廓的 $percent%，可能存在缺漏。';
+  }
+
+  @override
+  String get ipGuidedRetry => '引导重绘此层';
+
+  @override
+  String get ipVisionModel => '视觉分析模型（可选）';
+
+  @override
+  String get ipNoVisionModel => '无可用多模态对话模型';
+
+  @override
+  String get ipAnalyzeCharacter => '识别特征与锚点';
+
+  @override
+  String get ipAnalyzingCharacter => '正在识别角色特征…';
+
+  @override
+  String get ipLandmarksDetected => '已识别五官锚点，已开启位置偏移校验。';
+
+  @override
+  String get ipAnalysisFallback => '锚点解析失败，已回退至默认胸像坐标。';
+
+  @override
+  String get ipExportKomaRigBundle => '导出 KomaRig 资产包';
+
+  @override
+  String ipExportBundleSuccess(int count) {
+    return '已导出 $count 个部件图层与 rig.model.json。';
+  }
+
+  @override
+  String get ipOpenLayerCanvas => '图层画布';
+
+  @override
+  String get ipConcurrency => '并发数';
+
+  @override
+  String ipRequestCountConcurrentHint(int count, int concurrency) {
+    return '本次将发起 $count 次模型请求（最多 $concurrency 个并发）。';
+  }
+
+  @override
+  String ipRequestCountHint(int count) {
+    return '本次将顺序发起 $count 次模型请求。';
+  }
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -14879,4 +15032,157 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get ipConfirmResend => '重新傳送';
+
+  @override
+  String get ipCharacterParts => '角色拆層';
+
+  @override
+  String get ipPreset => '拆解預設';
+
+  @override
+  String get ipPresetDetailed => '精細部件（10–12層）';
+
+  @override
+  String get ipPresetLight => '輕量核心（4–6層）';
+
+  @override
+  String get ipImageSize => '輸出解析度';
+
+  @override
+  String get ipRemoveBgFirst => '先去背處理';
+
+  @override
+  String get ipTransparentDetected => '已偵測到透明背景，預設略過前處理去背。';
+
+  @override
+  String get ipIncludeTwinTails => '拆分雙馬尾 / 長側髮';
+
+  @override
+  String get ipIncludeExpressions => '產生閉眼與張嘴差分';
+
+  @override
+  String get ipPartsList => '部件清單';
+
+  @override
+  String get ipAddCustomPart => '新增自訂部件';
+
+  @override
+  String get ipCustomPartDefault => '配飾';
+
+  @override
+  String get ipPartOptionalTag => '選填';
+
+  @override
+  String get ipPartCleanSource => '去背原圖';
+
+  @override
+  String get ipPartBackHair => '後髮';
+
+  @override
+  String get ipPartTwinTailL => '左雙馬尾 / 側髮';
+
+  @override
+  String get ipPartTwinTailR => '右雙馬尾 / 側髮';
+
+  @override
+  String get ipPartBody => '身體 / 服裝';
+
+  @override
+  String get ipPartHeadBase => '臉部基底';
+
+  @override
+  String get ipPartEyeL => '左眼';
+
+  @override
+  String get ipPartEyeR => '右眼';
+
+  @override
+  String get ipPartEyeClosed => '閉眼差分';
+
+  @override
+  String get ipPartEyebrows => '眉毛';
+
+  @override
+  String get ipPartMouth => '閉嘴';
+
+  @override
+  String get ipPartMouthOpen => '張嘴差分';
+
+  @override
+  String get ipPartFrontHair => '前瀏海 / 鬢角';
+
+  @override
+  String get ipToggleLayerVisibility => '切換圖層可見性';
+
+  @override
+  String get ipQualityWarning => '品質提示';
+
+  @override
+  String get ipQualityPassed => '品質校驗已通過';
+
+  @override
+  String ipQualityInteriorHole(int percent) {
+    return '偵測到內部封閉透明空洞（約佔圖層面積 $percent%）。';
+  }
+
+  @override
+  String ipQualityAlignmentMismatch(int mae) {
+    return '可見像素與原圖存在偏差（RGB 誤差 $mae）。';
+  }
+
+  @override
+  String get ipQualityAlignmentOutside => '可見像素大部分落在原圖角色輪廓之外。';
+
+  @override
+  String get ipQualityPositionDrift => '部件位置偏離預期五官區域。';
+
+  @override
+  String ipQualityLowCoverage(int percent) {
+    return '合成圖層僅覆蓋角色輪廓的 $percent%，可能存在缺漏。';
+  }
+
+  @override
+  String get ipGuidedRetry => '引導重繪此層';
+
+  @override
+  String get ipVisionModel => '視覺分析模型（選填）';
+
+  @override
+  String get ipNoVisionModel => '無可用多模態對話模型';
+
+  @override
+  String get ipAnalyzeCharacter => '偵測特徵與錨點';
+
+  @override
+  String get ipAnalyzingCharacter => '正在辨識角色特徵…';
+
+  @override
+  String get ipLandmarksDetected => '已偵測五官錨點，已啟用位置偏移校驗。';
+
+  @override
+  String get ipAnalysisFallback => '錨點解析失敗，已回退至預設胸像座標。';
+
+  @override
+  String get ipExportKomaRigBundle => '匯出 KomaRig 資產包';
+
+  @override
+  String ipExportBundleSuccess(int count) {
+    return '已匯出 $count 個部件圖層與 rig.model.json。';
+  }
+
+  @override
+  String get ipOpenLayerCanvas => '圖層畫布';
+
+  @override
+  String get ipConcurrency => '並行數';
+
+  @override
+  String ipRequestCountConcurrentHint(int count, int concurrency) {
+    return '本次將發送 $count 次模型請求（最多 $concurrency 個並行）。';
+  }
+
+  @override
+  String ipRequestCountHint(int count) {
+    return '本次將依序發送 $count 次模型請求。';
+  }
 }

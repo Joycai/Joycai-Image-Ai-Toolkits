@@ -7741,4 +7741,160 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ipConfirmResend => 'Resend step';
+
+  @override
+  String get ipCharacterParts => 'Character parts';
+
+  @override
+  String get ipPreset => 'Split preset';
+
+  @override
+  String get ipPresetDetailed => 'Detailed (10–12 parts)';
+
+  @override
+  String get ipPresetLight => 'Light (4–6 parts)';
+
+  @override
+  String get ipImageSize => 'Output resolution';
+
+  @override
+  String get ipRemoveBgFirst => 'Isolate background first';
+
+  @override
+  String get ipTransparentDetected =>
+      'Transparent background detected; pre-isolation skipped by default.';
+
+  @override
+  String get ipIncludeTwinTails => 'Twin-tails / long side hair';
+
+  @override
+  String get ipIncludeExpressions => 'Closed-eye & open-mouth diffs';
+
+  @override
+  String get ipPartsList => 'Parts list';
+
+  @override
+  String get ipAddCustomPart => 'Add custom part';
+
+  @override
+  String get ipCustomPartDefault => 'Accessory';
+
+  @override
+  String get ipPartOptionalTag => 'Optional';
+
+  @override
+  String get ipPartCleanSource => 'Clean source';
+
+  @override
+  String get ipPartBackHair => 'Back hair';
+
+  @override
+  String get ipPartTwinTailL => 'Left twin-tail';
+
+  @override
+  String get ipPartTwinTailR => 'Right twin-tail';
+
+  @override
+  String get ipPartBody => 'Body / outfit';
+
+  @override
+  String get ipPartHeadBase => 'Head base';
+
+  @override
+  String get ipPartEyeL => 'Left eye';
+
+  @override
+  String get ipPartEyeR => 'Right eye';
+
+  @override
+  String get ipPartEyeClosed => 'Closed eyes';
+
+  @override
+  String get ipPartEyebrows => 'Eyebrows';
+
+  @override
+  String get ipPartMouth => 'Mouth (closed)';
+
+  @override
+  String get ipPartMouthOpen => 'Mouth (open)';
+
+  @override
+  String get ipPartFrontHair => 'Front hair';
+
+  @override
+  String get ipToggleLayerVisibility => 'Toggle layer visibility';
+
+  @override
+  String get ipQualityWarning => 'Quality warning';
+
+  @override
+  String get ipQualityPassed => 'Quality checks passed';
+
+  @override
+  String ipQualityInteriorHole(int percent) {
+    return 'Enclosed transparent hole detected (~$percent% of layer area).';
+  }
+
+  @override
+  String ipQualityAlignmentMismatch(int mae) {
+    return 'Visible pixels diverge from the source (RGB MAE $mae).';
+  }
+
+  @override
+  String get ipQualityAlignmentOutside =>
+      'Visible pixels fall mostly outside the source character silhouette.';
+
+  @override
+  String get ipQualityPositionDrift =>
+      'Part position drifted away from the expected facial region.';
+
+  @override
+  String ipQualityLowCoverage(int percent) {
+    return 'Composite layers cover only $percent% of the character silhouette.';
+  }
+
+  @override
+  String get ipGuidedRetry => 'Guided retry';
+
+  @override
+  String get ipVisionModel => 'Analysis model (optional)';
+
+  @override
+  String get ipNoVisionModel => 'No multimodal chat model';
+
+  @override
+  String get ipAnalyzeCharacter => 'Detect features & landmarks';
+
+  @override
+  String get ipAnalyzingCharacter => 'Analyzing character…';
+
+  @override
+  String get ipLandmarksDetected => 'Landmarks detected; facial position QA enabled.';
+
+  @override
+  String get ipAnalysisFallback => 'Could not parse landmarks; using default bust coordinates.';
+
+  @override
+  String get ipExportKomaRigBundle => 'Export KomaRig bundle';
+
+  @override
+  String ipExportBundleSuccess(int count) {
+    return 'Exported $count parts and rig.model.json.';
+  }
+
+  @override
+  String get ipOpenLayerCanvas => 'Layer canvas';
+
+  @override
+  String get ipConcurrency => 'Concurrency';
+
+  @override
+  String ipRequestCountConcurrentHint(int count, int concurrency) {
+    return 'Will send $count model requests (up to $concurrency in parallel).';
+  }
+
+  @override
+  String ipRequestCountHint(int count) {
+    return 'Will send $count model requests sequentially.';
+  }
 }
