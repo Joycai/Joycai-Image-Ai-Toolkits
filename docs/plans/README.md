@@ -1,5 +1,11 @@
 # 方案与审计台账
 
+## 第三轮重构 · PR 3 · 协议工具与文件名校验
+
+- OpenAI Responses 将请求构造、流事件组装和会话处理分开。`protocol.dart` 保留接口并重新导出图片、视频、传输及响应工具，既有协议仍可从原入口引用。
+- [Anthropic 历史测试](../../test/services/llm/anthropic_history_test.dart)直接检查并行工具结果、作者文本、签名与模型作用域，以及服务端工具回放时对原始历史的保护。
+- AI 重命名与文件夹操作共用 `WindowsNameRules` 的设备名和非法字符定义。文件夹先清理尾随点和空格，AI 文件名提案遇到这些后缀仍直接拒绝。
+
 ## 第三轮重构 · PR 2 · 图片处理状态和工作区组件
 
 - 图片处理草稿与工作区数据加载移入 `state/image_processing/`。`ImageProcessingState` 继续对外发布状态变更。
@@ -1121,8 +1127,8 @@ Android/iOS 实机验证；窄桌面截图不声称原生平台覆盖。既有�
 
 ### 大文件拆分（2026-09-16 欠账清扫之后）
 
-- `buildAnthropicHistory` 没有直接测试，只经 payload 测试间接覆盖（拆分前就是如此）。
-- **`llm_dispatcher.dart` 仍在 1500 行以上，刻意不拆**（唯一路由表，见上面 `2026-09-large-file-split` 一行）。
+- 已解决：第三轮 PR 3 补齐 `buildAnthropicHistory` 直接测试。
+- 第二轮已将 `llm_dispatcher.dart` 的执行辅助逻辑移入 `dispatch/`，保留唯一路由表。
   其余 1000–1500 行的文件这一轮拆过一遍（十五个），行数与留下的部分记在欠账清扫那一行指向的执行文档「施工记录」里。
 
 ### 需要真实 key 才能定论（来自端点审计第 3 节）

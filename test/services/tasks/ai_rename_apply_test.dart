@@ -123,6 +123,15 @@ void main() {
     expect(AiRenameAgent.isSafeFileName('bad:name.png', windows: true), isFalse);
   });
 
+  test('Windows proposals reject device stems and unsafe suffixes without trimming', () {
+    for (final name in ['com9.preview.png', 'LpT1.txt', 'safe.', 'safe ']) {
+      expect(AiRenameAgent.isSafeFileName(name, windows: true), isFalse, reason: name);
+      expect(AiRenameAgent.isSafeFileName(name, windows: false), isTrue, reason: name);
+    }
+    expect(AiRenameAgent.isSafeFileName('com10.png', windows: true), isTrue);
+    expect(AiRenameAgent.isSafeFileName('safe..png', windows: true), isFalse);
+  });
+
   test('a source that has gone is skipped, not thrown', () async {
     // Between the preview and the apply the file can be moved by anything on
     // the machine; the rest of the batch still has to land.
