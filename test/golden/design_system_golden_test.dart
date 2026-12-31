@@ -1,6 +1,8 @@
 @Tags(<String>['golden'])
 library;
 
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:joycai_image_ai_toolkits/core/app_effects.dart';
 import 'package:joycai_image_ai_toolkits/core/app_semantic_colors.dart';
@@ -56,9 +58,12 @@ void main() {
     home: child,
   );
 
+  // Text and icon rasterization on macOS differs from the Linux CI baseline.
+  final controlsDir = Platform.isMacOS ? 'goldens/macos' : 'goldens';
   for (final String presetName in const ['Blue', 'Orange']) {
     for (final Brightness brightness in Brightness.values) {
-      final String name = 'goldens/controls_${presetName.toLowerCase()}_${brightness.name}.png';
+      final String name =
+          '$controlsDir/controls_${presetName.toLowerCase()}_${brightness.name}.png';
       testWidgets('controls golden · $presetName ${brightness.name}', (tester) async {
         tester.view.physicalSize = const Size(640, 820);
         tester.view.devicePixelRatio = 1.0;
@@ -74,7 +79,7 @@ void main() {
         await tester.pumpAndSettle();
 
         await expectLater(find.byType(_ControlsSpecimen), matchesGoldenFile(name));
-      }, tags: 'controls_baseline_review');
+      });
     }
   }
 

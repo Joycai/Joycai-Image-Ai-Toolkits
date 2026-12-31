@@ -40,6 +40,43 @@ void action() {
     expect(metrics.estimatedMethods(source.replaceAll('\n', '\r\n')), expected);
   });
 
+  test('record results, spaced parameters and local helpers keep the enclosing span', () {
+    const source = '''
+Future<({String name, bool ok})> load({
+  required String name,
+
+  bool enabled = true,
+}) async {
+  bool active() {
+    return enabled;
+  }
+
+  return (name: name, ok: active());
+}
+(int, int) pair() {
+  return (1, 2);
+}
+''';
+    expect(metrics.estimatedMethods(source), [
+      (name: 'load', start: 1, lines: 11),
+      (name: 'pair', start: 12, lines: 3),
+    ]);
+  });
+
+  test('an arrow switch cannot absorb the next class closing brace', () {
+    const source = '''
+String label(int n) => switch (n) {
+  _ => 'other',
+};
+class Feature {
+  void run() {
+    print('ready');
+  }
+}
+''';
+    expect(metrics.estimatedMethods(source), [(name: 'run', start: 5, lines: 3)]);
+  });
+
   test('library sizes count the entry point and each part once, excluding imports', () {
     final sample = metrics.ArchitectureMetrics()
       ..lines.addAll({'app': 100, 'a': 40, 'b': 30, 'imported': 500})
@@ -51,21 +88,23 @@ void action() {
   final scan = metrics.scanArchitecture(includeMethods: true);
   final graph = scan.imports;
 
-  // Round 4 ceilings. Tighten after a sustained reduction. A renamed or moved
+  // Round 5 ceilings. Tighten after a sustained reduction. A renamed or moved
   // declaration does not need an exception, and small new files cost nothing.
   test('handwritten files and multipart libraries stay within size budgets', () {
     expect(scan.lines, isNotEmpty);
-    for (final (minimum, allowed) in [(800, 23), (1000, 8), (1200, 1), (1500, 0)]) {
+    for (final (minimum, allowed) in [(800, 21), (1000, 6), (1200, 1), (1500, 0)]) {
       _checkBudget('files', scan.lines, minimum, allowed);
     }
-    _checkBudget('libraries including parts', scan.libraryLinesWithParts, 2501, 0);
+    _checkBudget('libraries including parts', scan.libraryLinesWithParts, 2401, 0);
   });
 
   test('estimated long method counts stay within the reviewed bands', () {
     expect(scan.methods, isNotEmpty);
-    // Match the CLI's strictly-greater-than method thresholds.
-    _checkBudget('estimated methods', scan.methods, 151, 90);
-    _checkBudget('estimated methods', scan.methods, 301, 3);
+    // With record results and enclosing functions counted consistently, main
+    // (c3646d5) had 99 methods over 150 lines and 5 over 300. Round 5 has 92
+    // and 2 respectively. Use the CLI's strictly-greater-than thresholds.
+    _checkBudget('estimated methods', scan.methods, 151, 92);
+    _checkBudget('estimated methods', scan.methods, 301, 2);
   });
 
   test('consent policy and workflow executors do not import their hosts', () {
