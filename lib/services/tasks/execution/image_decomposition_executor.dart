@@ -266,7 +266,7 @@ class ImageDecompositionExecutor {
   }
 
   Future<void> execute(TaskItem task, bool Function() cancelled) async {
-    var data = await reconcile(task);
+    final data = await reconcile(task);
     checkBase(data, await decompositionHistory(workspaceId: data.workspaceId));
     if (data.allFinished) return;
     if (data.needsConfirmation) {
@@ -279,175 +279,229 @@ class ImageDecompositionExecutor {
       throw const DecompositionFailure('configurationChanged');
     }
     final source = await loadSource(intent, data);
-    var activeSource = source;
+    final run = _DecompositionRun(
+      executor: this,
+      task: task,
+      data: data,
+      intent: intent,
+      source: source,
+      cancelled: cancelled,
+    );
     if (data.single && data.mode == ImageProcessingMode.characterParts && data.baseId != null) {
-      final clean = await _resolveCleanSource(task, data);
-      if (clean != null) activeSource = clean;
+      run.activeSource = await _resolveCleanSource(task, data) ?? source;
     }
-    var checkpointChain = Future<void>.value();
-    final savedLayerBytes = <int, Uint8List>{};
-    Future<void> checkpoint(int index, DecompositionStep step) {
-      final op = checkpointChain.then((_) async {
-        final next = data.update(steps: [...data.steps]..[index] = step);
-        await saveCheckpoint(task, next);
-        data = next;
-      });
-      checkpointChain = op.then((_) {}, onError: (Object _, StackTrace _) {});
-      return op;
+    await run.execute();
+  }
+
+  void checkBase(ImageDecompositionTaskData data, List<TaskItem> rows) {
+    if (data.disposition == DecompositionDisposition.open &&
+        approvedDecomposition(rows, data.mode)?.id != data.baseId) {
+      throw const DecompositionFailure('baseChanged');
     }
+  }
+}
 
-    Object? fatalError;
-    String? lastSkippedError;
-    DateTime? backoffUntil;
+/// Shared by the workers of one execution only. A retry gets fresh cancellation,
+/// cooldown and checkpoint state even when the queue reuses the executor.
+class _DecompositionRun {
+  _DecompositionRun({
+    required this.executor,
+    required this.task,
+    required this.data,
+    required this.intent,
+    required this.source,
+    required this.cancelled,
+  }) : activeSource = source;
 
-    void extendBackoff(Duration delay) {
-      final target = DateTime.now().add(delay);
-      if (backoffUntil == null || target.isAfter(backoffUntil!)) {
-        backoffUntil = target;
+  static const _maxRetriesBeforeAcceptance = 2;
+
+  final ImageDecompositionExecutor executor;
+  final TaskItem task;
+  final GenerationRequest intent;
+  final ImageProcessingSource source;
+  final bool Function() cancelled;
+  ImageProcessingSource activeSource;
+  ImageDecompositionTaskData data;
+  final savedLayerBytes = <int, Uint8List>{};
+  Future<void> checkpointChain = Future<void>.value();
+  Object? fatalError;
+  String? lastSkippedError;
+  DateTime? backoffUntil;
+
+  // Apply each delta to the last *committed* version, not the snapshot that
+  // happened to be current when this worker finished its request.
+  Future<void> _checkpoint(int index, DecompositionStep step) {
+    final op = checkpointChain.then((_) async {
+      final next = data.update(steps: [...data.steps]..[index] = step);
+      await executor.saveCheckpoint(task, next);
+      data = next;
+    });
+    checkpointChain = op.then((_) {}, onError: (Object _, StackTrace _) {});
+    return op;
+  }
+
+  void _extendBackoff(Duration delay) {
+    final target = DateTime.now().add(delay);
+    if (backoffUntil == null || target.isAfter(backoffUntil!)) {
+      backoffUntil = target;
+    }
+  }
+
+  Future<void> _waitForCooldown() async {
+    while (true) {
+      if (cancelled()) throw const LLMCancelled();
+      if (fatalError != null) return;
+      final until = backoffUntil;
+      if (until == null) return;
+      final remaining = until.difference(DateTime.now());
+      if (remaining <= Duration.zero) return;
+      await cancellableSleep(remaining, () => cancelled() || fatalError != null);
+    }
+  }
+
+  Future<void> _runIndex(int index) async {
+    final target = data.targets[index];
+    var attempt = data.steps[index].attempt;
+    for (var retry = 0; ; retry++) {
+      if (cancelled()) throw const LLMCancelled();
+      if (fatalError != null) return;
+      await _waitForCooldown();
+      if (cancelled()) throw const LLMCancelled();
+      if (fatalError != null) return;
+      attempt++;
+      final step = DecompositionStep(
+        target.slot,
+        status: DecompositionStepStatus.sending,
+        attempt: attempt,
+      );
+      final name = executor._decompositionFilename(task.id, step);
+      final file = await executor._decompositionFile(name);
+      if (cancelled()) throw const LLMCancelled();
+      if (fatalError != null) return;
+      task.addLog('Image processing slot ${step.slot}, attempt ${step.attempt}.');
+      await _checkpoint(index, step);
+      if (cancelled()) {
+        await _checkpoint(index, DecompositionStep(step.slot, attempt: step.attempt));
+        throw const LLMCancelled();
       }
-    }
-
-    Future<void> waitForCooldown() async {
-      while (true) {
-        if (cancelled()) throw const LLMCancelled();
-        if (fatalError != null) return;
-        final until = backoffUntil;
-        if (until == null) return;
-        final remaining = until.difference(DateTime.now());
-        if (remaining <= Duration.zero) return;
-        await cancellableSleep(remaining, () => cancelled() || fatalError != null);
+      if (fatalError != null) {
+        await _checkpoint(index, DecompositionStep(step.slot, attempt: step.attempt));
+        return;
       }
-    }
-
-    Future<void> runIndex(int index) async {
-      final target = data.targets[index];
-      var attempt = data.steps[index].attempt;
-      for (var retry = 0; ; retry++) {
-        if (cancelled()) throw const LLMCancelled();
-        if (fatalError != null) return;
-        await waitForCooldown();
-        if (cancelled()) throw const LLMCancelled();
-        if (fatalError != null) return;
-        attempt++;
-        final step = DecompositionStep(
-          target.slot,
-          status: DecompositionStepStatus.sending,
-          attempt: attempt,
+      Uint8List result;
+      try {
+        result = await executor._imageProcessing.process(
+          source: target.isPreprocess ? source : activeSource,
+          target: target,
+          modelId: intent.modelRowId!,
+          cancelled: cancelled,
+          correction: target.isPreprocess ? '' : data.correction,
+          imageSize: data.imageSize,
+          execution: (
+            intent: intent,
+            routeDigest: data.routeDigest,
+            taskId: task.id,
+            usageRowId: 'decomposition:${task.id}:${step.slot}:${step.attempt}',
+          ),
         );
-        final name = _decompositionFilename(task.id, step);
-        final file = await _decompositionFile(name);
-        if (cancelled()) throw const LLMCancelled();
-        if (fatalError != null) return;
-        task.addLog('Image processing slot ${step.slot}, attempt ${step.attempt}.');
-        await checkpoint(index, step);
-        if (cancelled()) {
-          await checkpoint(index, DecompositionStep(step.slot, attempt: step.attempt));
-          throw const LLMCancelled();
-        }
-        if (fatalError != null) {
-          await checkpoint(index, DecompositionStep(step.slot, attempt: step.attempt));
-          return;
-        }
-        Uint8List result;
-        try {
-          result = await _imageProcessing.process(
-            source: target.isPreprocess ? source : activeSource,
-            target: target,
-            modelId: intent.modelRowId!,
-            cancelled: cancelled,
-            correction: target.isPreprocess ? '' : data.correction,
-            imageSize: data.imageSize,
-            execution: (
-              intent: intent,
-              routeDigest: data.routeDigest,
-              taskId: task.id,
-              usageRowId: 'decomposition:${task.id}:${step.slot}:${step.attempt}',
-            ),
-          );
-        } on Object catch (error) {
-          final safe = LLMService.isRetryableBeforeAcceptance(error);
-          final code = _decompositionError(error, safe);
-          await checkpoint(
-            index,
-            DecompositionStep(
-              step.slot,
-              attempt: step.attempt,
-              status: code == 'outcomeUnknown'
-                  ? DecompositionStepStatus.unknown
-                  : DecompositionStepStatus.failed,
-              error: code,
-            ),
-          );
-          final delay = safe && retry < 2 ? LLMService.retryDelayFor(error, retry + 1) : null;
-          if (delay == null) {
-            if (error is! LLMCancelled && !cancelled() && target.optional && !data.single) {
-              lastSkippedError = code;
-              await checkpoint(
-                index,
-                DecompositionStep(
-                  step.slot,
-                  attempt: step.attempt,
-                  status: DecompositionStepStatus.skipped,
-                  error: code,
-                ),
-              );
-              task.addLog('Optional slot ${step.slot} skipped ($code).');
-              return;
-            }
-            throw DecompositionFailure(code);
-          }
-          if (cancelled()) throw const LLMCancelled();
-          if (fatalError != null) return;
-          extendBackoff(delay);
-          task.addLog('Slot ${step.slot} was rejected before acceptance. Retrying after backoff.');
-          continue;
-        }
-        // A full response that beat cancellation or a sibling failure is still
-        // safe to keep. No subsequent request can start once stopping.
-        await context.media.saveResult(result, file.path, allowFallback: false);
-        LayerQualityReport? quality;
-        if (data.mode == ImageProcessingMode.characterParts &&
-            !target.isPreprocess &&
-            target.partKind != null) {
-          try {
-            quality = await LayerQualityValidator.validatePart(
-              sourcePng: activeSource.png,
-              layerPng: result,
-              partKind: target.partKind!,
-              role: target.role,
-              detectedLandmarks: data.landmarksDetected ? data.landmarks : null,
-            );
-          } on Object catch (error) {
-            debugPrint('Layer QA failed for slot ${step.slot}: $error');
-          }
-          if (target.partKind != CharacterPartKind.generatedDiff) {
-            savedLayerBytes[index] = result;
-          }
-        }
-        await checkpoint(
+      } on Object catch (error) {
+        final safe = LLMService.isRetryableBeforeAcceptance(error);
+        final code = _decompositionError(error, safe);
+        await _checkpoint(
           index,
           DecompositionStep(
             step.slot,
-            status: DecompositionStepStatus.saved,
             attempt: step.attempt,
-            output: name,
-            quality: quality,
+            status: code == 'outcomeUnknown'
+                ? DecompositionStepStatus.unknown
+                : DecompositionStepStatus.failed,
+            error: code,
           ),
         );
-        if (target.isPreprocess) {
-          activeSource = ImageProcessingSource(
-            path: '',
-            name: data.sourceName,
-            width: data.width,
-            height: data.height,
-            png: result,
-            hasTransparency: true,
-          );
+        final delay = safe && retry < _maxRetriesBeforeAcceptance
+            ? LLMService.retryDelayFor(error, retry + 1)
+            : null;
+        if (delay == null) {
+          if (error is! LLMCancelled && !cancelled() && target.optional && !data.single) {
+            lastSkippedError = code;
+            await _checkpoint(
+              index,
+              DecompositionStep(
+                step.slot,
+                attempt: step.attempt,
+                status: DecompositionStepStatus.skipped,
+                error: code,
+              ),
+            );
+            task.addLog('Optional slot ${step.slot} skipped ($code).');
+            return;
+          }
+          throw DecompositionFailure(code);
         }
-        return;
+        if (cancelled()) throw const LLMCancelled();
+        if (fatalError != null) return;
+        _extendBackoff(delay);
+        task.addLog('Slot ${step.slot} was rejected before acceptance. Retrying after backoff.');
+        continue;
+      }
+
+      // A response that beat cancellation or a sibling failure is safe to keep.
+      await executor.context.media.saveResult(result, file.path, allowFallback: false);
+      await _checkpointLayer(index, step, name, result);
+      return;
+    }
+  }
+
+  Future<void> _checkpointLayer(
+    int index,
+    DecompositionStep step,
+    String name,
+    Uint8List result,
+  ) async {
+    final target = data.targets[index];
+    LayerQualityReport? quality;
+    if (data.mode == ImageProcessingMode.characterParts &&
+        !target.isPreprocess &&
+        target.partKind != null) {
+      try {
+        quality = await LayerQualityValidator.validatePart(
+          sourcePng: activeSource.png,
+          layerPng: result,
+          partKind: target.partKind!,
+          role: target.role,
+          detectedLandmarks: data.landmarksDetected ? data.landmarks : null,
+        );
+      } on Object catch (error) {
+        debugPrint('Layer QA failed for slot ${step.slot}: $error');
+      }
+      if (target.partKind != CharacterPartKind.generatedDiff) {
+        savedLayerBytes[index] = result;
       }
     }
+    await _checkpoint(
+      index,
+      DecompositionStep(
+        step.slot,
+        status: DecompositionStepStatus.saved,
+        attempt: step.attempt,
+        output: name,
+        quality: quality,
+      ),
+    );
 
+    if (target.isPreprocess) activeSource = _cleanSource(result);
+  }
+
+  ImageProcessingSource _cleanSource(Uint8List bytes) => ImageProcessingSource(
+    path: '',
+    name: data.sourceName,
+    width: data.width,
+    height: data.height,
+    png: bytes,
+    hasTransparency: true,
+  );
+
+  Future<void> execute() async {
     int? preprocessIndex;
     final pendingIndices = <int>[];
     for (final (index, target) in data.targets.indexed) {
@@ -458,16 +512,9 @@ class ImageDecompositionExecutor {
       }
       if (existingStep.status == DecompositionStepStatus.saved) {
         if (target.isPreprocess) {
-          final bytes = await decompositionOutput(task, existingStep);
+          final bytes = await executor.decompositionOutput(task, existingStep);
           if (bytes == null) throw const DecompositionFailure('outputMissing');
-          activeSource = ImageProcessingSource(
-            path: '',
-            name: data.sourceName,
-            width: data.width,
-            height: data.height,
-            png: bytes,
-            hasTransparency: true,
-          );
+          activeSource = _cleanSource(bytes);
         }
         continue;
       }
@@ -479,33 +526,10 @@ class ImageDecompositionExecutor {
     }
 
     if (preprocessIndex != null) {
-      await runIndex(preprocessIndex);
+      await _runIndex(preprocessIndex);
     }
     if (pendingIndices.isNotEmpty) {
-      final workerCount = data.concurrency.clamp(1, pendingIndices.length);
-      var cursor = 0;
-      Future<void> worker() async {
-        while (true) {
-          if (cancelled()) {
-            fatalError ??= const LLMCancelled();
-            return;
-          }
-          if (fatalError != null || cursor >= pendingIndices.length) return;
-          final index = pendingIndices[cursor++];
-          try {
-            await runIndex(index);
-          } on Object catch (error) {
-            fatalError ??= error;
-            return;
-          }
-        }
-      }
-
-      if (workerCount == 1) {
-        await worker();
-      } else {
-        await Future.wait(List.generate(workerCount, (_) => worker()));
-      }
+      await _runWorkers(pendingIndices);
     }
     if (fatalError != null) throw fatalError!;
     if (cancelled()) throw const LLMCancelled();
@@ -515,41 +539,65 @@ class ImageDecompositionExecutor {
     if (data.mode == ImageProcessingMode.characterParts &&
         !data.single &&
         activeSource.hasTransparency) {
-      final layerPngs = <Uint8List>[];
-      for (final (index, target) in data.targets.indexed) {
-        final step = data.steps[index];
-        if (step.status != DecompositionStepStatus.saved ||
-            target.isPreprocess ||
-            target.partKind == CharacterPartKind.generatedDiff) {
-          continue;
-        }
-        final bytes = savedLayerBytes[index] ?? await decompositionOutput(task, step);
-        if (bytes != null) layerPngs.add(bytes);
-      }
-      if (layerPngs.isNotEmpty) {
-        try {
-          final coverage = await LayerQualityValidator.validateCompositeCoverage(
-            sourcePng: activeSource.png,
-            sourceHasTransparency: activeSource.hasTransparency,
-            layerPngs: layerPngs,
-          );
-          if (coverage != null) {
-            await checkpointChain;
-            final next = data.update(compositeCoverage: coverage);
-            await saveCheckpoint(task, next);
-            data = next;
-          }
-        } on Object catch (error) {
-          debugPrint('Composite coverage QA failed for ${task.id}: $error');
-        }
-      }
+      await _validateCoverage();
     }
   }
 
-  void checkBase(ImageDecompositionTaskData data, List<TaskItem> rows) {
-    if (data.disposition == DecompositionDisposition.open &&
-        approvedDecomposition(rows, data.mode)?.id != data.baseId) {
-      throw const DecompositionFailure('baseChanged');
+  Future<void> _runWorkers(List<int> pendingIndices) async {
+    final workerCount = data.concurrency.clamp(1, pendingIndices.length);
+    var cursor = 0;
+    Future<void> worker() async {
+      while (true) {
+        if (cancelled()) {
+          fatalError ??= const LLMCancelled();
+          return;
+        }
+        if (fatalError != null || cursor >= pendingIndices.length) return;
+        final index = pendingIndices[cursor++];
+        try {
+          await _runIndex(index);
+        } on Object catch (error) {
+          fatalError ??= error;
+          return;
+        }
+      }
+    }
+
+    if (workerCount == 1) {
+      await worker();
+    } else {
+      await Future.wait(List.generate(workerCount, (_) => worker()));
+    }
+  }
+
+  Future<void> _validateCoverage() async {
+    final layerPngs = <Uint8List>[];
+    for (final (index, target) in data.targets.indexed) {
+      final step = data.steps[index];
+      if (step.status != DecompositionStepStatus.saved ||
+          target.isPreprocess ||
+          target.partKind == CharacterPartKind.generatedDiff) {
+        continue;
+      }
+      final bytes = savedLayerBytes[index] ?? await executor.decompositionOutput(task, step);
+      if (bytes != null) layerPngs.add(bytes);
+    }
+    if (layerPngs.isNotEmpty) {
+      try {
+        final coverage = await LayerQualityValidator.validateCompositeCoverage(
+          sourcePng: activeSource.png,
+          sourceHasTransparency: activeSource.hasTransparency,
+          layerPngs: layerPngs,
+        );
+        if (coverage != null) {
+          await checkpointChain;
+          final next = data.update(compositeCoverage: coverage);
+          await executor.saveCheckpoint(task, next);
+          data = next;
+        }
+      } on Object catch (error) {
+        debugPrint('Composite coverage QA failed for ${task.id}: $error');
+      }
     }
   }
 
