@@ -4551,7 +4551,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get shortcutGridToggle => '切换焦点项目的选择状态';
 
   @override
-  String get shortcutNavigateToDestination => '切到第 1…8 个页面';
+  String get shortcutNavigateToDestination => '切到第 1…9 个页面';
 
   @override
   String get shortcutShowShortcutPanel => '快捷键面板';
@@ -4636,6 +4636,33 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get shortcutsPaneStaging => '暂存栏';
+
+  @override
+  String get shortcutsPaneCanvas => '流程画布';
+
+  @override
+  String get shortcutWorkflowRun => '运行流程';
+
+  @override
+  String get shortcutWorkflowSave => '保存流程';
+
+  @override
+  String get shortcutWorkflowFitView => '适配画布';
+
+  @override
+  String get shortcutWorkflowAutoLayout => '自动整理节点';
+
+  @override
+  String get shortcutWorkflowUndo => '撤销流程编辑';
+
+  @override
+  String get shortcutWorkflowRedo => '重做流程编辑';
+
+  @override
+  String get shortcutWorkflowDeleteSelection => '删除选中节点或连线';
+
+  @override
+  String get shortcutWorkflowClearSelection => '取消选中或放弃连线';
 
   @override
   String shortcutsActiveRegion(String region) {
@@ -7593,6 +7620,501 @@ class AppLocalizationsZh extends AppLocalizations {
   String ipRequestCountHint(int count) {
     return '本次将顺序发起 $count 次模型请求。';
   }
+
+  @override
+  String get workflow => '流程';
+
+  @override
+  String get workflowUnsaved => '未保存';
+
+  @override
+  String get workflowSave => '保存';
+
+  @override
+  String get workflowSaved => '流程已保存';
+
+  @override
+  String get workflowRun => '运行流程';
+
+  @override
+  String get workflowForceRerun => '强制全量重跑';
+
+  @override
+  String get workflowCancel => '取消';
+
+  @override
+  String get workflowContinue => '确认并继续下游';
+
+  @override
+  String get workflowResume => '继续';
+
+  @override
+  String get workflowRetryNode => '重试此节点';
+
+  @override
+  String get workflowRunNodeOnly => '仅重跑此节点';
+
+  @override
+  String get workflowRunDownstream => '从此节点向下运行';
+
+  @override
+  String get workflowDeleteNode => '删除节点';
+
+  @override
+  String get workflowDeleteEdge => '断开连线';
+
+  @override
+  String get workflowAutoLayout => '自动整理';
+
+  @override
+  String get workflowFitView => '适配画布';
+
+  @override
+  String get workflowMinimap => '小地图';
+
+  @override
+  String get workflowUndo => '撤销';
+
+  @override
+  String get workflowRedo => '重做';
+
+  @override
+  String get workflowExportJson => '导出 JSON';
+
+  @override
+  String get workflowImportJson => '导入 JSON';
+
+  @override
+  String get workflowExportedNotice => '脱敏流程 JSON 已复制到剪贴板';
+
+  @override
+  String get workflowImportedNotice => '流程已导入';
+
+  @override
+  String workflowImportFailed(String error) {
+    return '导入流程失败：$error';
+  }
+
+  @override
+  String get workflowTabNodes => '节点';
+
+  @override
+  String get workflowTabAssets => '素材';
+
+  @override
+  String get workflowTabTemplates => '模板';
+
+  @override
+  String get workflowSavedWorkflows => '已保存流程';
+
+  @override
+  String get workflowNewFromTemplate => '从模板新建';
+
+  @override
+  String get workflowTemplateCosplay => 'Cosplay 双图合成';
+
+  @override
+  String get workflowTemplateCosplayDesc => '角色图 + 服装图 -> LLM 提示词审核 -> 双模型并行生图 -> 对比输出。';
+
+  @override
+  String get workflowTemplateBenchmark => '多模型对比测试';
+
+  @override
+  String get workflowTemplateBenchmarkDesc => '一段指令 -> LLM 提示词 -> 多模型并行出图对比。';
+
+  @override
+  String get workflowTemplateBlank => '空白流程';
+
+  @override
+  String get workflowTemplateBlankDesc => '从空白 DAG 画布开始编排。';
+
+  @override
+  String get workflowEmptyTitle => '画布为空';
+
+  @override
+  String get workflowEmptyDesc => '从左侧添加节点，或载入内置模板。';
+
+  @override
+  String get workflowNodeImageInput => '图片输入';
+
+  @override
+  String get workflowNodeTextInput => '任务提示词';
+
+  @override
+  String get workflowNodeLlmPrompt => 'LLM 提示词生成';
+
+  @override
+  String get workflowNodeImageGenerate => '图片生成';
+
+  @override
+  String get workflowNodeOutputPreview => '结果输出';
+
+  @override
+  String get workflowPortImage => '图片';
+
+  @override
+  String get workflowPortImageList => '图片组';
+
+  @override
+  String get workflowPortText => '文本';
+
+  @override
+  String get workflowPortVideo => '视频';
+
+  @override
+  String get workflowPortAudio => '音频';
+
+  @override
+  String get workflowPortIncompatible => '端口类型不匹配';
+
+  @override
+  String get workflowPortCycleError => '禁止循环连线';
+
+  @override
+  String get workflowPortConnected => '已连接';
+
+  @override
+  String get workflowBindUpstream => '添加上游输入';
+
+  @override
+  String get workflowNoUpstreamCandidates => '无兼容上游节点';
+
+  @override
+  String get workflowUpstreamBindings => '上游输入绑定';
+
+  @override
+  String get workflowStatusIdle => '待机';
+
+  @override
+  String get workflowStatusQueued => '排队中';
+
+  @override
+  String get workflowStatusRunning => '运行中';
+
+  @override
+  String get workflowStatusPausedForReview => '待审核';
+
+  @override
+  String get workflowStatusCached => '已缓存 · 0ms';
+
+  @override
+  String get workflowStatusCompleted => '已完成';
+
+  @override
+  String get workflowStatusFailed => '失败';
+
+  @override
+  String get workflowStatusCancelled => '已取消';
+
+  @override
+  String get workflowDirtyBadge => '待更新';
+
+  @override
+  String get workflowPickImage => '选择图片';
+
+  @override
+  String get workflowUseFromGallery => '画廊素材';
+
+  @override
+  String get workflowRoleLabel => '角色标签';
+
+  @override
+  String get workflowRoleCharacter => '角色本体';
+
+  @override
+  String get workflowRoleCostume => '服装/场景';
+
+  @override
+  String get workflowInstruction => '指令内容';
+
+  @override
+  String get workflowLoadFromLibrary => '从提示词库载入';
+
+  @override
+  String get workflowLlmMode => '执行模式';
+
+  @override
+  String get workflowLlmModeDirect => '单次直出';
+
+  @override
+  String get workflowLlmModeAgent => '助手代理';
+
+  @override
+  String get workflowSystemPrompt => '系统提示词';
+
+  @override
+  String get workflowUseKnowledgeBase => '启用知识库';
+
+  @override
+  String get workflowPauseForReview => '生成后暂停审核';
+
+  @override
+  String get workflowPauseBanner => '已暂停，确认提示词后继续执行下游生图。';
+
+  @override
+  String get workflowLockOverride => '锁定人工覆写';
+
+  @override
+  String get workflowGeneratedPrompt => '生成后提示词';
+
+  @override
+  String get workflowModel => '模型';
+
+  @override
+  String get workflowNoModelsHint => '尚未配置可用模型。';
+
+  @override
+  String get workflowGoToModels => '前往模型页';
+
+  @override
+  String get workflowStreaming => '流式输出';
+
+  @override
+  String get workflowAlias => '显示别名';
+
+  @override
+  String get workflowAutoSaveGallery => '自动回流画廊';
+
+  @override
+  String get workflowCompareSideBySide => '在工作台并排对比';
+
+  @override
+  String get workflowOpenFolder => '打开目录';
+
+  @override
+  String get workflowPreviewResult => '预览';
+
+  @override
+  String get workflowOverview => '流程概览';
+
+  @override
+  String get workflowValidation => '校验结果';
+
+  @override
+  String get workflowValidationOk => '流程校验通过，可运行';
+
+  @override
+  String workflowValidationCount(int count) {
+    return '$count 项提示';
+  }
+
+  @override
+  String get workflowRunHistory => '运行历史';
+
+  @override
+  String get workflowNoRunsYet => '暂无运行记录。';
+
+  @override
+  String workflowNodesCount(int count) {
+    return '$count 个节点';
+  }
+
+  @override
+  String workflowEdgesCount(int count) {
+    return '$count 条连线';
+  }
+
+  @override
+  String get workflowPipelineView => '流水线';
+
+  @override
+  String get workflowCanvasView => '画布';
+
+  @override
+  String workflowWaveLabel(int step) {
+    return '第 $step 步';
+  }
+
+  @override
+  String get workflowNodeTitleLabel => '节点标题';
+
+  @override
+  String get workflowNameLabel => '流程名称';
+
+  @override
+  String get workflowDeleteConfirmTitle => '删除此流程？';
+
+  @override
+  String get workflowDeleteConfirmBody => '将同时删除该流程的运行历史。';
+
+  @override
+  String get workflowIssueEmpty => '当前流程没有节点。';
+
+  @override
+  String get workflowIssueCycle => '检测到循环依赖。';
+
+  @override
+  String get workflowIssueDangling => '存在失效连线。';
+
+  @override
+  String get workflowIssueIncompatible => '端口类型不兼容。';
+
+  @override
+  String get workflowIssueMissingPort => '缺少必填输入连线。';
+
+  @override
+  String get workflowIssueMissingImage => '尚未选择图片。';
+
+  @override
+  String get workflowIssueMissingText => '尚未填写任务提示词。';
+
+  @override
+  String get workflowIssueMissingModel => '未配置模型。';
+
+  @override
+  String get workflowIssueMissingChannel => '未找到对应渠道。';
+
+  @override
+  String get workflowIssueMissingRoute => '当前线路不可用。';
+
+  @override
+  String get workflowPausedForReview => '待审核';
+
+  @override
+  String get workflowOpenInCanvas => '在流程画布中打开';
+
+  @override
+  String workflowNodesProgress(int done, int total) {
+    return '$done/$total 节点';
+  }
+
+  @override
+  String get workflowDefaultCosplayInstruction => '将图 1 的角色人物融入图 2 的服装与场景光影中，保持面部特征一致、自然肤质与真实织物纹理。';
+
+  @override
+  String get workflowDefaultBenchmarkInstruction => '暖色调黄昏逆光下的电影感人像，浅景深与细腻胶片颗粒。';
+
+  @override
+  String get workflowNodeImageMux => '图片整理';
+
+  @override
+  String get workflowNodeImageProcess => '图像处理';
+
+  @override
+  String get workflowTemplateCosplayProcess => 'Cosplay 合成 + 抠图精修';
+
+  @override
+  String get workflowTemplateCosplayProcessDesc => '图片整理 -> LLM 审核 -> 生图 -> 抠图/放大 -> 对比输出。';
+
+  @override
+  String get workflowMuxRoleNotes => '参考图角色说明';
+
+  @override
+  String get workflowMuxRoleNoteHint => '例如：角色本体 / 服装参考';
+
+  @override
+  String get workflowMuxEmptyHint => '请连入一张或多张图片以整理顺序与角色说明。';
+
+  @override
+  String workflowMuxImagesCount(int count) {
+    return '$count 张图片';
+  }
+
+  @override
+  String get workflowProcessOperation => '处理操作';
+
+  @override
+  String get workflowProcessOpCutout => '抠图';
+
+  @override
+  String get workflowProcessOpUpscale => '放大';
+
+  @override
+  String get workflowProcessOpSegment => '分割';
+
+  @override
+  String get workflowProcessOpLayers => '拆层';
+
+  @override
+  String get workflowProcessSize => '输出尺寸';
+
+  @override
+  String get workflowProcessSubject => '主体说明（可选）';
+
+  @override
+  String get workflowProcessSubjectHint => '例如：画面中的角色人物';
+
+  @override
+  String get workflowProcessSubjects => '主体列表（每行一个）';
+
+  @override
+  String get workflowProcessSubjectsHint => '分割需 2–8 个，NB3 拆层需 3–6 个';
+
+  @override
+  String get workflowProcessCorrection => '补充修整（可选）';
+
+  @override
+  String get workflowProcessCorrectionHint => '针对边缘、发丝或光影的额外说明';
+
+  @override
+  String get workflowOpenLayerCanvas => '在图层画布打开';
+
+  @override
+  String get workflowNoProcessModelsHint => '当前渠道没有支持该操作的模型。';
+
+  @override
+  String get workflowIssueUnsupportedOperation => '所选模型在当前线路上不支持该操作。';
+
+  @override
+  String get workflowIssueInvalidProcessSubjects => '主体数量不符合要求（分割 2–8 个，NB3 拆层 3–6 个）。';
+
+  @override
+  String get workflowBatchTab => '批处理';
+
+  @override
+  String get workflowBatchVariables => '变量节点';
+
+  @override
+  String get workflowBatchNoVariableNodes => '请先添加图片输入或任务提示词节点。';
+
+  @override
+  String get workflowBatchAddRow => '添加一行';
+
+  @override
+  String get workflowBatchAddImages => '批量添加图片';
+
+  @override
+  String get workflowBatchRowLabel => '行名称';
+
+  @override
+  String get workflowBatchSkipPause => '批处理时自动跳过 LLM 审核暂停';
+
+  @override
+  String workflowBatchRunCount(int count) {
+    return '运行批处理 ($count)';
+  }
+
+  @override
+  String get workflowBatchEmptyHint => '添加多组变量（如多套服装图或提示词），一次排队批量运行。';
+
+  @override
+  String workflowBatchProgress(int done, int total) {
+    return '批处理 $done/$total';
+  }
+
+  @override
+  String get workflowBatchResults => '批处理结果';
+
+  @override
+  String get workflowBatchRowFailed => '失败';
+
+  @override
+  String get workflowBatchUseDefault => '使用节点默认值';
+
+  @override
+  String get workflowRunStatusPartialFailed => '部分失败';
+
+  @override
+  String get workflowIssueDuplicateNodeId => '检测到重复的节点 ID。';
+
+  @override
+  String get workflowZoomIn => '放大';
+
+  @override
+  String get workflowZoomOut => '缩小';
+
+  @override
+  String get workflowAssetsEmpty => '图库暂无图片素材。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -12143,7 +12665,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get shortcutGridToggle => '切換焦點項目的選取狀態';
 
   @override
-  String get shortcutNavigateToDestination => '切到第 1…8 個頁面';
+  String get shortcutNavigateToDestination => '切到第 1…9 個頁面';
 
   @override
   String get shortcutShowShortcutPanel => '快捷鍵面板';
@@ -12228,6 +12750,33 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get shortcutsPaneStaging => '暫存欄';
+
+  @override
+  String get shortcutsPaneCanvas => '流程畫布';
+
+  @override
+  String get shortcutWorkflowRun => '執行流程';
+
+  @override
+  String get shortcutWorkflowSave => '儲存流程';
+
+  @override
+  String get shortcutWorkflowFitView => '適配畫布';
+
+  @override
+  String get shortcutWorkflowAutoLayout => '自動整理節點';
+
+  @override
+  String get shortcutWorkflowUndo => '復原流程編輯';
+
+  @override
+  String get shortcutWorkflowRedo => '重做流程編輯';
+
+  @override
+  String get shortcutWorkflowDeleteSelection => '刪除選取節點或連線';
+
+  @override
+  String get shortcutWorkflowClearSelection => '取消選取或放棄連線';
 
   @override
   String shortcutsActiveRegion(String region) {
@@ -15185,4 +15734,499 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String ipRequestCountHint(int count) {
     return '本次將依序發送 $count 次模型請求。';
   }
+
+  @override
+  String get workflow => '流程';
+
+  @override
+  String get workflowUnsaved => '未儲存';
+
+  @override
+  String get workflowSave => '儲存';
+
+  @override
+  String get workflowSaved => '流程已儲存';
+
+  @override
+  String get workflowRun => '執行流程';
+
+  @override
+  String get workflowForceRerun => '強制全量重跑';
+
+  @override
+  String get workflowCancel => '取消';
+
+  @override
+  String get workflowContinue => '確認並繼續下游';
+
+  @override
+  String get workflowResume => '繼續';
+
+  @override
+  String get workflowRetryNode => '重試此節點';
+
+  @override
+  String get workflowRunNodeOnly => '僅重跑此節點';
+
+  @override
+  String get workflowRunDownstream => '從此節點向下執行';
+
+  @override
+  String get workflowDeleteNode => '刪除節點';
+
+  @override
+  String get workflowDeleteEdge => '斷開連線';
+
+  @override
+  String get workflowAutoLayout => '自動整理';
+
+  @override
+  String get workflowFitView => '適配畫布';
+
+  @override
+  String get workflowMinimap => '小地圖';
+
+  @override
+  String get workflowUndo => '復原';
+
+  @override
+  String get workflowRedo => '重做';
+
+  @override
+  String get workflowExportJson => '匯出 JSON';
+
+  @override
+  String get workflowImportJson => '匯入 JSON';
+
+  @override
+  String get workflowExportedNotice => '去敏流程 JSON 已複製到剪貼簿';
+
+  @override
+  String get workflowImportedNotice => '流程已匯入';
+
+  @override
+  String workflowImportFailed(String error) {
+    return '匯入流程失敗：$error';
+  }
+
+  @override
+  String get workflowTabNodes => '節點';
+
+  @override
+  String get workflowTabAssets => '素材';
+
+  @override
+  String get workflowTabTemplates => '範本';
+
+  @override
+  String get workflowSavedWorkflows => '已儲存流程';
+
+  @override
+  String get workflowNewFromTemplate => '從範本新增';
+
+  @override
+  String get workflowTemplateCosplay => 'Cosplay 雙圖合成';
+
+  @override
+  String get workflowTemplateCosplayDesc => '角色圖 + 服裝圖 -> LLM 提示詞審核 -> 雙模型並行生圖 -> 對比輸出。';
+
+  @override
+  String get workflowTemplateBenchmark => '多模型對比測試';
+
+  @override
+  String get workflowTemplateBenchmarkDesc => '一段指令 -> LLM 提示詞 -> 多模型並行出圖對比。';
+
+  @override
+  String get workflowTemplateBlank => '空白流程';
+
+  @override
+  String get workflowTemplateBlankDesc => '從空白 DAG 畫布開始編排。';
+
+  @override
+  String get workflowEmptyTitle => '畫布為空';
+
+  @override
+  String get workflowEmptyDesc => '從左側新增節點，或載入內建範本。';
+
+  @override
+  String get workflowNodeImageInput => '圖片輸入';
+
+  @override
+  String get workflowNodeTextInput => '任務提示詞';
+
+  @override
+  String get workflowNodeLlmPrompt => 'LLM 提示詞生成';
+
+  @override
+  String get workflowNodeImageGenerate => '圖片生成';
+
+  @override
+  String get workflowNodeOutputPreview => '結果輸出';
+
+  @override
+  String get workflowPortImage => '圖片';
+
+  @override
+  String get workflowPortImageList => '圖片組';
+
+  @override
+  String get workflowPortText => '文字';
+
+  @override
+  String get workflowPortVideo => '影片';
+
+  @override
+  String get workflowPortAudio => '音訊';
+
+  @override
+  String get workflowPortIncompatible => '連接埠類型不相符';
+
+  @override
+  String get workflowPortCycleError => '禁止循環連線';
+
+  @override
+  String get workflowPortConnected => '已連線';
+
+  @override
+  String get workflowBindUpstream => '新增上游輸入';
+
+  @override
+  String get workflowNoUpstreamCandidates => '無相容上游節點';
+
+  @override
+  String get workflowUpstreamBindings => '上游輸入綁定';
+
+  @override
+  String get workflowStatusIdle => '待機';
+
+  @override
+  String get workflowStatusQueued => '排隊中';
+
+  @override
+  String get workflowStatusRunning => '執行中';
+
+  @override
+  String get workflowStatusPausedForReview => '待審核';
+
+  @override
+  String get workflowStatusCached => '已快取 · 0ms';
+
+  @override
+  String get workflowStatusCompleted => '已完成';
+
+  @override
+  String get workflowStatusFailed => '失敗';
+
+  @override
+  String get workflowStatusCancelled => '已取消';
+
+  @override
+  String get workflowDirtyBadge => '待更新';
+
+  @override
+  String get workflowPickImage => '選擇圖片';
+
+  @override
+  String get workflowUseFromGallery => '畫廊素材';
+
+  @override
+  String get workflowRoleLabel => '角色標籤';
+
+  @override
+  String get workflowRoleCharacter => '角色本體';
+
+  @override
+  String get workflowRoleCostume => '服裝/場景';
+
+  @override
+  String get workflowInstruction => '指令內容';
+
+  @override
+  String get workflowLoadFromLibrary => '從提示詞庫載入';
+
+  @override
+  String get workflowLlmMode => '執行模式';
+
+  @override
+  String get workflowLlmModeDirect => '單次直出';
+
+  @override
+  String get workflowLlmModeAgent => '助手代理';
+
+  @override
+  String get workflowSystemPrompt => '系統提示詞';
+
+  @override
+  String get workflowUseKnowledgeBase => '啟用知識庫';
+
+  @override
+  String get workflowPauseForReview => '生成後暫停審核';
+
+  @override
+  String get workflowPauseBanner => '已暫停，確認提示詞後繼續執行下游生圖。';
+
+  @override
+  String get workflowLockOverride => '鎖定人工覆寫';
+
+  @override
+  String get workflowGeneratedPrompt => '生成後提示詞';
+
+  @override
+  String get workflowModel => '模型';
+
+  @override
+  String get workflowNoModelsHint => '尚未設定可用模型。';
+
+  @override
+  String get workflowGoToModels => '前往模型頁';
+
+  @override
+  String get workflowStreaming => '串流輸出';
+
+  @override
+  String get workflowAlias => '顯示別名';
+
+  @override
+  String get workflowAutoSaveGallery => '自動回流畫廊';
+
+  @override
+  String get workflowCompareSideBySide => '在工作台並排對比';
+
+  @override
+  String get workflowOpenFolder => '開啟資料夾';
+
+  @override
+  String get workflowPreviewResult => '預覽';
+
+  @override
+  String get workflowOverview => '流程概覽';
+
+  @override
+  String get workflowValidation => '驗證結果';
+
+  @override
+  String get workflowValidationOk => '流程驗證通過，可執行';
+
+  @override
+  String workflowValidationCount(int count) {
+    return '$count 項提示';
+  }
+
+  @override
+  String get workflowRunHistory => '執行歷史';
+
+  @override
+  String get workflowNoRunsYet => '暫無執行紀錄。';
+
+  @override
+  String workflowNodesCount(int count) {
+    return '$count 個節點';
+  }
+
+  @override
+  String workflowEdgesCount(int count) {
+    return '$count 條連線';
+  }
+
+  @override
+  String get workflowPipelineView => '流水線';
+
+  @override
+  String get workflowCanvasView => '畫布';
+
+  @override
+  String workflowWaveLabel(int step) {
+    return '第 $step 步';
+  }
+
+  @override
+  String get workflowNodeTitleLabel => '節點標題';
+
+  @override
+  String get workflowNameLabel => '流程名稱';
+
+  @override
+  String get workflowDeleteConfirmTitle => '刪除此流程？';
+
+  @override
+  String get workflowDeleteConfirmBody => '將同時刪除該流程的執行歷史。';
+
+  @override
+  String get workflowIssueEmpty => '目前流程沒有節點。';
+
+  @override
+  String get workflowIssueCycle => '偵測到循環相依。';
+
+  @override
+  String get workflowIssueDangling => '存在失效連線。';
+
+  @override
+  String get workflowIssueIncompatible => '連接埠類型不相容。';
+
+  @override
+  String get workflowIssueMissingPort => '缺少必填輸入連線。';
+
+  @override
+  String get workflowIssueMissingImage => '尚未選擇圖片。';
+
+  @override
+  String get workflowIssueMissingText => '尚未填寫任務提示詞。';
+
+  @override
+  String get workflowIssueMissingModel => '未設定模型。';
+
+  @override
+  String get workflowIssueMissingChannel => '找不到對應管道。';
+
+  @override
+  String get workflowIssueMissingRoute => '目前線路不可用。';
+
+  @override
+  String get workflowPausedForReview => '待審核';
+
+  @override
+  String get workflowOpenInCanvas => '在流程畫布中開啟';
+
+  @override
+  String workflowNodesProgress(int done, int total) {
+    return '$done/$total 節點';
+  }
+
+  @override
+  String get workflowDefaultCosplayInstruction => '將圖 1 的角色人物融入圖 2 的服裝與場景光影中，保持面部特徵一致、自然膚質與真實織物紋理。';
+
+  @override
+  String get workflowDefaultBenchmarkInstruction => '暖色調黃昏逆光下的電影感人像，淺景深與細膩底片顆粒。';
+
+  @override
+  String get workflowNodeImageMux => '圖片整理';
+
+  @override
+  String get workflowNodeImageProcess => '影像處理';
+
+  @override
+  String get workflowTemplateCosplayProcess => 'Cosplay 合成 + 去背精修';
+
+  @override
+  String get workflowTemplateCosplayProcessDesc => '圖片整理 -> LLM 審核 -> 生圖 -> 去背/放大 -> 對比輸出。';
+
+  @override
+  String get workflowMuxRoleNotes => '參考圖角色說明';
+
+  @override
+  String get workflowMuxRoleNoteHint => '例如：角色本體 / 服裝參考';
+
+  @override
+  String get workflowMuxEmptyHint => '請連入一張或多張圖片以整理順序與角色說明。';
+
+  @override
+  String workflowMuxImagesCount(int count) {
+    return '$count 張圖片';
+  }
+
+  @override
+  String get workflowProcessOperation => '處理操作';
+
+  @override
+  String get workflowProcessOpCutout => '去背';
+
+  @override
+  String get workflowProcessOpUpscale => '放大';
+
+  @override
+  String get workflowProcessOpSegment => '分割';
+
+  @override
+  String get workflowProcessOpLayers => '拆層';
+
+  @override
+  String get workflowProcessSize => '輸出尺寸';
+
+  @override
+  String get workflowProcessSubject => '主體說明（選填）';
+
+  @override
+  String get workflowProcessSubjectHint => '例如：畫面中的角色人物';
+
+  @override
+  String get workflowProcessSubjects => '主體清單（每行一個）';
+
+  @override
+  String get workflowProcessSubjectsHint => '分割需 2–8 個，NB3 拆層需 3–6 個';
+
+  @override
+  String get workflowProcessCorrection => '補充修整（選填）';
+
+  @override
+  String get workflowProcessCorrectionHint => '針對邊緣、髮絲或光影的額外說明';
+
+  @override
+  String get workflowOpenLayerCanvas => '在圖層畫布開啟';
+
+  @override
+  String get workflowNoProcessModelsHint => '目前管道沒有支援該操作的模型。';
+
+  @override
+  String get workflowIssueUnsupportedOperation => '所選模型在目前線路上不支援該操作。';
+
+  @override
+  String get workflowIssueInvalidProcessSubjects => '主體數量不符合要求（分割 2–8 個，NB3 拆層 3–6 個）。';
+
+  @override
+  String get workflowBatchTab => '批次處理';
+
+  @override
+  String get workflowBatchVariables => '變數節點';
+
+  @override
+  String get workflowBatchNoVariableNodes => '請先新增圖片輸入或任務提示詞節點。';
+
+  @override
+  String get workflowBatchAddRow => '新增一列';
+
+  @override
+  String get workflowBatchAddImages => '批次新增圖片';
+
+  @override
+  String get workflowBatchRowLabel => '列名稱';
+
+  @override
+  String get workflowBatchSkipPause => '批次處理時自動略過 LLM 審核暫停';
+
+  @override
+  String workflowBatchRunCount(int count) {
+    return '執行批次處理 ($count)';
+  }
+
+  @override
+  String get workflowBatchEmptyHint => '新增多組變數（如多套服裝圖或提示詞），一次排隊批次執行。';
+
+  @override
+  String workflowBatchProgress(int done, int total) {
+    return '批次 $done/$total';
+  }
+
+  @override
+  String get workflowBatchResults => '批次結果';
+
+  @override
+  String get workflowBatchRowFailed => '失敗';
+
+  @override
+  String get workflowBatchUseDefault => '使用節點預設值';
+
+  @override
+  String get workflowRunStatusPartialFailed => '部分失敗';
+
+  @override
+  String get workflowIssueDuplicateNodeId => '偵測到重複的節點 ID。';
+
+  @override
+  String get workflowZoomIn => '放大';
+
+  @override
+  String get workflowZoomOut => '縮小';
+
+  @override
+  String get workflowAssetsEmpty => '圖庫暫無圖片素材。';
 }

@@ -14,14 +14,17 @@ import 'package:joycai_image_ai_toolkits/services/media/layer_quality_validator.
 import 'package:joycai_image_ai_toolkits/services/tasks/task_queue_service.dart';
 import 'package:joycai_image_ai_toolkits/state/app_state.dart';
 import 'package:joycai_image_ai_toolkits/state/image_processing_state.dart';
+import 'package:joycai_image_ai_toolkits/widgets/shell/app_destinations.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../support/image_decomposition_fixture.dart';
 import '../support/in_memory_database.dart';
+import '../support/private_data_dir.dart';
 import '../support/real_async.dart';
 
 void main() {
+  usePrivateDataDir('joycai_image_processing_state_test');
   sqfliteFfiInit();
   late ImageDecompositionFixture fixture;
   late DatabaseService db;
@@ -68,7 +71,7 @@ void main() {
     await started.future;
     app.setWorkbenchTab(0);
     app.setWorkbenchTab(AppConstants.workbenchImageProcessingTab);
-    app.navigateToScreen(2);
+    app.navigateToScreen(AppDestination.tasks.index);
     expect(fixture.service.calls.single.cancelled(), isFalse);
     release.complete();
     await finish();

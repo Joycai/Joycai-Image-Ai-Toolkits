@@ -70,6 +70,7 @@ void main() {
 
     try {
       for (final screen in [
+        AppScreen.workflow,
         AppScreen.fileBrowser,
         AppScreen.prompts,
         AppScreen.settings,
@@ -130,6 +131,7 @@ void main() {
 
         final l10n = AppLocalizations.of(tester.element(find.byType(AppTitleBar)))!;
         final name = switch (screen) {
+          AppScreen.workflow => l10n.workflow,
           AppScreen.fileBrowser => l10n.fileBrowser,
           AppScreen.prompts => l10n.prompts,
           AppScreen.settings => l10n.settings,

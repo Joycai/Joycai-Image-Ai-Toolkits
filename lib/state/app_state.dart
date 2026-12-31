@@ -53,6 +53,7 @@ import 'mcp_server_state.dart';
 import 'model_list_state.dart';
 import 'task_list_state.dart';
 import 'workbench_ui_state.dart';
+import 'workflow_state.dart';
 
 part 'app_state_data.dart';
 part 'app_state_workbench.dart';
@@ -87,6 +88,7 @@ class AppState extends ChangeNotifier {
   final FileStagingState fileStagingState;
   final WorkbenchUIState workbenchUIState;
   late final ImageProcessingState imageProcessingState;
+  late final WorkflowState workflowState;
   late final LLMLogListener _llmLogListener;
   final TaskListState taskListState;
   final ModelListState modelListState;
@@ -126,6 +128,7 @@ class AppState extends ChangeNotifier {
       modelListState = ModelListState(database: database),
       uiPrefs = UiPrefs(database: database) {
     imageProcessingState = ImageProcessingState(taskQueue, database: database);
+    workflowState = WorkflowState(taskQueue, database: database);
     mcpServer = McpServerState(queue: taskQueue, database: database);
     // Wire up logs
     galleryState.onLog = addLog;
@@ -387,6 +390,13 @@ class AppState extends ChangeNotifier {
 
     _imageChannels = _channelsServing(_imageModels, channels);
     _videoChannels = _channelsServing(_videoModels, channels);
+    if (workflowState.loaded) {
+      workflowState.updateModelCatalog(
+        models: _models,
+        channels: _channels,
+        generationProfiles: _generationProfiles,
+      );
+    }
     if (!_hasPersistedImageOutputs && _imageOutputConfigs.isEmpty && _imageModels.isNotEmpty) {
       _seedDefaultImageOutputConfig();
     }
@@ -466,6 +476,9 @@ class AppState extends ChangeNotifier {
   Future<void> setGenerationProfile(int modelId, String? profile) async {
     _generationProfiles = {..._generationProfiles}..remove(modelId);
     if (profile != null) _generationProfiles = {..._generationProfiles, modelId: profile};
+    if (workflowState.loaded) {
+      workflowState.updateModelCatalog(generationProfiles: _generationProfiles);
+    }
     imageParamsRevision++;
     videoParamsRevision++;
     notify();
@@ -585,6 +598,7 @@ class AppState extends ChangeNotifier {
     mcpServer.dispose();
     galleryState.dispose();
     imageProcessingState.dispose();
+    workflowState.dispose();
     fileBrowserState.dispose();
     fileStagingState.dispose();
     logState.dispose();
@@ -770,6 +784,12 @@ class AppState extends ChangeNotifier {
       models: await _db.getModels(),
       channels: await _db.getChannels(),
       pricingGroups: await _db.getPricingGroups(),
+    );
+    await workflowState.load(
+      models: _models,
+      channels: _channels,
+      generationProfiles: _generationProfiles,
+      seedIfEmpty: false,
     );
     await loadImageOutputConfigs();
 

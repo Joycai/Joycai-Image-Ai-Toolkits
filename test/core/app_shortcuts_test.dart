@@ -183,9 +183,14 @@ void main() {
           .where((s) => s.keys.any((k) => k.key == LogicalKeyboardKey.escape && !k.primary))
           .map((s) => s.id)
           .toSet();
-      expect(esc, {AppShortcutIds.exitSearch, AppShortcutIds.clearSelection});
+      expect(esc, {
+        AppShortcutIds.exitSearch,
+        AppShortcutIds.clearSelection,
+        AppShortcutIds.workflowClearSelection,
+      });
       expect(AppShortcuts.byId(AppShortcutIds.exitSearch).layer, ShortcutLayer.screen);
       expect(AppShortcuts.byId(AppShortcutIds.clearSelection).layer, ShortcutLayer.pane);
+      expect(AppShortcuts.byId(AppShortcutIds.workflowClearSelection).layer, ShortcutLayer.pane);
     });
 
     test('the file operations are claimed on both screens', () {
@@ -228,8 +233,8 @@ void main() {
       );
     });
 
-    test('the grid claims the selection keys on both screens', () {
-      for (final screen in ShortcutScreen.values) {
+    test('the grid claims the selection keys on both file screens', () {
+      for (final screen in [ShortcutScreen.fileBrowser, ShortcutScreen.workbench]) {
         final ids = AppShortcuts.forPane(screen, ShortcutPane.grid).map((s) => s.id);
         expect(
           ids,
@@ -303,7 +308,7 @@ void main() {
       );
     });
 
-    test('Cmd+1…8 navigates, Cmd+Alt+1…5 does not', () {
+    test('Cmd+1…9 navigates, Cmd+Alt+1…5 does not', () {
       final meta = keyboardWith({LogicalKeyboardKey.metaLeft});
       final metaAlt = keyboardWith({LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.altLeft});
 
@@ -316,6 +321,7 @@ void main() {
         LogicalKeyboardKey.digit6,
         LogicalKeyboardKey.digit7,
         LogicalKeyboardKey.digit8,
+        LogicalKeyboardKey.digit9,
       ];
       for (var i = 0; i < digits.length; i++) {
         expect(

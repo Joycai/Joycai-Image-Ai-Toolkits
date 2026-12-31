@@ -28,6 +28,7 @@ import 'package:joycai_image_ai_toolkits/services/assistant/prompt_optimizer_age
 import 'package:joycai_image_ai_toolkits/services/db/database_service.dart';
 import 'package:joycai_image_ai_toolkits/services/llm/llm_types.dart';
 import 'package:joycai_image_ai_toolkits/services/llm/vendors/vendors.dart';
+import 'package:joycai_image_ai_toolkits/services/workflow/workflow_templates.dart';
 import 'package:joycai_image_ai_toolkits/state/app_state.dart';
 import 'package:path/path.dart' as p;
 
@@ -54,6 +55,7 @@ Future<void> seedFixtures(FixtureEnv env) async {
   await _seedPrompts(db);
   await _seedTasks(db, catalog, images);
   await _seedUsage(db, catalog);
+  await _seedWorkflows(db, catalog, images);
 }
 
 // ---------------------------------------------------------------------------
@@ -1565,4 +1567,42 @@ Future<void> _writeBulk(FixtureEnv env, Directory dir, int count, String prefix)
     await file.writeAsBytes(bytes);
     env.fixtureImagePaths.add(file.path);
   }
+}
+
+// ---------------------------------------------------------------------------
+// Workflows
+// ---------------------------------------------------------------------------
+
+Future<void> _seedWorkflows(DatabaseService db, _Catalog catalog, _Images images) async {
+  final models = await db.getModels();
+  final chatModels = models.where((m) => m.modelId == 'gemini-2.5-flash').toList();
+  final imageA = models.where((m) => m.modelId == 'gemini-nano-banana-3').toList();
+  final imageB = models.where((m) => m.modelId == 'gpt-image-2.6-flare').toList();
+  final imageModels = [...imageA, ...imageB];
+
+  final doc = WorkflowTemplates.build(
+    WorkflowTemplateId.cosplayDualSynthesis,
+    labels: const WorkflowTemplateLabels(
+      name: 'Cosplay 双图合成',
+      description: '角色图 + 服装图 -> LLM 提示词审核 -> 双模型并行生图 -> 对比输出。',
+      imageInputCharacter: '图片输入 1 · 角色本体',
+      imageInputCostume: '图片输入 2 · 服装/场景',
+      textInputTask: '任务提示词',
+      llmPromptTitle: 'LLM 提示词生成',
+      imageGenATitle: '图片生成 A',
+      imageGenBTitle: '图片生成 B',
+      outputPreviewTitle: '结果输出',
+      defaultCosplayInstruction: '将图 1 的角色人物融入图 2 的服装与场景光影中，保持面部特征一致、自然肤质与真实织物纹理。',
+      defaultBenchmarkInstruction: '暖色调黄昏逆光下的电影感人像，浅景深与细腻胶片颗粒。',
+      imageMuxTitle: '图片整理',
+      imageProcessTitle: '图像处理 · 抠图',
+    ),
+    chatModels: chatModels.isNotEmpty ? chatModels : models.where((m) => m.tag == 'chat').toList(),
+    imageModels: imageModels.isNotEmpty
+        ? imageModels
+        : models.where((m) => m.tag == 'image').toList(),
+    image1Path: images.source.isNotEmpty ? images.source[0] : null,
+    image2Path: images.source.length > 1 ? images.source[1] : null,
+  );
+  await db.saveWorkflow(doc);
 }

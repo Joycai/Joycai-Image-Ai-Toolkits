@@ -44,18 +44,13 @@ enum ShortcutLayer {
   pane,
 }
 
-/// The screens that claim keys. Only the two the first phase covers; the task
-/// queue, downloader, prompts and models pages are phase two.
-enum ShortcutScreen { fileBrowser, workbench }
+/// The screens that claim keys.
+enum ShortcutScreen { fileBrowser, workbench, workflow }
 
-/// A focus region inside a screen. The file browser has [tree], [grid] and
-/// [staging]; the workbench has [tree], [grid] and [config] (which claims no
-/// keys this round).
+/// A focus region inside a screen.
 ///
-/// One `FocusNode` per region, never one per card: a few hundred nodes cost
-/// real memory and pollute the Tab order, and arrow-key navigation — the only
-/// thing that would need per-card focus — is phase two.
-enum ShortcutPane { tree, grid, staging, config }
+/// One `FocusNode` per region, never one per card.
+enum ShortcutPane { tree, grid, staging, config, canvas }
 
 /// One combination, written so it reads the same on every platform:
 /// [primary] is `⌘` on macOS and `Ctrl` everywhere else.
@@ -251,6 +246,15 @@ abstract final class AppShortcutIds {
   static const openWithSystem = 'openWithSystem';
   static const newSubfolder = 'newSubfolder';
 
+  static const workflowRun = 'workflowRun';
+  static const workflowSave = 'workflowSave';
+  static const workflowFitView = 'workflowFitView';
+  static const workflowAutoLayout = 'workflowAutoLayout';
+  static const workflowUndo = 'workflowUndo';
+  static const workflowRedo = 'workflowRedo';
+  static const workflowDeleteSelection = 'workflowDeleteSelection';
+  static const workflowClearSelection = 'workflowClearSelection';
+
   /// Every id above. `AppShortcuts.byId` throws on a miss and the ids are
   /// plain strings, so a constant with no row behind it would only show up as
   /// a `StateError` on the next keystroke — this list is what lets a test
@@ -283,6 +287,14 @@ abstract final class AppShortcutIds {
     revealInFileManager,
     openWithSystem,
     newSubfolder,
+    workflowRun,
+    workflowSave,
+    workflowFitView,
+    workflowAutoLayout,
+    workflowUndo,
+    workflowRedo,
+    workflowDeleteSelection,
+    workflowClearSelection,
   ];
 }
 
@@ -350,6 +362,7 @@ abstract final class AppShortcuts {
         ShortcutKey(LogicalKeyboardKey.digit6, primary: true),
         ShortcutKey(LogicalKeyboardKey.digit7, primary: true),
         ShortcutKey(LogicalKeyboardKey.digit8, primary: true),
+        ShortcutKey(LogicalKeyboardKey.digit9, primary: true),
       ],
     ),
     AppShortcut(
@@ -593,6 +606,66 @@ abstract final class AppShortcuts {
       screens: {ShortcutScreen.fileBrowser},
       panes: {ShortcutPane.tree},
       keys: [ShortcutKey(LogicalKeyboardKey.keyN, primary: true, shift: true)],
+    ),
+
+    // ── L1/L2 · workflow canvas ─────────────────────────────────────────
+    AppShortcut(
+      id: AppShortcutIds.workflowRun,
+      layer: ShortcutLayer.screen,
+      labelKey: 'shortcutWorkflowRun',
+      screens: {ShortcutScreen.workflow},
+      keys: [ShortcutKey(LogicalKeyboardKey.enter, primary: true)],
+    ),
+    AppShortcut(
+      id: AppShortcutIds.workflowSave,
+      layer: ShortcutLayer.screen,
+      labelKey: 'shortcutWorkflowSave',
+      screens: {ShortcutScreen.workflow},
+      keys: [ShortcutKey(LogicalKeyboardKey.keyS, primary: true)],
+    ),
+    AppShortcut(
+      id: AppShortcutIds.workflowFitView,
+      layer: ShortcutLayer.screen,
+      labelKey: 'shortcutWorkflowFitView',
+      screens: {ShortcutScreen.workflow},
+      keys: [ShortcutKey(LogicalKeyboardKey.digit1, shift: true)],
+    ),
+    AppShortcut(
+      id: AppShortcutIds.workflowAutoLayout,
+      layer: ShortcutLayer.screen,
+      labelKey: 'shortcutWorkflowAutoLayout',
+      screens: {ShortcutScreen.workflow},
+      keys: [ShortcutKey(LogicalKeyboardKey.keyL, primary: true, shift: true)],
+    ),
+    AppShortcut(
+      id: AppShortcutIds.workflowUndo,
+      layer: ShortcutLayer.screen,
+      labelKey: 'shortcutWorkflowUndo',
+      screens: {ShortcutScreen.workflow},
+      keys: [ShortcutKey(LogicalKeyboardKey.keyZ, primary: true)],
+    ),
+    AppShortcut(
+      id: AppShortcutIds.workflowRedo,
+      layer: ShortcutLayer.screen,
+      labelKey: 'shortcutWorkflowRedo',
+      screens: {ShortcutScreen.workflow},
+      keys: [ShortcutKey(LogicalKeyboardKey.keyZ, primary: true, shift: true)],
+    ),
+    AppShortcut(
+      id: AppShortcutIds.workflowDeleteSelection,
+      layer: ShortcutLayer.pane,
+      labelKey: 'shortcutWorkflowDeleteSelection',
+      screens: {ShortcutScreen.workflow},
+      panes: {ShortcutPane.canvas},
+      keys: _deleteChords,
+    ),
+    AppShortcut(
+      id: AppShortcutIds.workflowClearSelection,
+      layer: ShortcutLayer.pane,
+      labelKey: 'shortcutWorkflowClearSelection',
+      screens: {ShortcutScreen.workflow},
+      panes: {ShortcutPane.canvas},
+      keys: [ShortcutKey(LogicalKeyboardKey.escape)],
     ),
   ];
 

@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/app_shortcuts.dart';
 import '../../l10n/app_localizations.dart';
 
-/// The app's eight top-level destinations, in the order `Ctrl/⌘ + 1…8` maps
+/// The app's nine top-level destinations, in the order `Ctrl/⌘ + 1…9` maps
 /// onto them.
 ///
 /// One list, read by every navigation surface the shell draws — the title-bar
@@ -16,6 +16,7 @@ import '../../l10n/app_localizations.dart';
 /// without building the app.
 enum AppDestination {
   workbench(Icons.dashboard_outlined, Icons.dashboard),
+  workflow(Icons.account_tree_outlined, Icons.account_tree),
   fileBrowser(Icons.folder_open_outlined, Icons.folder_open, desktopOnly: true),
   tasks(Icons.checklist_outlined, Icons.checklist, showsQueueBadge: true),
   downloader(Icons.cloud_download_outlined, Icons.cloud_download, desktopOnly: true),
@@ -46,6 +47,7 @@ enum AppDestination {
 
   String label(AppLocalizations l10n) => switch (this) {
     AppDestination.workbench => l10n.workbench,
+    AppDestination.workflow => l10n.workflow,
     AppDestination.fileBrowser => l10n.fileBrowser,
     AppDestination.tasks => l10n.tasks,
     AppDestination.downloader => l10n.downloader,

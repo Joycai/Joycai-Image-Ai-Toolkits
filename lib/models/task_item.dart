@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'image_decomposition_task_data.dart';
+import 'workflow/workflow_run.dart';
 
 /// Data model and enums for the task queue.
 ///
@@ -20,9 +21,18 @@ enum TaskType {
   aiRename,
   videoGenerate,
   imageDecomposition,
+  workflowRun,
 }
 
-enum TaskEventType { textChunk, imageResult, imagePreview, progress, statusChanged, error }
+enum TaskEventType {
+  textChunk,
+  imageResult,
+  imagePreview,
+  progress,
+  statusChanged,
+  error,
+  workflowNodeUpdated,
+}
 
 class TaskEvent {
   final String taskId;
@@ -73,6 +83,19 @@ class TaskItem {
   ImageDecompositionTaskData readDecomposition() => ImageDecompositionTaskData.fromJson(
     parameters[ImageDecompositionTaskData.key] as Map<String, dynamic>,
   );
+
+  /// Forgiving reader for a workflow run snapshot carried by a
+  /// [TaskType.workflowRun] queue entry.
+  WorkflowRunDocument? get workflowRun {
+    if (type != TaskType.workflowRun) return null;
+    final raw = parameters[WorkflowRunDocument.taskKey];
+    if (raw is! Map) return null;
+    try {
+      return WorkflowRunDocument.fromJson(Map<String, dynamic>.from(raw));
+    } on Object {
+      return null;
+    }
+  }
 
   bool get hidesFromHistory => parameters['decompositionHistoryHidden'] == true;
   TaskStatus status;

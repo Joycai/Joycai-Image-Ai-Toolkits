@@ -17,6 +17,8 @@ import '../../models/tag.dart';
 import '../../models/task_item.dart';
 import '../../models/token_usage.dart';
 import '../../models/usage_checkpoint.dart';
+import '../../models/workflow/workflow_graph.dart';
+import '../../models/workflow/workflow_run.dart';
 import '../llm/channel_routes.dart';
 import '../llm/channel_upload_config.dart';
 import '../security/credential_protection.dart';
@@ -27,6 +29,7 @@ import 'repositories/model_repository.dart';
 import 'repositories/prompt_repository.dart';
 import 'repositories/task_repository.dart';
 import 'repositories/usage_repository.dart';
+import 'repositories/workflow_repository.dart';
 
 /// Why a backup file was rejected before any data was touched.
 enum BackupFormatError {
@@ -195,7 +198,7 @@ class DatabaseService {
 
   /// Schema version of this build. Also stamped into full backups so a file
   /// from a newer app can be rejected instead of failing mid-restore.
-  static const int dbVersion = 57;
+  static const int dbVersion = 58;
 
   /// A separate durable spool, alongside this database. Injected in-memory
   /// databases never touch the user's filesystem.
@@ -237,6 +240,7 @@ class DatabaseService {
     'downloader_cookies',
     'token_usage',
     'source_directories',
+    'workflows',
   };
 
   factory DatabaseService() => _instance;
@@ -274,6 +278,7 @@ class DatabaseService {
   late final UsageRepository _usage = UsageRepository(db: this);
   late final CookieRepository _cookies = CookieRepository(db: this);
   late final ImageLayerRepository _layers = ImageLayerRepository(db: this);
+  late final WorkflowRepository _workflows = WorkflowRepository(db: this);
 
   /// Called on every read of [database], before anything is opened or awaited.
   ///
@@ -466,6 +471,22 @@ class DatabaseService {
   Future<void> cleanupStuckTasks() => _tasks.cleanupStuckTasks();
   Future<List<double>> getTaskDurations(int modelDbId, int limit) =>
       _tasks.getTaskDurations(modelDbId, limit);
+
+  // Workflow Methods
+  Future<List<WorkflowDocument>> getWorkflows() => _workflows.getWorkflows();
+  Future<WorkflowDocument?> getWorkflow(String id) => _workflows.getWorkflow(id);
+  Future<void> saveWorkflow(WorkflowDocument doc) => _workflows.saveWorkflow(doc);
+  Future<void> updateWorkflow(WorkflowDocument doc) => _workflows.updateWorkflow(doc);
+  Future<void> updateWorkflowOrder(List<String> orderedIds) =>
+      _workflows.updateWorkflowOrder(orderedIds);
+  Future<void> deleteWorkflow(String id) => _workflows.deleteWorkflow(id);
+  Future<void> saveWorkflowRun(WorkflowRunDocument run) => _workflows.saveWorkflowRun(run);
+  Future<WorkflowRunDocument?> getWorkflowRun(String runId) => _workflows.getWorkflowRun(runId);
+  Future<List<WorkflowRunDocument>> getWorkflowRuns(String workflowId, {int limit = 20}) =>
+      _workflows.getWorkflowRuns(workflowId, limit: limit);
+  Future<WorkflowRunDocument?> getLatestWorkflowRun(String workflowId) =>
+      _workflows.getLatestWorkflowRun(workflowId);
+  Future<void> deleteWorkflowRun(String runId) => _workflows.deleteWorkflowRun(runId);
 
   // Token Usage Methods
   Future<void> recordTokenUsage(TokenUsage usage) => _usage.recordTokenUsage(usage);
@@ -702,6 +723,11 @@ class DatabaseService {
       return map;
     }).toList();
 
+    final workflows = await db.query('workflows', orderBy: 'sort_order ASC, updated_at DESC');
+    final sanitizedWorkflows = includeDirectories
+        ? workflows
+        : [for (final row in workflows) _transformWorkflowRow(row, stripLocalPaths: true)];
+
     final Map<String, dynamic> data = {
       'export_type': 'full_backup',
       'schema_version': dbVersion,
@@ -710,6 +736,7 @@ class DatabaseService {
       'llm_models': await db.query('llm_models'),
       'fee_groups': await db.query('fee_groups'),
       'downloader_cookies': sanitizedCookies,
+      'workflows': sanitizedWorkflows,
     };
 
     if (includeUsage) {
@@ -733,6 +760,7 @@ class DatabaseService {
     bool includePrompts = true,
     bool includeUsage = true,
     bool includeDirectories = true,
+    bool includeWorkflows = true,
   }) async {
     await txn.delete('settings');
 
@@ -741,6 +769,9 @@ class DatabaseService {
     await txn.delete('llm_models');
     await txn.delete('llm_channels');
     await txn.delete('fee_groups');
+    if (includeWorkflows) {
+      await txn.delete('workflows');
+    }
 
     // `tasks` and `downloader_cookies` are deliberately kept. Both are local
     // data no backup carries -- task history is never exported, and cookies are
@@ -841,6 +872,7 @@ class DatabaseService {
       includePrompts: includePrompts,
       includeUsage: includeUsage,
       includeDirectories: includeDirectories,
+      includeWorkflows: data['workflows'] is List,
     );
 
     // Fee groups before channels: a channel's default group is a group id,
@@ -933,6 +965,115 @@ class DatabaseService {
     if (includeDirectories && data['source_directories'] != null) {
       await _importSimpleTable(txn, 'source_directories', data['source_directories']);
     }
+
+    if (data['workflows'] is List) {
+      await _importWorkflows(
+        txn,
+        data['workflows'] as List,
+        modelIdMap,
+        stripLocalPaths: !includeDirectories,
+      );
+    }
+  }
+
+  Future<void> _importWorkflows(
+    DatabaseExecutor txn,
+    List<dynamic> rows,
+    Map<int, int> modelIdMap, {
+    required bool stripLocalPaths,
+  }) async {
+    const allowedColumns = {
+      'id',
+      'name',
+      'description',
+      'schema_version',
+      'graph_json',
+      'viewport_json',
+      'sort_order',
+      'created_at',
+      'updated_at',
+    };
+    for (final raw in rows) {
+      if (raw is! Map) continue;
+      final transformed = _transformWorkflowRow(
+        Map<String, Object?>.from(raw),
+        modelIdMap: modelIdMap,
+        stripLocalPaths: stripLocalPaths,
+      );
+      final filtered = <String, Object?>{
+        for (final entry in transformed.entries)
+          if (allowedColumns.contains(entry.key)) entry.key: entry.value,
+      };
+      await txn.insert('workflows', filtered, conflictAlgorithm: ConflictAlgorithm.replace);
+    }
+  }
+
+  static Map<String, Object?> _transformWorkflowRow(
+    Map<String, Object?> source, {
+    Map<int, int>? modelIdMap,
+    bool stripLocalPaths = false,
+  }) {
+    final row = Map<String, Object?>.from(source);
+    final rawGraph = row['graph_json'];
+    if (rawGraph is String && rawGraph.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawGraph);
+        if (decoded is Map) {
+          final graph = Map<String, dynamic>.from(decoded);
+          final imageInputIds = <String>{};
+          if (graph['nodes'] is List) {
+            final nextNodes = <dynamic>[];
+            for (final item in graph['nodes'] as List) {
+              if (item is! Map) continue;
+              final node = Map<String, dynamic>.from(item);
+              final typeName = node['type']?.toString();
+              final config = node['config'] is Map
+                  ? Map<String, dynamic>.from(node['config'] as Map)
+                  : <String, dynamic>{};
+              if (typeName == 'imageInput') {
+                final nodeId = node['id']?.toString();
+                if (nodeId != null) imageInputIds.add(nodeId);
+                if (stripLocalPaths) config['imagePath'] = '';
+              } else if (modelIdMap != null && config.containsKey('modelDbId')) {
+                final rawId = config['modelDbId'];
+                final oldId = rawId is int ? rawId : int.tryParse(rawId?.toString() ?? '');
+                final newId = oldId == null ? null : modelIdMap[oldId];
+                if (newId != null) {
+                  config['modelDbId'] = newId;
+                } else {
+                  config.remove('modelDbId');
+                }
+              }
+              node['config'] = config;
+              nextNodes.add(node);
+            }
+            graph['nodes'] = nextNodes;
+          }
+          if (stripLocalPaths && graph['batch'] is Map) {
+            final batch = Map<String, dynamic>.from(graph['batch'] as Map);
+            if (batch['rows'] is List) {
+              batch['rows'] = [
+                for (final rawRow in batch['rows'] as List)
+                  if (rawRow is Map)
+                    {
+                      ...Map<String, dynamic>.from(rawRow),
+                      if (rawRow['values'] is Map)
+                        'values': {
+                          for (final entry in (rawRow['values'] as Map).entries)
+                            entry.key.toString(): imageInputIds.contains(entry.key.toString())
+                                ? ''
+                                : entry.value,
+                        },
+                    },
+              ];
+            }
+            graph['batch'] = batch;
+          }
+          row['graph_json'] = jsonEncode(graph);
+        }
+      } catch (_) {}
+    }
+    return row;
   }
 
   /// The `settings` rows whose key is in [keys].

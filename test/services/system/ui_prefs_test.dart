@@ -73,6 +73,8 @@ void main() {
         UiPanel.modelsSidebar: 202,
         UiPanel.promptsSidebar: 203,
         UiPanel.workbenchRightPanel: 204,
+        UiPanel.workflowLeftPanel: 205,
+        UiPanel.workflowRightPanel: 206,
       };
       for (final entry in widths.entries) {
         await prefs.savePanelWidth(entry.key, entry.value);
@@ -91,6 +93,8 @@ void main() {
         UiPanel.modelsSidebar: 'models_sidebar_width',
         UiPanel.promptsSidebar: 'prompts_sidebar_width',
         UiPanel.workbenchRightPanel: 'workbench_right_panel_width',
+        UiPanel.workflowLeftPanel: 'workflow_left_panel_width',
+        UiPanel.workflowRightPanel: 'workflow_right_panel_width',
       },
     );
   });

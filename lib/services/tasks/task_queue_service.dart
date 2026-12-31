@@ -19,6 +19,11 @@ import '../../models/image_processing.dart';
 import '../../models/llm_model.dart';
 import '../../models/prompt.dart';
 import '../../models/task_item.dart';
+import '../../models/workflow/workflow_batch.dart';
+import '../../models/workflow/workflow_graph.dart';
+import '../../models/workflow/workflow_node.dart';
+import '../../models/workflow/workflow_port.dart';
+import '../../models/workflow/workflow_run.dart';
 import '../assistant/knowledge_base_service.dart';
 import '../assistant/prompt_optimizer_agent.dart';
 import '../db/database_service.dart';
@@ -48,6 +53,9 @@ import '../media/image_processing_workspace_service.dart';
 import '../media/layer_quality_validator.dart';
 import '../media/web_scraper_service.dart';
 import '../privacy/ai_consent_service.dart';
+import '../workflow/workflow_node_runner.dart';
+import '../workflow/workflow_signature.dart';
+import '../workflow/workflow_validator.dart';
 import 'ai_rename_agent.dart';
 import 'generation_result_text.dart';
 import 'generation_task_data.dart';
@@ -60,6 +68,7 @@ export '../../models/task_item.dart';
 part 'task_executors.dart';
 part 'image_batch_tasks.dart';
 part 'image_decomposition_tasks.dart';
+part 'workflow_tasks.dart';
 
 class TaskQueueService extends ChangeNotifier {
   /// Never edited in place: every change goes through [_setQueue], so the
@@ -171,10 +180,18 @@ class TaskQueueService extends ChangeNotifier {
     PersistentMediaService? mediaStorage,
     bool? preserveTaskInputs,
     ImageProcessingService? imageProcessing,
+    WorkflowNodeRunner? workflowRunner,
   }) : _db = database ?? DatabaseService(),
        _media = mediaStorage ?? PersistentMediaService.instance,
        _preserveTaskInputs = preserveTaskInputs ?? (defaultTargetPlatform == TargetPlatform.macOS),
        _imageProcessing = imageProcessing ?? ImageProcessingService(database: database),
+       _workflowRunner =
+           workflowRunner ??
+           WorkflowNodeRunner(
+             database: database,
+             mediaStorage: mediaStorage,
+             imageProcessing: imageProcessing,
+           ),
        _llm = LLMService(database: database) {
     _loadFuture = _loadRecentTasks();
   }
@@ -187,6 +204,7 @@ class TaskQueueService extends ChangeNotifier {
   final PersistentMediaService _media;
   final bool _preserveTaskInputs;
   final ImageProcessingService _imageProcessing;
+  final WorkflowNodeRunner _workflowRunner;
   TaskRepository get _tasks => TaskRepository(db: _db);
 
   /// How many tasks come back from the database on launch.
@@ -216,7 +234,8 @@ class TaskQueueService extends ChangeNotifier {
             task.operationName != null ||
             task.parameters['_privateMediaVersion'] == 1 ||
             task.type == TaskType.aiRename ||
-            task.type == TaskType.imageDownload) {
+            task.type == TaskType.imageDownload ||
+            task.type == TaskType.workflowRun) {
           continue;
         }
         try {
@@ -384,6 +403,8 @@ class TaskQueueService extends ChangeNotifier {
       task.addLog('Video generation task created using $modelIdStr.');
     } else if (type == TaskType.imageDecomposition) {
       task.addLog('Image processing task created using $modelIdStr.');
+    } else if (type == TaskType.workflowRun) {
+      task.addLog('Workflow task created: $modelIdStr.');
     }
 
     if (task.isBatch) await _prepareBatchTask(task);
@@ -434,6 +455,14 @@ class TaskQueueService extends ChangeNotifier {
     if (task == null) return;
     if (task.isBatch) {
       await _cancelBatchTask(task);
+      return;
+    }
+    if (task.type == TaskType.workflowRun && task.status == TaskStatus.awaitingRemote) {
+      await _cancelPausedWorkflowTask(task);
+      return;
+    }
+    if (task.type == TaskType.workflowRun && task.status == TaskStatus.pending) {
+      await _cancelPausedWorkflowTask(task);
       return;
     }
     final run = _taskRuns[taskId];
@@ -512,6 +541,10 @@ class TaskQueueService extends ChangeNotifier {
           // its job (see TaskRepository.cleanupStuckTasks), or the user asking for
           // exactly that ([resumeVideoJob]).
           await _requeue(task, (pending) {
+            if (pending.type == TaskType.workflowRun) {
+              _resetWorkflowRunForRetry(pending);
+              return;
+            }
             if (pending.operationName == null && pending.type != TaskType.videoGenerate) return;
             pending.parameters.remove(_videoJobOriginKey);
             pending.parameters.remove('video_usage_row_id');
@@ -536,6 +569,9 @@ class TaskQueueService extends ChangeNotifier {
     prepare(pending);
     _prepareRequeue(pending);
     await _db.saveTask(pending);
+    if (pending.type == TaskType.workflowRun && pending.workflowRun != null) {
+      await _db.saveWorkflowRun(pending.workflowRun!);
+    }
     task
       ..status = pending.status
       ..logs = pending.logs
@@ -549,6 +585,9 @@ class TaskQueueService extends ChangeNotifier {
     task.parameters
       ..clear()
       ..addAll(pending.parameters);
+    if (task.type == TaskType.workflowRun && task.workflowRun != null) {
+      _emit(task.id, TaskEventType.workflowNodeUpdated, task.workflowRun!.toJson());
+    }
     _notify();
     _attemptNextExecution();
   }
@@ -611,7 +650,9 @@ class TaskQueueService extends ChangeNotifier {
       final run = _TaskRun();
       _taskRuns[nextTask.id] = run;
       _runningCount++;
-      if (nextTask.type != TaskType.imageDecomposition) _startProgressTimer();
+      if (nextTask.type != TaskType.imageDecomposition && nextTask.type != TaskType.workflowRun) {
+        _startProgressTimer();
+      }
       unawaited(_executeTask(nextTask, run));
     }
   }
@@ -652,6 +693,12 @@ class TaskQueueService extends ChangeNotifier {
         await _executeVideoGenerateTask(task);
       } else if (task.type == TaskType.imageDecomposition) {
         await _executeImageDecompositionTask(task);
+      } else if (task.type == TaskType.workflowRun) {
+        final paused = await _executeWorkflowRunTask(task);
+        if (paused) {
+          batchCheckpointed = true;
+          return;
+        }
       }
 
       succeeded = !run.cancelled && !_disposed;
@@ -800,6 +847,7 @@ class TaskQueueService extends ChangeNotifier {
     for (final task in _queue) {
       if (!task.isBatch &&
           task.type != TaskType.imageDecomposition &&
+          task.type != TaskType.workflowRun &&
           task.status == TaskStatus.processing &&
           task.startTime != null) {
         hasActive = true;

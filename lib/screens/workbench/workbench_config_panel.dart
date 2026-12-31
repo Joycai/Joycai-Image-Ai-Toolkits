@@ -17,6 +17,7 @@ import '../../state/workbench_ui_state.dart';
 import '../../widgets/drag/app_drag_lift.dart';
 import '../../widgets/drag/app_reorder_gap.dart';
 import '../../widgets/files/file_visuals.dart';
+import '../../widgets/shell/app_destinations.dart';
 import '../../widgets/ui/app_action_target.dart';
 import '../../widgets/ui/app_button.dart';
 import '../../widgets/ui/app_snackbar.dart';
@@ -119,7 +120,7 @@ class _WorkbenchConfigPanelState extends State<WorkbenchConfigPanel> {
         l10n.noModelsConfigured,
         action: AppSnackBarAction(
           label: l10n.models,
-          onPressed: () => appState.navigateToScreen(6),
+          onPressed: () => appState.navigateToScreen(AppDestination.models.index),
         ),
       );
       return;
@@ -372,7 +373,7 @@ class _WorkbenchConfigPanelState extends State<WorkbenchConfigPanel> {
                           l10n.noModelsConfigured,
                           action: AppSnackBarAction(
                             label: l10n.models,
-                            onPressed: () => appState.navigateToScreen(6),
+                            onPressed: () => appState.navigateToScreen(AppDestination.models.index),
                           ),
                         );
                         return;

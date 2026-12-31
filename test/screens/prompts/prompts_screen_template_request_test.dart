@@ -9,6 +9,7 @@ import 'package:joycai_image_ai_toolkits/screens/prompts/widgets/prompts_header.
 import 'package:joycai_image_ai_toolkits/services/tasks/task_queue_service.dart';
 import 'package:joycai_image_ai_toolkits/state/app_state.dart';
 import 'package:joycai_image_ai_toolkits/state/log_state.dart';
+import 'package:joycai_image_ai_toolkits/widgets/shell/app_destinations.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -71,16 +72,20 @@ void main() {
   }
 
   test('a request is handed over once', () {
-    final app = AppState()..navigateToScreen(4, systemTemplateType: SystemPrompt.typeRefiner);
+    final app = AppState()
+      ..navigateToScreen(
+        AppDestination.prompts.index,
+        systemTemplateType: SystemPrompt.typeRefiner,
+      );
     expect(app.takeSystemTemplateRequest(), SystemPrompt.typeRefiner);
     expect(app.takeSystemTemplateRequest(), isNull);
   });
 
   test('a request nobody took does not wait for a later visit', () {
     final app = AppState()
-      ..navigateToScreen(4, systemTemplateType: SystemPrompt.typeRefiner)
-      ..navigateToScreen(0)
-      ..navigateToScreen(4);
+      ..navigateToScreen(AppDestination.prompts.index, systemTemplateType: SystemPrompt.typeRefiner)
+      ..navigateToScreen(AppDestination.workbench.index)
+      ..navigateToScreen(AppDestination.prompts.index);
     expect(app.takeSystemTemplateRequest(), isNull);
   });
 
@@ -89,7 +94,11 @@ void main() {
     ('phone', const Size(390, 800)),
   ]) {
     testWidgets('$name: a request opens the templates on that type, once', (tester) async {
-      final app = AppState()..navigateToScreen(4, systemTemplateType: SystemPrompt.typeRefiner);
+      final app = AppState()
+        ..navigateToScreen(
+          AppDestination.prompts.index,
+          systemTemplateType: SystemPrompt.typeRefiner,
+        );
 
       await pumpLibrary(tester, app, size);
       expect(shownView(tester), 1);
@@ -104,7 +113,8 @@ void main() {
   }
 
   testWidgets('a type the filter does not offer opens the ordinary library', (tester) async {
-    final app = AppState()..navigateToScreen(4, systemTemplateType: 'refine');
+    final app = AppState()
+      ..navigateToScreen(AppDestination.prompts.index, systemTemplateType: 'refine');
 
     await pumpLibrary(tester, app, const Size(1440, 900));
     expect(shownView(tester), 0);

@@ -225,7 +225,33 @@ extension AppStateData on AppState {
     if (optimizer != null) workbenchUIState.setOptimizerModel(optimizer);
     final downloader = plan.idMap[downloaderState.selectedModelDbId];
     if (downloader != null) downloaderState.setState(selectedModelDbId: downloader);
+    final workflows = await _db.getWorkflows();
+    var workflowsChanged = false;
+    for (final wf in workflows) {
+      var changed = false;
+      final nextNodes = [
+        for (final node in wf.nodes)
+          if (node.modelDbId != null && plan.idMap[node.modelDbId!] != null)
+            (() {
+              changed = true;
+              return node.withConfigPatch({'modelDbId': plan.idMap[node.modelDbId!]});
+            })()
+          else
+            node,
+      ];
+      if (changed) {
+        workflowsChanged = true;
+        await _db.updateWorkflow(wf.copyWith(nodes: nextNodes, updatedAt: DateTime.now()));
+      }
+    }
     await refreshDataCache();
+    if (workflowsChanged) {
+      await workflowState.load(
+        models: allModels,
+        channels: allChannels,
+        generationProfiles: _generationProfiles,
+      );
+    }
   }
 
   /// Moves one channel within the rail. [newIndex] is the destination *after*

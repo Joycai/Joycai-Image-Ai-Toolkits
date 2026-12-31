@@ -21,7 +21,17 @@ import 'fixture_seed.dart';
 /// main.dart:256 `isMobilePlatform` reads `Platform.isAndroid || isIOS`, so it
 /// is always false here and no destinations are filtered out. See the caveat
 /// in docs/ui-screenshot-harness.md about the 390px shots.
-enum AppScreen { workbench, fileBrowser, tasks, downloader, prompts, models, usage, settings }
+enum AppScreen {
+  workbench,
+  workflow,
+  fileBrowser,
+  tasks,
+  downloader,
+  prompts,
+  models,
+  usage,
+  settings,
+}
 
 class ShotSize {
   const ShotSize(this.label, this.size);
@@ -230,6 +240,7 @@ Widget _appTree(AppState appState) {
       ChangeNotifierProvider<AppState>.value(value: appState),
       ChangeNotifierProvider.value(value: appState.taskQueue),
       ChangeNotifierProvider.value(value: appState.workbenchUIState),
+      ChangeNotifierProvider.value(value: appState.workflowState),
       ChangeNotifierProvider.value(value: appState.taskListState),
       ChangeNotifierProvider.value(value: appState.modelListState),
       ChangeNotifierProvider.value(value: appState.fileBrowserState),

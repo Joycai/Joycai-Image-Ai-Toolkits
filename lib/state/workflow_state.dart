@@ -1,0 +1,916 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+import 'package:uuid/uuid.dart';
+
+import '../models/llm_channel.dart';
+import '../models/llm_model.dart';
+import '../models/workflow/workflow_batch.dart';
+import '../models/workflow/workflow_edge.dart';
+import '../models/workflow/workflow_graph.dart';
+import '../models/workflow/workflow_node.dart';
+import '../models/workflow/workflow_port.dart';
+import '../models/workflow/workflow_run.dart';
+import '../services/db/database_service.dart';
+import '../services/db/repositories/workflow_repository.dart';
+import '../services/tasks/task_queue_service.dart';
+import '../services/workflow/workflow_codec.dart';
+import '../services/workflow/workflow_signature.dart';
+import '../services/workflow/workflow_templates.dart';
+import '../services/workflow/workflow_validator.dart';
+
+/// Rejection reasons returned by [WorkflowState.connectPorts].
+enum WorkflowConnectResult {
+  connected,
+  alreadyConnected,
+  missingNodeOrPort,
+  incompatibleType,
+  wouldCreateCycle,
+}
+
+/// Manages saved workflows, active graph editing (with undo/redo), selection,
+/// validation, dirty propagation, and live run state from [TaskQueueService].
+class WorkflowState extends ChangeNotifier {
+  WorkflowState(this._taskQueue, {DatabaseService? database})
+    : _db = database ?? DatabaseService() {
+    _eventSub = _taskQueue.eventStream.listen(_onTaskEvent);
+  }
+
+  final TaskQueueService _taskQueue;
+  final DatabaseService _db;
+  late final WorkflowRepository _repo = WorkflowRepository(db: _db);
+  late final StreamSubscription<TaskEvent> _eventSub;
+  static const _uuid = Uuid();
+  static const int _maxUndoDepth = 50;
+
+  // Immutable snapshots — always hand out a new list/document before notifying.
+  List<WorkflowDocument> _workflows = const [];
+  WorkflowDocument? _activeWorkflow;
+  WorkflowRunDocument? _activeRun;
+  List<WorkflowRunDocument> _runHistory = const [];
+  WorkflowValidationResult? _validation;
+  Set<String> _dirtyNodeIds = const {};
+  bool _hasUnsavedChanges = false;
+  bool _loaded = false;
+  Future<void>? _loadFuture;
+
+  String? _selectedNodeId;
+  String? _selectedEdgeId;
+
+  List<LLMModel> _cachedModels = const [];
+  List<LLMChannel> _cachedChannels = const [];
+  Map<int, String> _cachedGenerationProfiles = const {};
+
+  final List<WorkflowDocument> _undoStack = [];
+  final List<WorkflowDocument> _redoStack = [];
+
+  List<WorkflowDocument> get workflows => _workflows;
+  WorkflowDocument? get activeWorkflow => _activeWorkflow;
+  WorkflowRunDocument? get activeRun => _activeRun;
+  List<WorkflowRunDocument> get runHistory => _runHistory;
+  WorkflowValidationResult? get validation => _validation;
+  Set<String> get dirtyNodeIds => _dirtyNodeIds;
+  bool get hasUnsavedChanges => _hasUnsavedChanges;
+  bool get loaded => _loaded;
+  String? get selectedNodeId => _selectedNodeId;
+  String? get selectedEdgeId => _selectedEdgeId;
+  bool get canUndo => _undoStack.isNotEmpty;
+  bool get canRedo => _redoStack.isNotEmpty;
+
+  WorkflowNode? get selectedNode {
+    final id = _selectedNodeId;
+    if (id == null) return null;
+    return _activeWorkflow?.nodeById(id);
+  }
+
+  WorkflowEdge? get selectedEdge {
+    final id = _selectedEdgeId;
+    if (id == null || _activeWorkflow == null) return null;
+    for (final edge in _activeWorkflow!.edges) {
+      if (edge.id == id) return edge;
+    }
+    return null;
+  }
+
+  bool get isRunActive {
+    final status = _activeRun?.status;
+    return status == WorkflowRunStatus.pending || status == WorkflowRunStatus.running;
+  }
+
+  bool get isPausedForReview => _activeRun?.status == WorkflowRunStatus.pausedForReview;
+
+  void updateModelCatalog({
+    List<LLMModel>? models,
+    List<LLMChannel>? channels,
+    Map<int, String>? generationProfiles,
+  }) {
+    if (models != null) _cachedModels = List.unmodifiable(models);
+    if (channels != null) _cachedChannels = List.unmodifiable(channels);
+    if (generationProfiles != null) {
+      _cachedGenerationProfiles = Map.unmodifiable(generationProfiles);
+    }
+    _recomputeDerived();
+    notifyListeners();
+  }
+
+  Future<void> load({
+    List<LLMModel>? models,
+    List<LLMChannel>? channels,
+    Map<int, String>? generationProfiles,
+    WorkflowTemplateLabels? defaultLabels,
+    bool seedIfEmpty = true,
+  }) async {
+    if (models != null) _cachedModels = List.unmodifiable(models);
+    if (channels != null) _cachedChannels = List.unmodifiable(channels);
+    if (generationProfiles != null) {
+      _cachedGenerationProfiles = Map.unmodifiable(generationProfiles);
+    }
+
+    if (_loadFuture != null) {
+      await _loadFuture;
+      if (seedIfEmpty && _workflows.isEmpty) {
+        await ensureSeeded(defaultLabels: defaultLabels);
+      } else {
+        _recomputeDerived();
+        notifyListeners();
+      }
+      return;
+    }
+
+    final future = _performLoad(defaultLabels: defaultLabels, seedIfEmpty: seedIfEmpty);
+    _loadFuture = future;
+    try {
+      await future;
+    } finally {
+      _loadFuture = null;
+    }
+  }
+
+  Future<void> _performLoad({
+    WorkflowTemplateLabels? defaultLabels,
+    required bool seedIfEmpty,
+  }) async {
+    var saved = await _repo.getWorkflows();
+    if (saved.isEmpty && seedIfEmpty) {
+      final starter = _buildStarterWorkflow(defaultLabels ?? WorkflowTemplateLabels.fallback);
+      await _repo.saveWorkflow(starter);
+      saved = [starter];
+    }
+
+    _workflows = List.unmodifiable(saved);
+    if (saved.isEmpty) {
+      _activeWorkflow = null;
+      _activeRun = null;
+      _runHistory = const [];
+      _selectedNodeId = null;
+      _selectedEdgeId = null;
+      _loaded = true;
+      _recomputeDerived();
+      notifyListeners();
+      return;
+    }
+    final preferred = _activeWorkflow == null
+        ? saved.first
+        : saved.firstWhere((w) => w.id == _activeWorkflow!.id, orElse: () => saved.first);
+    _activeWorkflow = preferred;
+    _hasUnsavedChanges = false;
+    _undoStack.clear();
+    _redoStack.clear();
+    _selectedNodeId = preferred.nodes.isNotEmpty ? preferred.nodes.first.id : null;
+    _selectedEdgeId = null;
+
+    await _loadRunsFor(preferred.id);
+    _loaded = true;
+    _recomputeDerived();
+    notifyListeners();
+  }
+
+  /// Lazily seeds the starter workflow using the active locale when the DB is empty.
+  Future<void> ensureSeeded({WorkflowTemplateLabels? defaultLabels}) async {
+    if (_workflows.isNotEmpty) return;
+    final existing = await _repo.getWorkflows();
+    if (existing.isNotEmpty) {
+      await load(defaultLabels: defaultLabels, seedIfEmpty: false);
+      return;
+    }
+    final starter = _buildStarterWorkflow(defaultLabels ?? WorkflowTemplateLabels.fallback);
+    await _repo.saveWorkflow(starter);
+    _workflows = List.unmodifiable([starter]);
+    _activeWorkflow = starter;
+    _activeRun = null;
+    _runHistory = const [];
+    _hasUnsavedChanges = false;
+    _selectedNodeId = starter.nodes.isNotEmpty ? starter.nodes.first.id : null;
+    _selectedEdgeId = null;
+    _loaded = true;
+    _recomputeDerived();
+    notifyListeners();
+  }
+
+  WorkflowDocument _buildStarterWorkflow(WorkflowTemplateLabels labels) {
+    final chatModels = _cachedModels
+        .where((m) => m.tag == 'chat' || m.tag == 'multimodal')
+        .toList();
+    final imageModels = _cachedModels.where((m) => m.tag == 'image').toList();
+    return WorkflowTemplates.build(
+      WorkflowTemplateId.cosplayDualSynthesis,
+      labels: labels,
+      chatModels: chatModels,
+      imageModels: imageModels,
+    );
+  }
+
+  Future<void> _loadRunsFor(String workflowId) async {
+    final history = await _repo.getWorkflowRuns(workflowId, limit: 20);
+    if (_activeWorkflow?.id != workflowId) return;
+    _runHistory = List.unmodifiable(history);
+    _activeRun = history.isNotEmpty ? history.first : null;
+  }
+
+  Future<void> selectWorkflow(String workflowId) async {
+    final doc = _workflows.cast<WorkflowDocument?>().firstWhere(
+      (w) => w?.id == workflowId,
+      orElse: () => null,
+    );
+    if (doc == null) return;
+    if (_activeWorkflow?.id == doc.id) return;
+    if (_hasUnsavedChanges && _activeWorkflow != null) {
+      await saveActiveWorkflow();
+    }
+    final target = _workflows.cast<WorkflowDocument?>().firstWhere(
+      (w) => w?.id == workflowId,
+      orElse: () => doc,
+    )!;
+    _activeWorkflow = target;
+    _hasUnsavedChanges = false;
+    _undoStack.clear();
+    _redoStack.clear();
+    _selectedNodeId = target.nodes.isNotEmpty ? target.nodes.first.id : null;
+    _selectedEdgeId = null;
+    await _loadRunsFor(target.id);
+    _recomputeDerived();
+    notifyListeners();
+  }
+
+  Future<WorkflowDocument> createFromTemplate(
+    WorkflowTemplateId templateId, {
+    WorkflowTemplateLabels? labels,
+    List<LLMModel>? chatModels,
+    List<LLMModel>? imageModels,
+    List<LLMModel>? imageProcessModels,
+  }) async {
+    final effectiveChat =
+        chatModels ?? _cachedModels.where((m) => m.tag == 'chat' || m.tag == 'multimodal').toList();
+    final effectiveImage = imageModels ?? _cachedModels.where((m) => m.tag == 'image').toList();
+    final effectiveProcess =
+        imageProcessModels ??
+        [
+          for (final model in effectiveImage)
+            if (_cachedChannels.any(
+              (ch) =>
+                  ch.id == model.channelId &&
+                  WorkflowValidator.supportsImageProcessOperation(
+                    model: model,
+                    channel: ch,
+                    operation: WorkflowImageProcessOperation.cutout,
+                    generationProfile: model.id != null
+                        ? _cachedGenerationProfiles[model.id!]
+                        : null,
+                  ),
+            ))
+              model,
+        ];
+    final doc = WorkflowTemplates.build(
+      templateId,
+      labels: labels ?? WorkflowTemplateLabels.fallback,
+      chatModels: effectiveChat,
+      imageModels: effectiveImage,
+      imageProcessModels: effectiveProcess,
+      sortOrder: _workflows.length,
+    );
+    await _repo.saveWorkflow(doc);
+    _workflows = List.unmodifiable([..._workflows, doc]);
+    _activeWorkflow = doc;
+    _activeRun = null;
+    _runHistory = const [];
+    _hasUnsavedChanges = false;
+    _undoStack.clear();
+    _redoStack.clear();
+    _selectedNodeId = doc.nodes.isNotEmpty ? doc.nodes.first.id : null;
+    _selectedEdgeId = null;
+    _recomputeDerived();
+    notifyListeners();
+    return doc;
+  }
+
+  Future<void> saveActiveWorkflow() async {
+    final doc = _activeWorkflow;
+    if (doc == null) return;
+    final stamped = doc.copyWith(updatedAt: DateTime.now());
+    await _repo.updateWorkflow(stamped);
+    _workflows = List.unmodifiable([for (final w in _workflows) w.id == stamped.id ? stamped : w]);
+    if (identical(_activeWorkflow, doc)) {
+      _activeWorkflow = stamped;
+      _hasUnsavedChanges = false;
+    }
+    notifyListeners();
+  }
+
+  Future<void> deleteWorkflow(String workflowId) async {
+    await _repo.deleteWorkflow(workflowId);
+    final remaining = _workflows.where((w) => w.id != workflowId).toList();
+    _workflows = List.unmodifiable(remaining);
+    if (_activeWorkflow?.id == workflowId) {
+      _activeWorkflow = remaining.isNotEmpty ? remaining.first : null;
+      _hasUnsavedChanges = false;
+      _undoStack.clear();
+      _redoStack.clear();
+      _selectedNodeId = _activeWorkflow?.nodes.firstOrNull?.id;
+      _selectedEdgeId = null;
+      if (_activeWorkflow != null) {
+        await _loadRunsFor(_activeWorkflow!.id);
+      } else {
+        _activeRun = null;
+        _runHistory = const [];
+      }
+      _recomputeDerived();
+    }
+    notifyListeners();
+  }
+
+  String? exportActiveJson() {
+    final doc = _activeWorkflow;
+    if (doc == null) return null;
+    return WorkflowCodec.exportSanitizedJson(doc);
+  }
+
+  Future<WorkflowDocument> importJson(String rawJson) async {
+    final imported = WorkflowCodec.importSanitizedJson(rawJson, models: _cachedModels);
+    final stamped = imported.copyWith(sortOrder: _workflows.length);
+    await _repo.saveWorkflow(stamped);
+    _workflows = List.unmodifiable([..._workflows, stamped]);
+    _activeWorkflow = stamped;
+    _activeRun = null;
+    _runHistory = const [];
+    _hasUnsavedChanges = false;
+    _undoStack.clear();
+    _redoStack.clear();
+    _selectedNodeId = stamped.nodes.firstOrNull?.id;
+    _selectedEdgeId = null;
+    _recomputeDerived();
+    notifyListeners();
+    return stamped;
+  }
+
+  void _applyEdit(WorkflowDocument next, {bool recordUndo = true}) {
+    final prev = _activeWorkflow;
+    if (prev == null) return;
+    if (recordUndo) {
+      _undoStack.add(prev);
+      if (_undoStack.length > _maxUndoDepth) _undoStack.removeAt(0);
+      _redoStack.clear();
+    }
+    _activeWorkflow = next.copyWith(updatedAt: DateTime.now());
+    _workflows = List.unmodifiable([
+      for (final w in _workflows) w.id == _activeWorkflow!.id ? _activeWorkflow! : w,
+    ]);
+    _hasUnsavedChanges = true;
+    _recomputeDerived();
+    notifyListeners();
+  }
+
+  void _pruneSelection() {
+    final doc = _activeWorkflow;
+    if (doc == null) {
+      _selectedNodeId = null;
+      _selectedEdgeId = null;
+      return;
+    }
+    if (_selectedNodeId != null && doc.nodeById(_selectedNodeId!) == null) {
+      _selectedNodeId = null;
+    }
+    if (_selectedEdgeId != null && !doc.edges.any((e) => e.id == _selectedEdgeId)) {
+      _selectedEdgeId = null;
+    }
+  }
+
+  void undo() {
+    if (_undoStack.isEmpty || _activeWorkflow == null) return;
+    _redoStack.add(_activeWorkflow!);
+    final restored = _undoStack.removeLast();
+    _activeWorkflow = restored;
+    _workflows = List.unmodifiable([
+      for (final w in _workflows) w.id == restored.id ? restored : w,
+    ]);
+    _pruneSelection();
+    _hasUnsavedChanges = true;
+    _recomputeDerived();
+    notifyListeners();
+  }
+
+  void redo() {
+    if (_redoStack.isEmpty || _activeWorkflow == null) return;
+    _undoStack.add(_activeWorkflow!);
+    final restored = _redoStack.removeLast();
+    _activeWorkflow = restored;
+    _workflows = List.unmodifiable([
+      for (final w in _workflows) w.id == restored.id ? restored : w,
+    ]);
+    _pruneSelection();
+    _hasUnsavedChanges = true;
+    _recomputeDerived();
+    notifyListeners();
+  }
+
+  void selectNode(String? nodeId) {
+    if (_selectedNodeId == nodeId && _selectedEdgeId == null) return;
+    _selectedNodeId = nodeId;
+    _selectedEdgeId = null;
+    notifyListeners();
+  }
+
+  void selectEdge(String? edgeId) {
+    if (_selectedEdgeId == edgeId && _selectedNodeId == null) return;
+    _selectedEdgeId = edgeId;
+    _selectedNodeId = null;
+    notifyListeners();
+  }
+
+  void clearSelection() {
+    if (_selectedNodeId == null && _selectedEdgeId == null) return;
+    _selectedNodeId = null;
+    _selectedEdgeId = null;
+    notifyListeners();
+  }
+
+  void renameWorkflow(String name) {
+    final doc = _activeWorkflow;
+    if (doc == null || name.trim().isEmpty) return;
+    _applyEdit(doc.copyWith(name: name.trim()));
+  }
+
+  void updateViewport(WorkflowViewport viewport) {
+    final doc = _activeWorkflow;
+    if (doc == null) return;
+    _activeWorkflow = doc.copyWith(viewport: viewport);
+  }
+
+  WorkflowNode? addNode(
+    WorkflowNodeType type, {
+    required String title,
+    double? x,
+    double? y,
+    Map<String, dynamic> config = const {},
+  }) {
+    final doc = _activeWorkflow;
+    if (doc == null) return null;
+    final defaultX = x ?? (120.0 + (doc.nodes.length % 4) * 60.0);
+    final defaultY = y ?? (120.0 + (doc.nodes.length % 4) * 48.0);
+    final node = WorkflowNode(
+      id: 'n_${_uuid.v4().substring(0, 8)}',
+      type: type,
+      title: title,
+      x: defaultX,
+      y: defaultY,
+      config: config,
+    );
+    _selectedNodeId = node.id;
+    _selectedEdgeId = null;
+    _applyEdit(doc.copyWith(nodes: [...doc.nodes, node]));
+    return node;
+  }
+
+  void moveNode(String nodeId, double x, double y, {bool recordUndo = true}) {
+    final doc = _activeWorkflow;
+    if (doc == null) return;
+    final nextNodes = [
+      for (final node in doc.nodes) node.id == nodeId ? node.copyWith(x: x, y: y) : node,
+    ];
+    _applyEdit(doc.copyWith(nodes: nextNodes), recordUndo: recordUndo);
+  }
+
+  void updateNodeTitle(String nodeId, String title) {
+    final doc = _activeWorkflow;
+    if (doc == null) return;
+    final nextNodes = [
+      for (final node in doc.nodes) node.id == nodeId ? node.copyWith(title: title) : node,
+    ];
+    _applyEdit(doc.copyWith(nodes: nextNodes));
+  }
+
+  void updateNodeConfig(String nodeId, Map<String, dynamic> patch) {
+    final doc = _activeWorkflow;
+    if (doc == null) return;
+    final nextNodes = [
+      for (final node in doc.nodes) node.id == nodeId ? node.withConfigPatch(patch) : node,
+    ];
+    _applyEdit(doc.copyWith(nodes: nextNodes));
+  }
+
+  void deleteSelection() {
+    final doc = _activeWorkflow;
+    if (doc == null) return;
+    if (_selectedNodeId != null) {
+      final target = _selectedNodeId!;
+      _selectedNodeId = null;
+      final nextBatch = doc.batchConfig.copyWith(
+        variableNodeIds: doc.batchConfig.variableNodeIds.where((id) => id != target).toList(),
+        rows: [
+          for (final row in doc.batchConfig.rows)
+            row.copyWith(
+              values: {
+                for (final entry in row.values.entries)
+                  if (entry.key != target) entry.key: entry.value,
+              },
+            ),
+        ],
+      );
+      _applyEdit(
+        doc.copyWith(
+          nodes: doc.nodes.where((n) => n.id != target).toList(),
+          edges: doc.edges
+              .where((e) => e.sourceNodeId != target && e.targetNodeId != target)
+              .toList(),
+          batchConfig: nextBatch,
+        ),
+      );
+    } else if (_selectedEdgeId != null) {
+      disconnectEdge(_selectedEdgeId!);
+    }
+  }
+
+  WorkflowConnectResult connectPorts({
+    required String sourceNodeId,
+    required String sourcePortId,
+    required String targetNodeId,
+    required String targetPortId,
+  }) {
+    final doc = _activeWorkflow;
+    if (doc == null) return WorkflowConnectResult.missingNodeOrPort;
+    final src = doc.nodeById(sourceNodeId);
+    final dst = doc.nodeById(targetNodeId);
+    if (src == null || dst == null) return WorkflowConnectResult.missingNodeOrPort;
+
+    final srcPort = workflowPortById(src.type, sourcePortId, WorkflowPortDirection.output);
+    final dstPort = workflowPortById(dst.type, targetPortId, WorkflowPortDirection.input);
+    if (srcPort == null || dstPort == null) return WorkflowConnectResult.missingNodeOrPort;
+
+    if (!isWorkflowPortCompatible(srcPort.type, dstPort.type)) {
+      return WorkflowConnectResult.incompatibleType;
+    }
+    if (WorkflowValidator.wouldCreateCycle(doc, sourceNodeId, targetNodeId)) {
+      return WorkflowConnectResult.wouldCreateCycle;
+    }
+    final already = doc.edges.any(
+      (e) =>
+          e.sourceNodeId == sourceNodeId &&
+          e.sourcePortId == sourcePortId &&
+          e.targetNodeId == targetNodeId &&
+          e.targetPortId == targetPortId,
+    );
+    if (already) return WorkflowConnectResult.alreadyConnected;
+
+    final nextEdges = List<WorkflowEdge>.of(doc.edges);
+    if (!dstPort.multiInput) {
+      nextEdges.removeWhere(
+        (e) => e.targetNodeId == targetNodeId && e.targetPortId == targetPortId,
+      );
+    }
+    final existingCount = nextEdges
+        .where((e) => e.targetNodeId == targetNodeId && e.targetPortId == targetPortId)
+        .length;
+    nextEdges.add(
+      WorkflowEdge(
+        id: 'e_${_uuid.v4().substring(0, 8)}',
+        sourceNodeId: sourceNodeId,
+        sourcePortId: sourcePortId,
+        targetNodeId: targetNodeId,
+        targetPortId: targetPortId,
+        order: existingCount,
+      ),
+    );
+    _applyEdit(doc.copyWith(edges: nextEdges));
+    return WorkflowConnectResult.connected;
+  }
+
+  void disconnectEdge(String edgeId) {
+    final doc = _activeWorkflow;
+    if (doc == null) return;
+    final removed = doc.edges.cast<WorkflowEdge?>().firstWhere(
+      (e) => e?.id == edgeId,
+      orElse: () => null,
+    );
+    if (removed == null) return;
+    if (_selectedEdgeId == edgeId) _selectedEdgeId = null;
+    final remaining = doc.edges.where((e) => e.id != edgeId).toList();
+    // Re-number sibling edges on the same target port cleanly.
+    final siblings =
+        remaining
+            .where(
+              (e) =>
+                  e.targetNodeId == removed.targetNodeId && e.targetPortId == removed.targetPortId,
+            )
+            .toList()
+          ..sort((a, b) => a.order.compareTo(b.order));
+    final orderMap = {for (var i = 0; i < siblings.length; i++) siblings[i].id: i};
+    final renumbered = [
+      for (final edge in remaining)
+        if (orderMap[edge.id] case final ord?) edge.copyWith(order: ord) else edge,
+    ];
+    _applyEdit(doc.copyWith(edges: renumbered));
+  }
+
+  void reorderIncomingEdge(String targetNodeId, String targetPortId, int oldIndex, int newIndex) {
+    final doc = _activeWorkflow;
+    if (doc == null) return;
+    final incoming = doc.incomingEdges(targetNodeId, portId: targetPortId);
+    if (oldIndex < 0 || oldIndex >= incoming.length) return;
+    final clampedNew = newIndex.clamp(0, incoming.length - 1);
+    if (oldIndex == clampedNew) return;
+    final moved = incoming.removeAt(oldIndex);
+    incoming.insert(clampedNew, moved);
+    final orderMap = {for (var i = 0; i < incoming.length; i++) incoming[i].id: i};
+    final nextEdges = [
+      for (final edge in doc.edges)
+        if (orderMap[edge.id] case final ord?) edge.copyWith(order: ord) else edge,
+    ];
+    _applyEdit(doc.copyWith(edges: nextEdges));
+  }
+
+  void autoLayout() {
+    final doc = _activeWorkflow;
+    if (doc == null) return;
+    _applyEdit(WorkflowValidator.autoLayoutWaves(doc));
+  }
+
+  // ── Batch variable list mutators ─────────────────────────────────────────
+
+  void toggleBatchVariableNode(String nodeId) {
+    final doc = _activeWorkflow;
+    if (doc == null) return;
+    final current = List<String>.of(doc.batchConfig.variableNodeIds);
+    if (current.contains(nodeId)) {
+      current.remove(nodeId);
+    } else {
+      current.add(nodeId);
+    }
+    _applyEdit(doc.copyWith(batchConfig: doc.batchConfig.copyWith(variableNodeIds: current)));
+  }
+
+  List<String> _ensureDefaultBatchVariables(WorkflowDocument doc) {
+    if (doc.batchConfig.variableNodeIds.isNotEmpty) {
+      return doc.batchConfig.variableNodeIds;
+    }
+    final images = doc.nodes.where((n) => n.type == WorkflowNodeType.imageInput).toList();
+    if (images.length >= 2) return [images[1].id];
+    if (images.isNotEmpty) return [images.first.id];
+    final texts = doc.nodes.where((n) => n.type == WorkflowNodeType.textInput).toList();
+    if (texts.isNotEmpty) return [texts.first.id];
+    return const [];
+  }
+
+  void addBatchRow({String? label, Map<String, String> values = const {}}) {
+    final doc = _activeWorkflow;
+    if (doc == null) return;
+    final vars = _ensureDefaultBatchVariables(doc);
+    final nextIndex = doc.batchConfig.rows.length + 1;
+    final row = WorkflowBatchRow(
+      id: 'b_${_uuid.v4().substring(0, 8)}',
+      label: (label != null && label.trim().isNotEmpty) ? label.trim() : '#$nextIndex',
+      values: values,
+    );
+    _applyEdit(
+      doc.copyWith(
+        batchConfig: doc.batchConfig.copyWith(
+          variableNodeIds: vars,
+          rows: [...doc.batchConfig.rows, row],
+        ),
+      ),
+    );
+  }
+
+  void addBatchImageRows(String imageNodeId, List<String> paths) {
+    final doc = _activeWorkflow;
+    if (doc == null || paths.isEmpty) return;
+    final vars = List<String>.of(doc.batchConfig.variableNodeIds);
+    if (!vars.contains(imageNodeId)) vars.add(imageNodeId);
+    final added = [
+      for (final path in paths)
+        if (path.trim().isNotEmpty)
+          WorkflowBatchRow(
+            id: 'b_${_uuid.v4().substring(0, 8)}',
+            label: p.basenameWithoutExtension(path),
+            values: {imageNodeId: path.trim()},
+          ),
+    ];
+    if (added.isEmpty) return;
+    _applyEdit(
+      doc.copyWith(
+        batchConfig: doc.batchConfig.copyWith(
+          variableNodeIds: vars,
+          rows: [...doc.batchConfig.rows, ...added],
+        ),
+      ),
+    );
+  }
+
+  void updateBatchRow(
+    String rowId, {
+    String? label,
+    bool? enabled,
+    Map<String, String>? valuesPatch,
+  }) {
+    final doc = _activeWorkflow;
+    if (doc == null) return;
+    final nextRows = [
+      for (final row in doc.batchConfig.rows)
+        if (row.id == rowId)
+          row.copyWith(
+            label: label ?? row.label,
+            enabled: enabled ?? row.enabled,
+            values: valuesPatch == null ? row.values : {...row.values, ...valuesPatch},
+          )
+        else
+          row,
+    ];
+    _applyEdit(doc.copyWith(batchConfig: doc.batchConfig.copyWith(rows: nextRows)));
+  }
+
+  void removeBatchRow(String rowId) {
+    final doc = _activeWorkflow;
+    if (doc == null) return;
+    final nextRows = doc.batchConfig.rows.where((r) => r.id != rowId).toList();
+    _applyEdit(doc.copyWith(batchConfig: doc.batchConfig.copyWith(rows: nextRows)));
+  }
+
+  void setBatchSkipPauseForReview(bool value) {
+    final doc = _activeWorkflow;
+    if (doc == null) return;
+    _applyEdit(doc.copyWith(batchConfig: doc.batchConfig.copyWith(skipPauseForReview: value)));
+  }
+
+  Future<String?> runBatch({bool? skipPauseForReview, String? outputDirectory}) async {
+    final doc = _activeWorkflow;
+    if (doc == null) return null;
+    await saveActiveWorkflow();
+    return _taskQueue.submitWorkflowBatchRun(
+      workflow: doc,
+      previousRun: _activeRun,
+      skipPauseForReview: skipPauseForReview,
+      outputDirectory: outputDirectory,
+    );
+  }
+
+  Future<String?> runWorkflow({bool forceFullRerun = false, String? outputDirectory}) async {
+    final doc = _activeWorkflow;
+    if (doc == null) return null;
+    await saveActiveWorkflow();
+    final taskId = await _taskQueue.submitWorkflowRun(
+      workflow: doc,
+      previousRun: forceFullRerun ? null : _activeRun,
+      forceRerunNodeIds: forceFullRerun ? {for (final n in doc.nodes) n.id} : const {},
+      outputDirectory: outputDirectory,
+    );
+    return taskId;
+  }
+
+  Future<String?> runNodeOnly(String nodeId, {String? outputDirectory}) async {
+    final doc = _activeWorkflow;
+    if (doc == null) return null;
+    await saveActiveWorkflow();
+    return _taskQueue.submitWorkflowRun(
+      workflow: doc,
+      previousRun: _activeRun,
+      targetNodeIds: {nodeId},
+      forceRerunNodeIds: {nodeId},
+      outputDirectory: outputDirectory,
+    );
+  }
+
+  Future<String?> runFromNodeDownstream(String nodeId, {String? outputDirectory}) async {
+    final doc = _activeWorkflow;
+    if (doc == null) return null;
+    await saveActiveWorkflow();
+    final downstream = WorkflowValidator.reachableDownstream(doc, nodeId);
+    return _taskQueue.submitWorkflowRun(
+      workflow: doc,
+      previousRun: _activeRun,
+      targetNodeIds: downstream,
+      forceRerunNodeIds: {nodeId},
+      outputDirectory: outputDirectory,
+    );
+  }
+
+  Future<void> resumePausedNode(
+    String nodeId, {
+    String? overridePrompt,
+    bool lockOverride = false,
+  }) async {
+    final run = _activeRun;
+    final taskId = run?.taskId;
+    if (taskId == null) return;
+    await _taskQueue.resumePausedWorkflowNode(
+      taskId: taskId,
+      nodeId: nodeId,
+      overridePrompt: overridePrompt,
+      lockOverride: lockOverride,
+    );
+  }
+
+  Future<void> cancelActiveRun() async {
+    final run = _activeRun;
+    final taskId = run?.taskId;
+    if (run == null || taskId == null) return;
+    final task = _taskQueue.queue.cast<TaskItem?>().firstWhere(
+      (t) => t?.id == taskId,
+      orElse: () => null,
+    );
+    if (task == null || task.isTerminal) {
+      final reconciled = run.copyWith(
+        status: task?.status == TaskStatus.completed
+            ? WorkflowRunStatus.completed
+            : task?.status == TaskStatus.cancelled
+            ? WorkflowRunStatus.cancelled
+            : WorkflowRunStatus.failed,
+        clearActiveBatchIndex: true,
+        finishedAt: DateTime.now(),
+      );
+      _activeRun = reconciled;
+      _runHistory = List.unmodifiable([
+        for (final r in _runHistory) r.runId == reconciled.runId ? reconciled : r,
+      ]);
+      await _repo.saveWorkflowRun(reconciled);
+      _recomputeDerived();
+      notifyListeners();
+      return;
+    }
+    await _taskQueue.cancelTask(taskId);
+  }
+
+  Future<bool> openWorkflowForTask(TaskItem task) async {
+    final run = task.workflowRun;
+    if (run == null) return false;
+    if (!_workflows.any((w) => w.id == run.workflowId)) {
+      await load(seedIfEmpty: false);
+    }
+    if (!_workflows.any((w) => w.id == run.workflowId)) {
+      return false;
+    }
+    await selectWorkflow(run.workflowId);
+    _activeRun = run;
+    _recomputeDerived();
+    notifyListeners();
+    return true;
+  }
+
+  void _onTaskEvent(TaskEvent event) {
+    if (event.type != TaskEventType.workflowNodeUpdated) return;
+    final raw = event.data;
+    if (raw is! Map) return;
+    try {
+      final updated = WorkflowRunDocument.fromJson(Map<String, dynamic>.from(raw));
+      if (_activeWorkflow != null && updated.workflowId != _activeWorkflow!.id) return;
+      _activeRun = updated;
+      _runHistory = List.unmodifiable([
+        updated,
+        for (final r in _runHistory)
+          if (r.runId != updated.runId) r,
+      ]);
+      _recomputeDerived();
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  void _recomputeDerived() {
+    final doc = _activeWorkflow;
+    if (doc == null) {
+      _validation = null;
+      _dirtyNodeIds = const {};
+      return;
+    }
+    _validation = WorkflowValidator.validate(
+      doc,
+      models: _cachedModels.isEmpty ? null : _cachedModels,
+      channels: _cachedChannels.isEmpty ? null : _cachedChannels,
+      generationProfiles: _cachedGenerationProfiles,
+    );
+    _dirtyNodeIds = Set<String>.unmodifiable(
+      WorkflowSignature.computeDirtyNodes(
+        doc,
+        _activeRun,
+        modelFingerprints: WorkflowSignature.computeModelFingerprints(
+          workflow: doc,
+          models: _cachedModels,
+          channels: _cachedChannels,
+        ),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    unawaited(_eventSub.cancel());
+    super.dispose();
+  }
+}

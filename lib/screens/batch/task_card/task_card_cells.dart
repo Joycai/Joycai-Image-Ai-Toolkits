@@ -106,6 +106,7 @@ class TaskLeadingPlate extends StatelessWidget {
       TaskType.imageDecomposition => (semantic.infoContainer, semantic.onInfoContainer),
       TaskType.videoGenerate => (scheme.errorContainer, scheme.onErrorContainer),
       TaskType.promptRefine => (scheme.accentTint, scheme.onAccentTint),
+      TaskType.workflowRun => (scheme.accentTint, scheme.onAccentTint),
       TaskType.aiRename => (semantic.warningContainer, semantic.onWarningContainer),
       TaskType.imageDownload => (semantic.successContainer, semantic.onSuccessContainer),
     };

@@ -52,6 +52,9 @@ String taskStatusLabel(TaskStatus status, AppLocalizations l10n) => switch (stat
 };
 
 String? batchStatusLabel(TaskItem task, AppLocalizations l10n) {
+  if (task.type == TaskType.workflowRun && task.status == TaskStatus.awaitingRemote) {
+    return l10n.workflowPausedForReview;
+  }
   if (!task.canRefresh) return null;
   if (task.batchState?['lastError'] != null) return l10n.batchStatusAttention;
   if (task.batchState?['cancelRequested'] == true) return l10n.batchCancelling;
@@ -81,7 +84,12 @@ double taskStatusColumnWidth(BuildContext context) {
         TaskStatusPill.padX * 2;
     if (width > widest) widest = width;
   }
-  for (final label in [l10n.batchStatusAttention, l10n.batchCancelling, l10n.batchRetrieving]) {
+  for (final label in [
+    l10n.batchStatusAttention,
+    l10n.batchCancelling,
+    l10n.batchRetrieving,
+    l10n.workflowPausedForReview,
+  ]) {
     final width = measureGlassText(context, label, style) + TaskStatusPill.padX * 2;
     if (width > widest) widest = width;
   }
@@ -137,7 +145,13 @@ List<String> taskFacts(TaskItem task, int position, AppLocalizations l10n) {
     // plate's glyph means without a legend.
     if (task.type == TaskType.imageDecomposition)
       _decompositionLabel(task, l10n)
-    else if (task.type != TaskType.imageProcess)
+    else if (task.type == TaskType.workflowRun) ...[
+      l10n.workflow,
+      if (task.workflowRun case final run?)
+        run.isBatchRun
+            ? l10n.workflowBatchProgress(run.completedBatchCount, run.batchItems.length)
+            : l10n.workflowNodesProgress(run.completedCount, run.totalCount),
+    ] else if (task.type != TaskType.imageProcess)
       task.type.name,
     if (task.status == TaskStatus.completed)
       if (task.decomposition case ImageDecompositionTaskData(
@@ -170,6 +184,12 @@ Future<void> _openDecompositionWorkspace(BuildContext context, TaskItem task) as
   if (app.imageProcessingState.taskId != task.id) return;
   app.setWorkbenchTab(AppConstants.workbenchImageProcessingTab);
   app.navigateToScreen(AppDestination.workbench.index);
+}
+
+Future<void> _openWorkflowCanvas(BuildContext context, TaskItem task) async {
+  final app = context.read<AppState>();
+  await app.workflowState.openWorkflowForTask(task);
+  app.navigateToScreen(AppDestination.workflow.index);
 }
 
 Future<void> _retryTaskFromCard(BuildContext context, TaskQueueService queue, TaskItem task) async {

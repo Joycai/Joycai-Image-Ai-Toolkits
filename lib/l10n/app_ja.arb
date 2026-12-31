@@ -2268,7 +2268,7 @@
   "shortcutGridExtend": "項目の選択範囲を拡張",
   "shortcutGridFocus": "選択せずに項目のフォーカスを移動",
   "shortcutGridToggle": "フォーカス項目の選択を切り替え",
-  "shortcutNavigateToDestination": "1〜8 番目のページへ",
+  "shortcutNavigateToDestination": "1〜9 番目のページへ",
   "shortcutShowShortcutPanel": "キーボードショートカット",
   "shortcutOpenSettings": "設定",
   "shortcutFocusSearch": "ファイルを検索",
@@ -2297,6 +2297,15 @@
   "shortcutsPaneGrid": "ファイルグリッド",
   "shortcutsPaneGallery": "ギャラリー",
   "shortcutsPaneStaging": "ステージング",
+  "shortcutsPaneCanvas": "キャンバス",
+  "shortcutWorkflowRun": "ワークフローを実行",
+  "shortcutWorkflowSave": "ワークフローを保存",
+  "shortcutWorkflowFitView": "全体を表示",
+  "shortcutWorkflowAutoLayout": "ノードを自動整列",
+  "shortcutWorkflowUndo": "編集を元に戻す",
+  "shortcutWorkflowRedo": "編集をやり直す",
+  "shortcutWorkflowDeleteSelection": "選択ノードまたは接続を削除",
+  "shortcutWorkflowClearSelection": "選択解除または接続キャンセル",
   "shortcutsActiveRegion": "アクティブ領域：{region}",
   "@shortcutsActiveRegion": {
     "placeholders": {
@@ -4164,5 +4173,233 @@
         "type": "int"
       }
     }
-  }
+  },
+  "workflow": "ワークフロー",
+  "workflowUnsaved": "未保存",
+  "workflowSave": "保存",
+  "workflowSaved": "ワークフローを保存しました",
+  "workflowRun": "実行",
+  "workflowForceRerun": "全体を強制再実行",
+  "workflowCancel": "キャンセル",
+  "workflowContinue": "確認して続行",
+  "workflowResume": "再開",
+  "workflowRetryNode": "ノードを再試行",
+  "workflowRunNodeOnly": "このノードのみ実行",
+  "workflowRunDownstream": "下流を実行",
+  "workflowDeleteNode": "ノードを削除",
+  "workflowDeleteEdge": "接続を解除",
+  "workflowAutoLayout": "自動整列",
+  "workflowFitView": "全体を表示",
+  "workflowMinimap": "ミニマップ",
+  "workflowUndo": "元に戻す",
+  "workflowRedo": "やり直す",
+  "workflowExportJson": "JSON をエクスポート",
+  "workflowImportJson": "JSON をインポート",
+  "workflowExportedNotice": "サニタイズ済み JSON をコピーしました",
+  "workflowImportedNotice": "ワークフローをインポートしました",
+  "workflowImportFailed": "インポートに失敗しました: {error}",
+  "@workflowImportFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "workflowTabNodes": "ノード",
+  "workflowTabAssets": "素材",
+  "workflowTabTemplates": "テンプレート",
+  "workflowSavedWorkflows": "保存済みフロー",
+  "workflowNewFromTemplate": "テンプレートから作成",
+  "workflowTemplateCosplay": "コスプレ 2画像合成",
+  "workflowTemplateCosplayDesc": "人物 + 衣装参照 -> LLM 確認 -> 複数モデル並列生成 -> 比較。",
+  "workflowTemplateBenchmark": "複数モデル比較",
+  "workflowTemplateBenchmarkDesc": "1つの指示 -> LLM プロンプト -> 並列モデル生成比較。",
+  "workflowTemplateBlank": "空のワークフロー",
+  "workflowTemplateBlankDesc": "空の DAG キャンバスから開始します。",
+  "workflowEmptyTitle": "ノードがありません",
+  "workflowEmptyDesc": "左のパネルからノードを追加するかテンプレートを読み込んでください。",
+  "workflowNodeImageInput": "画像入力",
+  "workflowNodeTextInput": "指示テキスト",
+  "workflowNodeLlmPrompt": "LLM プロンプト生成",
+  "workflowNodeImageGenerate": "画像生成",
+  "workflowNodeOutputPreview": "結果プレビュー",
+  "workflowPortImage": "画像",
+  "workflowPortImageList": "画像リスト",
+  "workflowPortText": "テキスト",
+  "workflowPortVideo": "動画",
+  "workflowPortAudio": "音声",
+  "workflowPortIncompatible": "ポート種別が一致しません",
+  "workflowPortCycleError": "循環接続はできません",
+  "workflowPortConnected": "接続済み",
+  "workflowBindUpstream": "上流入力を追加",
+  "workflowNoUpstreamCandidates": "互換する上流ノードがありません",
+  "workflowUpstreamBindings": "上流入力バインド",
+  "workflowStatusIdle": "待機",
+  "workflowStatusQueued": "キュー中",
+  "workflowStatusRunning": "実行中",
+  "workflowStatusPausedForReview": "確認待ち",
+  "workflowStatusCached": "キャッシュ · 0ms",
+  "workflowStatusCompleted": "完了",
+  "workflowStatusFailed": "失敗",
+  "workflowStatusCancelled": "キャンセル",
+  "workflowDirtyBadge": "要更新",
+  "workflowPickImage": "画像を選択",
+  "workflowUseFromGallery": "ギャラリー素材",
+  "workflowRoleLabel": "役割タグ",
+  "workflowRoleCharacter": "キャラクター",
+  "workflowRoleCostume": "衣装 / 背景",
+  "workflowInstruction": "指示内容",
+  "workflowLoadFromLibrary": "プロンプト集から読込",
+  "workflowLlmMode": "実行モード",
+  "workflowLlmModeDirect": "ダイレクト",
+  "workflowLlmModeAgent": "エージェント",
+  "workflowSystemPrompt": "システムプロンプト",
+  "workflowUseKnowledgeBase": "ナレッジベースを使用",
+  "workflowPauseForReview": "生成後に確認のため一時停止",
+  "workflowPauseBanner": "確認待ちで一時停止中。続行すると下流の画像生成を開始します。",
+  "workflowLockOverride": "手動編集をロック",
+  "workflowGeneratedPrompt": "生成プロンプト",
+  "workflowModel": "モデル",
+  "workflowNoModelsHint": "利用可能なモデルが未設定です。",
+  "workflowGoToModels": "モデル設定へ",
+  "workflowStreaming": "ストリーミング",
+  "workflowAlias": "表示名",
+  "workflowAutoSaveGallery": "ギャラリーへ反映",
+  "workflowCompareSideBySide": "ワークベンチで比較",
+  "workflowOpenFolder": "フォルダを開く",
+  "workflowPreviewResult": "プレビュー",
+  "workflowOverview": "概要",
+  "workflowValidation": "検証結果",
+  "workflowValidationOk": "実行可能です",
+  "workflowValidationCount": "{count} 件の項目",
+  "@workflowValidationCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workflowRunHistory": "実行履歴",
+  "workflowNoRunsYet": "実行履歴はありません。",
+  "workflowNodesCount": "{count} ノード",
+  "@workflowNodesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workflowEdgesCount": "{count} 接続",
+  "@workflowEdgesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workflowPipelineView": "パイプライン",
+  "workflowCanvasView": "キャンバス",
+  "workflowWaveLabel": "ステップ {step}",
+  "@workflowWaveLabel": {
+    "placeholders": {
+      "step": {
+        "type": "int"
+      }
+    }
+  },
+  "workflowNodeTitleLabel": "タイトル",
+  "workflowNameLabel": "ワークフロー名",
+  "workflowDeleteConfirmTitle": "ワークフローを削除しますか？",
+  "workflowDeleteConfirmBody": "実行履歴も一緒に削除されます。",
+  "workflowIssueEmpty": "ノードがありません。",
+  "workflowIssueCycle": "循環依存が検出されました。",
+  "workflowIssueDangling": "無効な接続があります。",
+  "workflowIssueIncompatible": "ポート種別が非互換です。",
+  "workflowIssueMissingPort": "必須入力が未接続です。",
+  "workflowIssueMissingImage": "画像が未選択です。",
+  "workflowIssueMissingText": "指示テキストが未入力です。",
+  "workflowIssueMissingModel": "モデルが未設定です。",
+  "workflowIssueMissingChannel": "チャンネルが見つかりません。",
+  "workflowIssueMissingRoute": "ルートが利用できません。",
+  "workflowPausedForReview": "確認待ち",
+  "workflowOpenInCanvas": "ワークフローで開く",
+  "workflowNodesProgress": "{done}/{total} ノード",
+  "@workflowNodesProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "workflowDefaultCosplayInstruction": "画像1の人物を画像2の衣装と光線に自然に融合させ、顔の特徴・肌質・布地の質感を保ちます。",
+  "workflowDefaultBenchmarkInstruction": "暖かい夕暮れの逆光で撮影した映画的なポートレート、浅い被写界深度と自然なフィルムグレイン。",
+  "workflowNodeImageMux": "画像整理",
+  "workflowNodeImageProcess": "画像処理",
+  "workflowTemplateCosplayProcess": "コスプレ合成 + 切り抜き",
+  "workflowTemplateCosplayProcessDesc": "画像整理 -> LLM 確認 -> 生成 -> 切り抜き/拡大 -> 比較。",
+  "workflowMuxRoleNotes": "参照画像の役割メモ",
+  "workflowMuxRoleNoteHint": "例：キャラクター / 衣装",
+  "workflowMuxEmptyHint": "順序と役割を整理する画像を接続してください。",
+  "workflowMuxImagesCount": "{count} 枚の画像",
+  "@workflowMuxImagesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workflowProcessOperation": "処理内容",
+  "workflowProcessOpCutout": "切り抜き",
+  "workflowProcessOpUpscale": "高解像度化",
+  "workflowProcessOpSegment": "分割",
+  "workflowProcessOpLayers": "レイヤー分解",
+  "workflowProcessSize": "出力サイズ",
+  "workflowProcessSubject": "対象（任意）",
+  "workflowProcessSubjectHint": "例：画面のキャラクター",
+  "workflowProcessSubjects": "対象リスト（1行に1つ）",
+  "workflowProcessSubjectsHint": "分割は 2–8 件、NB3 レイヤーは 3–6 件",
+  "workflowProcessCorrection": "補足調整（任意）",
+  "workflowProcessCorrectionHint": "境界や光線の追加指示",
+  "workflowOpenLayerCanvas": "レイヤーキャンバスで開く",
+  "workflowNoProcessModelsHint": "現在のルートでこの処理に対応するモデルがありません。",
+  "workflowIssueUnsupportedOperation": "選択したモデルはこの処理に対応していません。",
+  "workflowIssueInvalidProcessSubjects": "対象数が不正です（分割 2–8、NB3 レイヤー 3–6）。",
+  "workflowBatchTab": "バッチ",
+  "workflowBatchVariables": "変数ノード",
+  "workflowBatchNoVariableNodes": "画像入力または指示テキストノードを追加してください。",
+  "workflowBatchAddRow": "行を追加",
+  "workflowBatchAddImages": "画像を一括追加",
+  "workflowBatchRowLabel": "行ラベル",
+  "workflowBatchSkipPause": "バッチ時は LLM 確認停止をスキップ",
+  "workflowBatchRunCount": "バッチ実行 ({count})",
+  "@workflowBatchRunCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workflowBatchEmptyHint": "複数の衣装やプロンプトの行を追加して一括実行できます。",
+  "workflowBatchProgress": "バッチ {done}/{total}",
+  "@workflowBatchProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "workflowBatchResults": "バッチ結果",
+  "workflowBatchRowFailed": "失敗",
+  "workflowBatchUseDefault": "ノードの既定値を使用",
+  "workflowRunStatusPartialFailed": "一部失敗",
+  "workflowIssueDuplicateNodeId": "重複するノード ID が見つかりました。",
+  "workflowZoomIn": "拡大",
+  "workflowZoomOut": "縮小",
+  "workflowAssetsEmpty": "ギャラリーに画像がまだありません。"
 }

@@ -92,6 +92,7 @@ class DatabaseMigration {
     if (oldVersion < 55) await _createV55Columns(db);
     if (oldVersion < 56) await _createV56Columns(db);
     if (oldVersion < 57) await _createV57Tables(db);
+    if (oldVersion < 58) await _createV58Tables(db);
   }
 
   static Future<void> onCreate(Database db) async {
@@ -152,12 +153,44 @@ class DatabaseMigration {
     await _createV55Columns(db);
     await _createV56Columns(db);
     await _createV57Tables(db);
+    await _createV58Tables(db);
     // Presets are synchronized in DatabaseService
   }
 
   static Future<void> _createV57Tables(Database db) => db.execute(
     'CREATE TABLE IF NOT EXISTS assistant_media_cleanup (session_id TEXT PRIMARY KEY NOT NULL)',
   );
+
+  static Future<void> _createV58Tables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS workflows (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        schema_version INTEGER NOT NULL DEFAULT 1,
+        graph_json TEXT NOT NULL,
+        viewport_json TEXT NOT NULL DEFAULT '{}',
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS workflow_runs (
+        id TEXT PRIMARY KEY,
+        workflow_id TEXT NOT NULL,
+        task_id TEXT,
+        status TEXT NOT NULL,
+        run_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_workflow_runs_workflow '
+      'ON workflow_runs(workflow_id, created_at DESC)',
+    );
+  }
 
   static Future<void> _createV56Columns(Database db) async {
     if (await _tableExists(db, 'llm_channels')) {

@@ -1,0 +1,230 @@
+{
+  "workflow": "流程",
+  "workflowUnsaved": "未儲存",
+  "workflowSave": "儲存",
+  "workflowSaved": "流程已儲存",
+  "workflowRun": "執行流程",
+  "workflowForceRerun": "強制全量重跑",
+  "workflowCancel": "取消",
+  "workflowContinue": "確認並繼續下游",
+  "workflowResume": "繼續",
+  "workflowRetryNode": "重試此節點",
+  "workflowRunNodeOnly": "僅重跑此節點",
+  "workflowRunDownstream": "從此節點向下執行",
+  "workflowDeleteNode": "刪除節點",
+  "workflowDeleteEdge": "斷開連線",
+  "workflowAutoLayout": "自動整理",
+  "workflowFitView": "適配畫布",
+  "workflowMinimap": "小地圖",
+  "workflowUndo": "復原",
+  "workflowRedo": "重做",
+  "workflowExportJson": "匯出 JSON",
+  "workflowImportJson": "匯入 JSON",
+  "workflowExportedNotice": "去敏流程 JSON 已複製到剪貼簿",
+  "workflowImportedNotice": "流程已匯入",
+  "workflowImportFailed": "匯入流程失敗：{error}",
+  "@workflowImportFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "workflowTabNodes": "節點",
+  "workflowTabAssets": "素材",
+  "workflowTabTemplates": "範本",
+  "workflowSavedWorkflows": "已儲存流程",
+  "workflowNewFromTemplate": "從範本新增",
+  "workflowTemplateCosplay": "Cosplay 雙圖合成",
+  "workflowTemplateCosplayDesc": "角色圖 + 服裝圖 -> LLM 提示詞審核 -> 雙模型並行生圖 -> 對比輸出。",
+  "workflowTemplateBenchmark": "多模型對比測試",
+  "workflowTemplateBenchmarkDesc": "一段指令 -> LLM 提示詞 -> 多模型並行出圖對比。",
+  "workflowTemplateBlank": "空白流程",
+  "workflowTemplateBlankDesc": "從空白 DAG 畫布開始編排。",
+  "workflowEmptyTitle": "畫布為空",
+  "workflowEmptyDesc": "從左側新增節點，或載入內建範本。",
+  "workflowNodeImageInput": "圖片輸入",
+  "workflowNodeTextInput": "任務提示詞",
+  "workflowNodeLlmPrompt": "LLM 提示詞生成",
+  "workflowNodeImageGenerate": "圖片生成",
+  "workflowNodeOutputPreview": "結果輸出",
+  "workflowPortImage": "圖片",
+  "workflowPortImageList": "圖片組",
+  "workflowPortText": "文字",
+  "workflowPortVideo": "影片",
+  "workflowPortAudio": "音訊",
+  "workflowPortIncompatible": "連接埠類型不相符",
+  "workflowPortCycleError": "禁止循環連線",
+  "workflowPortConnected": "已連線",
+  "workflowBindUpstream": "新增上游輸入",
+  "workflowNoUpstreamCandidates": "無相容上游節點",
+  "workflowUpstreamBindings": "上游輸入綁定",
+  "workflowStatusIdle": "待機",
+  "workflowStatusQueued": "排隊中",
+  "workflowStatusRunning": "執行中",
+  "workflowStatusPausedForReview": "待審核",
+  "workflowStatusCached": "已快取 · 0ms",
+  "workflowStatusCompleted": "已完成",
+  "workflowStatusFailed": "失敗",
+  "workflowStatusCancelled": "已取消",
+  "workflowDirtyBadge": "待更新",
+  "workflowPickImage": "選擇圖片",
+  "workflowUseFromGallery": "畫廊素材",
+  "workflowRoleLabel": "角色標籤",
+  "workflowRoleCharacter": "角色本體",
+  "workflowRoleCostume": "服裝/場景",
+  "workflowInstruction": "指令內容",
+  "workflowLoadFromLibrary": "從提示詞庫載入",
+  "workflowLlmMode": "執行模式",
+  "workflowLlmModeDirect": "單次直出",
+  "workflowLlmModeAgent": "助手代理",
+  "workflowSystemPrompt": "系統提示詞",
+  "workflowUseKnowledgeBase": "啟用知識庫",
+  "workflowPauseForReview": "生成後暫停審核",
+  "workflowPauseBanner": "已暫停，確認提示詞後繼續執行下游生圖。",
+  "workflowLockOverride": "鎖定人工覆寫",
+  "workflowGeneratedPrompt": "生成後提示詞",
+  "workflowModel": "模型",
+  "workflowNoModelsHint": "尚未設定可用模型。",
+  "workflowGoToModels": "前往模型頁",
+  "workflowStreaming": "串流輸出",
+  "workflowAlias": "顯示別名",
+  "workflowAutoSaveGallery": "自動回流畫廊",
+  "workflowCompareSideBySide": "在工作台並排對比",
+  "workflowOpenFolder": "開啟資料夾",
+  "workflowPreviewResult": "預覽",
+  "workflowOverview": "流程概覽",
+  "workflowValidation": "驗證結果",
+  "workflowValidationOk": "流程驗證通過，可執行",
+  "workflowValidationCount": "{count} 項提示",
+  "@workflowValidationCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workflowRunHistory": "執行歷史",
+  "workflowNoRunsYet": "暫無執行紀錄。",
+  "workflowNodesCount": "{count} 個節點",
+  "@workflowNodesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workflowEdgesCount": "{count} 條連線",
+  "@workflowEdgesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workflowPipelineView": "流水線",
+  "workflowCanvasView": "畫布",
+  "workflowWaveLabel": "第 {step} 步",
+  "@workflowWaveLabel": {
+    "placeholders": {
+      "step": {
+        "type": "int"
+      }
+    }
+  },
+  "workflowNodeTitleLabel": "節點標題",
+  "workflowNameLabel": "流程名稱",
+  "workflowDeleteConfirmTitle": "刪除此流程？",
+  "workflowDeleteConfirmBody": "將同時刪除該流程的執行歷史。",
+  "workflowIssueEmpty": "目前流程沒有節點。",
+  "workflowIssueCycle": "偵測到循環相依。",
+  "workflowIssueDangling": "存在失效連線。",
+  "workflowIssueIncompatible": "連接埠類型不相容。",
+  "workflowIssueMissingPort": "缺少必填輸入連線。",
+  "workflowIssueMissingImage": "尚未選擇圖片。",
+  "workflowIssueMissingText": "尚未填寫任務提示詞。",
+  "workflowIssueMissingModel": "未設定模型。",
+  "workflowIssueMissingChannel": "找不到對應管道。",
+  "workflowIssueMissingRoute": "目前線路不可用。",
+  "workflowPausedForReview": "待審核",
+  "workflowOpenInCanvas": "在流程畫布中開啟",
+  "workflowNodesProgress": "{done}/{total} 節點",
+  "@workflowNodesProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "workflowDefaultCosplayInstruction": "將圖 1 的角色人物融入圖 2 的服裝與場景光影中，保持面部特徵一致、自然膚質與真實織物紋理。",
+  "workflowDefaultBenchmarkInstruction": "暖色調黃昏逆光下的電影感人像，淺景深與細膩底片顆粒。",
+  "workflowNodeImageMux": "圖片整理",
+  "workflowNodeImageProcess": "影像處理",
+  "workflowTemplateCosplayProcess": "Cosplay 合成 + 去背精修",
+  "workflowTemplateCosplayProcessDesc": "圖片整理 -> LLM 審核 -> 生圖 -> 去背/放大 -> 對比輸出。",
+  "workflowMuxRoleNotes": "參考圖角色說明",
+  "workflowMuxRoleNoteHint": "例如：角色本體 / 服裝參考",
+  "workflowMuxEmptyHint": "請連入一張或多張圖片以整理順序與角色說明。",
+  "workflowMuxImagesCount": "{count} 張圖片",
+  "@workflowMuxImagesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workflowProcessOperation": "處理操作",
+  "workflowProcessOpCutout": "去背",
+  "workflowProcessOpUpscale": "放大",
+  "workflowProcessOpSegment": "分割",
+  "workflowProcessOpLayers": "拆層",
+  "workflowProcessSize": "輸出尺寸",
+  "workflowProcessSubject": "主體說明（選填）",
+  "workflowProcessSubjectHint": "例如：畫面中的角色人物",
+  "workflowProcessSubjects": "主體清單（每行一個）",
+  "workflowProcessSubjectsHint": "分割需 2–8 個，NB3 拆層需 3–6 個",
+  "workflowProcessCorrection": "補充修整（選填）",
+  "workflowProcessCorrectionHint": "針對邊緣、髮絲或光影的額外說明",
+  "workflowOpenLayerCanvas": "在圖層畫布開啟",
+  "workflowNoProcessModelsHint": "目前管道沒有支援該操作的模型。",
+  "workflowIssueUnsupportedOperation": "所選模型在目前線路上不支援該操作。",
+  "workflowIssueInvalidProcessSubjects": "主體數量不符合要求（分割 2–8 個，NB3 拆層 3–6 個）。",
+  "workflowBatchTab": "批次處理",
+  "workflowBatchVariables": "變數節點",
+  "workflowBatchNoVariableNodes": "請先新增圖片輸入或任務提示詞節點。",
+  "workflowBatchAddRow": "新增一列",
+  "workflowBatchAddImages": "批次新增圖片",
+  "workflowBatchRowLabel": "列名稱",
+  "workflowBatchSkipPause": "批次處理時自動略過 LLM 審核暫停",
+  "workflowBatchRunCount": "執行批次處理 ({count})",
+  "@workflowBatchRunCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workflowBatchEmptyHint": "新增多組變數（如多套服裝圖或提示詞），一次排隊批次執行。",
+  "workflowBatchProgress": "批次 {done}/{total}",
+  "@workflowBatchProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "workflowBatchResults": "批次結果",
+  "workflowBatchRowFailed": "失敗",
+  "workflowBatchUseDefault": "使用節點預設值",
+  "workflowRunStatusPartialFailed": "部分失敗",
+  "workflowIssueDuplicateNodeId": "偵測到重複的節點 ID。",
+  "workflowZoomIn": "放大",
+  "workflowZoomOut": "縮小",
+  "workflowAssetsEmpty": "圖庫暫無圖片素材。"
+}

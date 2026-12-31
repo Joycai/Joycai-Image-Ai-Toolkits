@@ -56,7 +56,7 @@ void main() {
     Map<Object?, Object?> payload() =>
         calls.lastWhere((c) => c.method == 'update').arguments as Map;
     List<Map> commands() => (payload()['commands'] as List).cast<Map>();
-    expect(commands().length, 10);
+    expect(commands().length, 11);
     expect(commands().every((c) => c['enabled'] == true), isTrue);
     expect(commands().first['key'], ',');
     expect(commands().first['command'], true);
@@ -64,7 +64,7 @@ void main() {
     await command('destination:1');
     await command('showShortcutPanel');
     await command('destination:99');
-    expect(destinations, [7, 1]);
+    expect(destinations, [8, 1]);
     expect(shortcuts, 1);
 
     navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => const Scaffold()));
@@ -72,17 +72,17 @@ void main() {
     expect(commands().every((c) => c['enabled'] == false), isTrue);
     await command('openSettings');
     await command('showShortcutPanel');
-    expect(destinations, [7, 1]);
+    expect(destinations, [8, 1]);
     expect(shortcuts, 1);
     navigator.currentState!.pop();
     await tester.pumpAndSettle();
     expect(commands().every((c) => c['enabled'] == true), isTrue);
     await command('destination:0');
-    expect(destinations, [7, 1, 0]);
+    expect(destinations, [8, 1, 0]);
     await tester.pumpWidget(const SizedBox());
     expect(calls.last.method, 'disable');
     await command('openSettings');
-    expect(destinations, [7, 1, 0]);
+    expect(destinations, [8, 1, 0]);
   }, variant: const TargetPlatformVariant({TargetPlatform.macOS}));
 
   testWidgets('menu labels update in all four app languages without remounting', (tester) async {

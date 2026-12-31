@@ -37,6 +37,14 @@ String shortcutLabel(AppLocalizations l10n, AppShortcut shortcut) => switch (sho
   AppShortcutIds.revealInFileManager => l10n.shortcutRevealInFileManager,
   AppShortcutIds.openWithSystem => l10n.shortcutOpenWithSystem,
   AppShortcutIds.newSubfolder => l10n.shortcutNewSubfolder,
+  AppShortcutIds.workflowRun => l10n.shortcutWorkflowRun,
+  AppShortcutIds.workflowSave => l10n.shortcutWorkflowSave,
+  AppShortcutIds.workflowFitView => l10n.shortcutWorkflowFitView,
+  AppShortcutIds.workflowAutoLayout => l10n.shortcutWorkflowAutoLayout,
+  AppShortcutIds.workflowUndo => l10n.shortcutWorkflowUndo,
+  AppShortcutIds.workflowRedo => l10n.shortcutWorkflowRedo,
+  AppShortcutIds.workflowDeleteSelection => l10n.shortcutWorkflowDeleteSelection,
+  AppShortcutIds.workflowClearSelection => l10n.shortcutWorkflowClearSelection,
   // Unreachable while `app_shortcuts_test` passes: it walks
   // `AppShortcutIds.all` through here and fails on anything that lands
   // in this arm.
@@ -55,4 +63,5 @@ String shortcutPaneLabel(AppLocalizations l10n, ShortcutScreen screen, ShortcutP
       (_, ShortcutPane.grid) => l10n.shortcutsPaneGrid,
       (_, ShortcutPane.staging) => l10n.shortcutsPaneStaging,
       (_, ShortcutPane.config) => l10n.shortcutToggleConfigPanel,
+      (_, ShortcutPane.canvas) => l10n.shortcutsPaneCanvas,
     };

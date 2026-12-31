@@ -134,6 +134,14 @@ class _FactsAndActions extends StatelessWidget {
     ].where((row) => row.$2.isNotEmpty);
 
     final actions = <Widget>[
+      if (task.type == TaskType.workflowRun)
+        AppButton(
+          label: l10n.workflowOpenInCanvas,
+          icon: Icons.account_tree_outlined,
+          size: AppButtonSize.compact,
+          variant: AppButtonVariant.secondary,
+          onPressed: () => _openWorkflowCanvas(context, task),
+        ),
       if (decomposition != null)
         AppButton(
           label: l10n.ipViewWorkspace,

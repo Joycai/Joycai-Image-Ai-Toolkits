@@ -49,7 +49,9 @@ class _TaskLogDialogState extends State<TaskLogDialog> {
   Timer? _ticker;
 
   bool get _isLive =>
-      widget.task.status == TaskStatus.processing || widget.task.status == TaskStatus.pending;
+      widget.task.status == TaskStatus.processing ||
+      widget.task.status == TaskStatus.pending ||
+      widget.task.status == TaskStatus.awaitingRemote;
 
   @override
   void initState() {

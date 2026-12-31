@@ -4767,7 +4767,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get shortcutGridToggle => 'Toggle focused item selection';
 
   @override
-  String get shortcutNavigateToDestination => 'Go to page 1–8';
+  String get shortcutNavigateToDestination => 'Go to page 1–9';
 
   @override
   String get shortcutShowShortcutPanel => 'Keyboard shortcuts';
@@ -4852,6 +4852,33 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get shortcutsPaneStaging => 'Staging';
+
+  @override
+  String get shortcutsPaneCanvas => 'Canvas';
+
+  @override
+  String get shortcutWorkflowRun => 'Run workflow';
+
+  @override
+  String get shortcutWorkflowSave => 'Save workflow';
+
+  @override
+  String get shortcutWorkflowFitView => 'Fit canvas to view';
+
+  @override
+  String get shortcutWorkflowAutoLayout => 'Auto layout nodes';
+
+  @override
+  String get shortcutWorkflowUndo => 'Undo workflow edit';
+
+  @override
+  String get shortcutWorkflowRedo => 'Redo workflow edit';
+
+  @override
+  String get shortcutWorkflowDeleteSelection => 'Delete selected node or link';
+
+  @override
+  String get shortcutWorkflowClearSelection => 'Deselect or cancel wire';
 
   @override
   String shortcutsActiveRegion(String region) {
@@ -7897,4 +7924,507 @@ class AppLocalizationsEn extends AppLocalizations {
   String ipRequestCountHint(int count) {
     return 'Will send $count model requests sequentially.';
   }
+
+  @override
+  String get workflow => 'Workflow';
+
+  @override
+  String get workflowUnsaved => 'Unsaved';
+
+  @override
+  String get workflowSave => 'Save';
+
+  @override
+  String get workflowSaved => 'Workflow saved';
+
+  @override
+  String get workflowRun => 'Run';
+
+  @override
+  String get workflowForceRerun => 'Force Full Rerun';
+
+  @override
+  String get workflowCancel => 'Cancel';
+
+  @override
+  String get workflowContinue => 'Confirm & Continue';
+
+  @override
+  String get workflowResume => 'Resume';
+
+  @override
+  String get workflowRetryNode => 'Retry Node';
+
+  @override
+  String get workflowRunNodeOnly => 'Run Only This Node';
+
+  @override
+  String get workflowRunDownstream => 'Run Downstream';
+
+  @override
+  String get workflowDeleteNode => 'Delete Node';
+
+  @override
+  String get workflowDeleteEdge => 'Disconnect';
+
+  @override
+  String get workflowAutoLayout => 'Auto Layout';
+
+  @override
+  String get workflowFitView => 'Fit View';
+
+  @override
+  String get workflowMinimap => 'Minimap';
+
+  @override
+  String get workflowUndo => 'Undo';
+
+  @override
+  String get workflowRedo => 'Redo';
+
+  @override
+  String get workflowExportJson => 'Export JSON';
+
+  @override
+  String get workflowImportJson => 'Import JSON';
+
+  @override
+  String get workflowExportedNotice => 'Sanitized workflow JSON copied to clipboard';
+
+  @override
+  String get workflowImportedNotice => 'Workflow imported';
+
+  @override
+  String workflowImportFailed(String error) {
+    return 'Failed to import workflow: $error';
+  }
+
+  @override
+  String get workflowTabNodes => 'Nodes';
+
+  @override
+  String get workflowTabAssets => 'Assets';
+
+  @override
+  String get workflowTabTemplates => 'Templates';
+
+  @override
+  String get workflowSavedWorkflows => 'Saved Workflows';
+
+  @override
+  String get workflowNewFromTemplate => 'New from Template';
+
+  @override
+  String get workflowTemplateCosplay => 'Cosplay Dual Synthesis';
+
+  @override
+  String get workflowTemplateCosplayDesc =>
+      'Portrait + costume refs -> LLM review -> dual image models -> compare.';
+
+  @override
+  String get workflowTemplateBenchmark => 'Multi-Model Benchmark';
+
+  @override
+  String get workflowTemplateBenchmarkDesc =>
+      'One instruction -> LLM prompt -> parallel model comparison.';
+
+  @override
+  String get workflowTemplateBlank => 'Blank Workflow';
+
+  @override
+  String get workflowTemplateBlankDesc => 'Start from an empty DAG canvas.';
+
+  @override
+  String get workflowEmptyTitle => 'No Nodes Yet';
+
+  @override
+  String get workflowEmptyDesc => 'Add nodes from the palette or load a starter template.';
+
+  @override
+  String get workflowNodeImageInput => 'Image Input';
+
+  @override
+  String get workflowNodeTextInput => 'Text Input';
+
+  @override
+  String get workflowNodeLlmPrompt => 'LLM Prompt';
+
+  @override
+  String get workflowNodeImageGenerate => 'Image Generate';
+
+  @override
+  String get workflowNodeOutputPreview => 'Output Preview';
+
+  @override
+  String get workflowPortImage => 'Image';
+
+  @override
+  String get workflowPortImageList => 'Images';
+
+  @override
+  String get workflowPortText => 'Text';
+
+  @override
+  String get workflowPortVideo => 'Video';
+
+  @override
+  String get workflowPortAudio => 'Audio';
+
+  @override
+  String get workflowPortIncompatible => 'Port types are incompatible';
+
+  @override
+  String get workflowPortCycleError => 'Cyclic connection is not allowed';
+
+  @override
+  String get workflowPortConnected => 'Connected';
+
+  @override
+  String get workflowBindUpstream => 'Add Upstream Input';
+
+  @override
+  String get workflowNoUpstreamCandidates => 'No compatible upstream nodes';
+
+  @override
+  String get workflowUpstreamBindings => 'Upstream Bindings';
+
+  @override
+  String get workflowStatusIdle => 'Idle';
+
+  @override
+  String get workflowStatusQueued => 'Queued';
+
+  @override
+  String get workflowStatusRunning => 'Running';
+
+  @override
+  String get workflowStatusPausedForReview => 'Review Needed';
+
+  @override
+  String get workflowStatusCached => 'Cached · 0ms';
+
+  @override
+  String get workflowStatusCompleted => 'Done';
+
+  @override
+  String get workflowStatusFailed => 'Failed';
+
+  @override
+  String get workflowStatusCancelled => 'Cancelled';
+
+  @override
+  String get workflowDirtyBadge => 'Outdated';
+
+  @override
+  String get workflowPickImage => 'Pick Image';
+
+  @override
+  String get workflowUseFromGallery => 'Gallery Assets';
+
+  @override
+  String get workflowRoleLabel => 'Role Tag';
+
+  @override
+  String get workflowRoleCharacter => 'Character';
+
+  @override
+  String get workflowRoleCostume => 'Costume / Scene';
+
+  @override
+  String get workflowInstruction => 'Instruction';
+
+  @override
+  String get workflowLoadFromLibrary => 'Load from Prompt Library';
+
+  @override
+  String get workflowLlmMode => 'Mode';
+
+  @override
+  String get workflowLlmModeDirect => 'Direct';
+
+  @override
+  String get workflowLlmModeAgent => 'Agent';
+
+  @override
+  String get workflowSystemPrompt => 'System Prompt';
+
+  @override
+  String get workflowUseKnowledgeBase => 'Use Knowledge Base';
+
+  @override
+  String get workflowPauseForReview => 'Pause for Review';
+
+  @override
+  String get workflowPauseBanner => 'Paused for review before downstream generation.';
+
+  @override
+  String get workflowLockOverride => 'Lock Manual Override';
+
+  @override
+  String get workflowGeneratedPrompt => 'Generated Prompt';
+
+  @override
+  String get workflowModel => 'Model';
+
+  @override
+  String get workflowNoModelsHint => 'No compatible models configured.';
+
+  @override
+  String get workflowGoToModels => 'Open Models';
+
+  @override
+  String get workflowStreaming => 'Streaming';
+
+  @override
+  String get workflowAlias => 'Label Alias';
+
+  @override
+  String get workflowAutoSaveGallery => 'Send Results to Gallery';
+
+  @override
+  String get workflowCompareSideBySide => 'Compare in Workbench';
+
+  @override
+  String get workflowOpenFolder => 'Open Folder';
+
+  @override
+  String get workflowPreviewResult => 'Preview';
+
+  @override
+  String get workflowOverview => 'Overview';
+
+  @override
+  String get workflowValidation => 'Validation';
+
+  @override
+  String get workflowValidationOk => 'Graph ready to run';
+
+  @override
+  String workflowValidationCount(int count) {
+    return '$count issue(s)';
+  }
+
+  @override
+  String get workflowRunHistory => 'Recent Runs';
+
+  @override
+  String get workflowNoRunsYet => 'No runs yet.';
+
+  @override
+  String workflowNodesCount(int count) {
+    return '$count nodes';
+  }
+
+  @override
+  String workflowEdgesCount(int count) {
+    return '$count links';
+  }
+
+  @override
+  String get workflowPipelineView => 'Pipeline';
+
+  @override
+  String get workflowCanvasView => 'Canvas';
+
+  @override
+  String workflowWaveLabel(int step) {
+    return 'Step $step';
+  }
+
+  @override
+  String get workflowNodeTitleLabel => 'Title';
+
+  @override
+  String get workflowNameLabel => 'Workflow Name';
+
+  @override
+  String get workflowDeleteConfirmTitle => 'Delete workflow?';
+
+  @override
+  String get workflowDeleteConfirmBody => 'This removes the workflow and its run history.';
+
+  @override
+  String get workflowIssueEmpty => 'Workflow has no nodes.';
+
+  @override
+  String get workflowIssueCycle => 'Cycle detected in graph.';
+
+  @override
+  String get workflowIssueDangling => 'Broken link detected.';
+
+  @override
+  String get workflowIssueIncompatible => 'Incompatible port types.';
+
+  @override
+  String get workflowIssueMissingPort => 'Required input port is missing.';
+
+  @override
+  String get workflowIssueMissingImage => 'No image selected yet.';
+
+  @override
+  String get workflowIssueMissingText => 'No instruction text yet.';
+
+  @override
+  String get workflowIssueMissingModel => 'Model not configured.';
+
+  @override
+  String get workflowIssueMissingChannel => 'Channel not found.';
+
+  @override
+  String get workflowIssueMissingRoute => 'Route unavailable.';
+
+  @override
+  String get workflowPausedForReview => 'Review needed';
+
+  @override
+  String get workflowOpenInCanvas => 'Open in Workflow';
+
+  @override
+  String workflowNodesProgress(int done, int total) {
+    return '$done/$total nodes';
+  }
+
+  @override
+  String get workflowDefaultCosplayInstruction =>
+      'Blend the character portrait from Image 1 into the costume and lighting of Image 2 while keeping facial identity, natural skin texture, and authentic fabric detail.';
+
+  @override
+  String get workflowDefaultBenchmarkInstruction =>
+      'A cinematic portrait in warm golden-hour lighting with shallow depth of field and natural film grain.';
+
+  @override
+  String get workflowNodeImageMux => 'Image Organizer';
+
+  @override
+  String get workflowNodeImageProcess => 'Image Process';
+
+  @override
+  String get workflowTemplateCosplayProcess => 'Cosplay Synthesis + Cutout';
+
+  @override
+  String get workflowTemplateCosplayProcessDesc =>
+      'Organizer -> LLM review -> generate -> cutout/upscale -> compare.';
+
+  @override
+  String get workflowMuxRoleNotes => 'Role Notes';
+
+  @override
+  String get workflowMuxRoleNoteHint => 'e.g. Character / Costume';
+
+  @override
+  String get workflowMuxEmptyHint => 'Connect one or more images to organize order and roles.';
+
+  @override
+  String workflowMuxImagesCount(int count) {
+    return '$count images';
+  }
+
+  @override
+  String get workflowProcessOperation => 'Operation';
+
+  @override
+  String get workflowProcessOpCutout => 'Cutout';
+
+  @override
+  String get workflowProcessOpUpscale => 'Upscale';
+
+  @override
+  String get workflowProcessOpSegment => 'Segment';
+
+  @override
+  String get workflowProcessOpLayers => 'Layers';
+
+  @override
+  String get workflowProcessSize => 'Output Size';
+
+  @override
+  String get workflowProcessSubject => 'Subject (Optional)';
+
+  @override
+  String get workflowProcessSubjectHint => 'e.g. the character';
+
+  @override
+  String get workflowProcessSubjects => 'Subjects (one per line)';
+
+  @override
+  String get workflowProcessSubjectsHint => '2-8 for segment, 3-6 for NB3 layers';
+
+  @override
+  String get workflowProcessCorrection => 'Refinement (Optional)';
+
+  @override
+  String get workflowProcessCorrectionHint => 'Extra guidance for edges or lighting';
+
+  @override
+  String get workflowOpenLayerCanvas => 'Open in Layer Canvas';
+
+  @override
+  String get workflowNoProcessModelsHint =>
+      'No model supports this operation on the current route.';
+
+  @override
+  String get workflowIssueUnsupportedOperation => 'Selected model does not support this operation.';
+
+  @override
+  String get workflowIssueInvalidProcessSubjects =>
+      'Check subject count (segment: 2-8, NB3 layers: 3-6).';
+
+  @override
+  String get workflowBatchTab => 'Batch';
+
+  @override
+  String get workflowBatchVariables => 'Variable Nodes';
+
+  @override
+  String get workflowBatchNoVariableNodes => 'Add an Image Input or Text Input node first.';
+
+  @override
+  String get workflowBatchAddRow => 'Add Row';
+
+  @override
+  String get workflowBatchAddImages => 'Add Images';
+
+  @override
+  String get workflowBatchRowLabel => 'Row Label';
+
+  @override
+  String get workflowBatchSkipPause => 'Auto-continue LLM review in batch';
+
+  @override
+  String workflowBatchRunCount(int count) {
+    return 'Run Batch ($count)';
+  }
+
+  @override
+  String get workflowBatchEmptyHint =>
+      'Add variable rows to run this workflow across multiple costumes or prompts.';
+
+  @override
+  String workflowBatchProgress(int done, int total) {
+    return 'Batch $done/$total';
+  }
+
+  @override
+  String get workflowBatchResults => 'Batch Results';
+
+  @override
+  String get workflowBatchRowFailed => 'Failed';
+
+  @override
+  String get workflowBatchUseDefault => 'Use node default';
+
+  @override
+  String get workflowRunStatusPartialFailed => 'Partial Failed';
+
+  @override
+  String get workflowIssueDuplicateNodeId => 'Duplicate node ID detected.';
+
+  @override
+  String get workflowZoomIn => 'Zoom In';
+
+  @override
+  String get workflowZoomOut => 'Zoom Out';
+
+  @override
+  String get workflowAssetsEmpty => 'No gallery assets yet.';
 }
