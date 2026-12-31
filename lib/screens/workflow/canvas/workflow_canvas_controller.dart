@@ -92,6 +92,8 @@ class WorkflowCanvasController {
 
   static const double minScale = 0.3;
   static const double maxScale = 2.0;
+  static const double _buttonZoomStep = 1.15;
+  static const double _wheelZoomStep = 1.08;
 
   Offset screenToWorld(Offset screenPoint) => (screenPoint - pan.value) / scale.value;
 
@@ -105,8 +107,18 @@ class WorkflowCanvasController {
     pan.value = focalScreen - focalWorld * clamped;
   }
 
-  void zoomBy(double factor, Size viewport) {
-    setScaleAround(scale.value * factor, Offset(viewport.width / 2, viewport.height / 2));
+  void zoomIn(Size viewport) {
+    setScaleAround(scale.value * _buttonZoomStep, viewport.center(Offset.zero));
+  }
+
+  void zoomOut(Size viewport) {
+    setScaleAround(scale.value / _buttonZoomStep, viewport.center(Offset.zero));
+  }
+
+  void zoomFromScroll(double deltaY, Offset pointer) {
+    if (deltaY == 0) return;
+    final nextScale = deltaY > 0 ? scale.value / _wheelZoomStep : scale.value * _wheelZoomStep;
+    setScaleAround(nextScale, pointer);
   }
 
   void panBy(Offset delta) {

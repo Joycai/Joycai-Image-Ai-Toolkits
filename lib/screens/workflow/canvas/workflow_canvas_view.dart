@@ -139,7 +139,8 @@ class _WorkflowCanvasViewState extends State<WorkflowCanvasView>
   }
 
   String? _hitTestEdgeId(Offset worldPoint, WorkflowDocument doc, double scale) {
-    final threshold = 10.0 / scale.clamp(0.3, 2.0);
+    final threshold =
+        10.0 / scale.clamp(WorkflowCanvasController.minScale, WorkflowCanvasController.maxScale);
     final thresholdSq = threshold * threshold;
     for (final edge in doc.edges.reversed) {
       final src = doc.nodeById(edge.sourceNodeId);
@@ -235,11 +236,7 @@ class _WorkflowCanvasViewState extends State<WorkflowCanvasView>
                 Listener(
                   onPointerSignal: (event) {
                     if (event is PointerScrollEvent) {
-                      final factor = event.scrollDelta.dy > 0 ? 0.92 : 1.08;
-                      widget.controller.setScaleAround(
-                        widget.controller.scale.value * factor,
-                        event.localPosition,
-                      );
+                      widget.controller.zoomFromScroll(event.scrollDelta.dy, event.localPosition);
                     }
                   },
                   child: GestureDetector(
@@ -622,8 +619,8 @@ class _WorkflowCanvasViewState extends State<WorkflowCanvasView>
                   left: AppSpace.s16,
                   child: WorkflowZoomBar(
                     controller: widget.controller,
-                    onZoomIn: () => widget.controller.zoomBy(1.15, _lastSize),
-                    onZoomOut: () => widget.controller.zoomBy(0.87, _lastSize),
+                    onZoomIn: () => widget.controller.zoomIn(_lastSize),
+                    onZoomOut: () => widget.controller.zoomOut(_lastSize),
                     onFitView: () {
                       if (workflow != null) {
                         widget.controller.fitToView(_lastSize, workflow.nodes);
