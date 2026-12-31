@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -35,7 +36,8 @@ enum ComparatorLayout {
 }
 
 class WorkbenchUIState extends ChangeNotifier {
-  WorkbenchUIState({DatabaseService? database}) : _db = database ?? DatabaseService() {
+  WorkbenchUIState({DatabaseService? database, this._videoProbe = probeVideoSource})
+    : _db = database ?? DatabaseService() {
     PromptOptimizerAgent.sessions[optimizerSession.id] = optimizerSession;
   }
 
@@ -118,6 +120,13 @@ class WorkbenchUIState extends ChangeNotifier {
   int videoPanelHandled = 0;
   bool _videoDisposed = false;
   Map<String, VideoSourceProbe> videoReferenceProbes = const {};
+  final Future<VideoSourceProbe> Function(String) _videoProbe;
+
+  // Bound simultaneous file reads, including reads invalidated by removal.
+  static const _maxReferenceReads = 2;
+  final _pendingReferences = <String>{};
+  final _referenceReads = <String, Object>{};
+  int _activeReferenceReads = 0;
 
   Future<void> setVideoSourceVideo(String path) async {
     final generation = ++_videoSourceGeneration;
@@ -125,7 +134,7 @@ class WorkbenchUIState extends ChangeNotifier {
     videoSourceProbe = null;
     videoSourceProbing = true;
     notifyListeners();
-    final result = await probeVideoSource(path);
+    final result = await _videoProbe(path);
     if (_videoDisposed || generation != _videoSourceGeneration) return;
     videoSourceProbe = result;
     videoSourceProbing = false;
@@ -145,11 +154,28 @@ class WorkbenchUIState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _startReferenceReads() {
+    while (_activeReferenceReads < _maxReferenceReads && _pendingReferences.isNotEmpty) {
+      final path = _pendingReferences.first;
+      _pendingReferences.remove(path);
+      unawaited(_probeVideoReference(path));
+    }
+  }
+
   Future<void> _probeVideoReference(String path) async {
-    final result = await probeVideoSource(path);
-    if (_videoDisposed || !_videoReferenceVideos.contains(path)) return;
-    videoReferenceProbes = {...videoReferenceProbes, path: result};
-    notifyListeners();
+    final token = _referenceReads[path] = Object();
+    _activeReferenceReads++;
+    try {
+      final result = await _videoProbe(path);
+      // Re-adding a removed path may refer to a different file.
+      if (_referenceReads[path] != token) return;
+      videoReferenceProbes = {...videoReferenceProbes, path: result};
+      notifyListeners();
+    } finally {
+      if (_referenceReads[path] == token) _referenceReads.remove(path);
+      _activeReferenceReads--;
+      _startReferenceReads();
+    }
   }
 
   List<GenerationMedia> videoGenerationMediaFor(
@@ -191,6 +217,8 @@ class WorkbenchUIState extends ChangeNotifier {
   @override
   void dispose() {
     _videoDisposed = true;
+    _pendingReferences.clear();
+    _referenceReads.clear();
     ++_videoSourceGeneration;
     super.dispose();
   }
@@ -217,14 +245,18 @@ class WorkbenchUIState extends ChangeNotifier {
     if (audio) {
       _videoReferenceAudios = {..._videoReferenceAudios, ...paths}.toList();
     } else {
-      _videoReferenceVideos = {..._videoReferenceVideos, ...paths}.toList();
+      // Selecting a path again after a completed read still refreshes it.
+      final requested = paths.toSet()
+        ..removeAll(_pendingReferences)
+        ..removeAll(_referenceReads.keys);
+      if (requested.isEmpty) return;
+      _videoReferenceVideos = {..._videoReferenceVideos, ...requested}.toList();
+      videoReferenceProbes = {...videoReferenceProbes}
+        ..removeWhere((path, _) => requested.contains(path));
+      _pendingReferences.addAll(requested);
     }
     notifyListeners();
-    if (!audio) {
-      for (final path in paths) {
-        _probeVideoReference(path);
-      }
-    }
+    if (!audio) _startReferenceReads();
   }
 
   void removeVideoReferenceFile(String path, {required bool audio}) {
@@ -232,6 +264,8 @@ class WorkbenchUIState extends ChangeNotifier {
       _videoReferenceAudios = _videoReferenceAudios.where((p) => p != path).toList();
     } else {
       _videoReferenceVideos = _videoReferenceVideos.where((p) => p != path).toList();
+      _pendingReferences.remove(path);
+      _referenceReads.remove(path);
       videoReferenceProbes = {...videoReferenceProbes}..remove(path);
     }
     notifyListeners();

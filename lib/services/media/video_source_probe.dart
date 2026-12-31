@@ -1,9 +1,10 @@
 import 'dart:io';
 import 'dart:isolate';
-import 'dart:typed_data';
 
 import '../llm/generation/generation_schema.dart';
 import '../llm/protocols/generation_contract.dart';
+import 'bounded_media_read.dart';
+import 'movie_metadata_read.dart';
 import 'reference_media_probe.dart';
 
 class VideoSourceProbe {
@@ -15,21 +16,22 @@ class VideoSourceProbe {
 
 /// A bounded local probe, with parsing off the UI isolate. Never uploads.
 Future<VideoSourceProbe> probeVideoSource(String path) async {
-  const limit = 100 * 1024 * 1024;
   try {
     final file = File(path);
-    final size = await file.length();
-    if (size > limit) return VideoSourceProbe(bytes: size, error: 'sourceVideoTooLarge');
-    final builder = BytesBuilder(copy: false);
-    await for (final chunk in file.openRead()) {
-      if (builder.length + chunk.length > limit) {
-        return const VideoSourceProbe(error: 'sourceVideoTooLarge');
+    final movie = await readMovieMetadata(file);
+    if (movie != null) {
+      try {
+        final info = await Isolate.run(() => probeReferenceMedia(movie.metadata, video: true));
+        return VideoSourceProbe(info: info, bytes: movie.size);
+      } on FormatException {
+        // Preserve the existing parser's result for unusual box boundaries.
       }
-      builder.add(chunk);
     }
-    final bytes = builder.takeBytes();
+    final bytes = await readBoundedMedia(file, maxVideoInputBytes);
     final info = await Isolate.run(() => probeReferenceMedia(bytes, video: true));
     return VideoSourceProbe(info: info, bytes: bytes.length);
+  } on MediaSizeExceeded catch (error) {
+    return VideoSourceProbe(bytes: error.fileSize ?? 0, error: 'sourceVideoTooLarge');
   } catch (_) {
     return const VideoSourceProbe(error: 'unreadableMedia');
   }

@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import '../../core/image_magic.dart';
 import '../files/directory_access_service.dart';
 import '../llm/generation/generation_schema.dart';
+import '../media/bounded_media_read.dart';
 import '../media/reference_media_probe.dart';
 import 'generation_submission_error.dart';
 import 'reference_folder_rule.dart';
@@ -16,7 +17,7 @@ import 'reference_folder_rule.dart';
 class ExternalGenerationFiles {
   static const maxBytes = 20 * 1024 * 1024;
   static const maxPixels = 64 * 1024 * 1024;
-  static const maxVideoBytes = 100 * 1024 * 1024;
+  static const maxVideoBytes = maxVideoInputBytes;
 
   static Future<Uint8List> read(String path) => _read(path, maxBytes, image: true);
 
@@ -26,21 +27,19 @@ class ExternalGenerationFiles {
         await file.resolveSymbolicLinks() != p.normalize(p.absolute(path))) {
       throw const GenerationSubmissionError('fileNotFound', 'The media file no longer exists.');
     }
-    // Bound the actual read as well as the initial stat (the file can grow).
-    final out = BytesBuilder(copy: false);
-    await for (final chunk in file.openRead()) {
-      if (out.length + chunk.length > limit) {
-        throw GenerationSubmissionError(
-          image ? 'imageTooLarge' : 'mediaTooLarge',
-          'The file exceeds the ${limit ~/ (1024 * 1024)} MiB input limit.',
-        );
-      }
-      out.add(chunk);
+    final Uint8List bytes;
+    try {
+      bytes = await readBoundedMedia(file, limit);
+    } on MediaSizeExceeded {
+      throw GenerationSubmissionError(
+        image ? 'imageTooLarge' : 'mediaTooLarge',
+        'The file exceeds the ${limit ~/ (1024 * 1024)} MiB input limit.',
+      );
     }
     if (await file.resolveSymbolicLinks() != p.normalize(p.absolute(path))) {
       throw const GenerationSubmissionError('fileChanged', 'The media path changed while reading.');
     }
-    return out.takeBytes();
+    return bytes;
   }
 
   static Future<Map<String, int>> dimensions(

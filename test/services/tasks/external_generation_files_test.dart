@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:joycai_image_ai_toolkits/services/llm/generation/generation_schema.dart';
+import 'package:joycai_image_ai_toolkits/services/media/video_source_probe.dart';
 import 'package:joycai_image_ai_toolkits/services/tasks/external_generation_files.dart';
 import 'package:joycai_image_ai_toolkits/services/tasks/generation_submission_error.dart';
 
@@ -14,6 +16,26 @@ void main() {
     temp = Directory(await created.resolveSymbolicLinks());
   });
   tearDown(() => temp.delete(recursive: true));
+
+  test('staging rechecks video size even after a successful local probe', () async {
+    final file = await File('test/support/reference_media/three_seconds.mp4')
+        .copy('${temp.path}/video.mp4');
+    expect((await probeVideoSource(file.path)).error, isNull);
+    final handle = await file.open(mode: FileMode.append);
+    try {
+      await handle.truncate(100 * 1024 * 1024 + 1);
+    } finally {
+      await handle.close();
+    }
+    final stage = Directory('${temp.path}/stage');
+    for (final role in [GenerationMediaRole.sourceVideo, GenerationMediaRole.referenceVideo]) {
+      await expectLater(
+        ExternalGenerationFiles.stage(file.path, [temp.path], stage, 0, role: role),
+        throwsA(isA<GenerationSubmissionError>().having((e) => e.code, 'code', 'mediaTooLarge')),
+      );
+    }
+    expect(await stage.exists(), isFalse);
+  });
 
   test('folder patterns distinguish direct files from descendants and sibling folders', () async {
     final root = await Directory('${temp.path}/approved').create();
