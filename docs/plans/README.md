@@ -1,5 +1,11 @@
 # 方案与审计台账
 
+## 第三轮重构 · PR 1 · 任务执行与模型请求
+
+- 任务队列保留并发调度、任务分发和终态保存。普通任务通过 `TaskAttempt` 获取当前执行的取消探针，通过 `TaskExecutionContext` 获取共享服务。图片批处理和图片拆分各有独立执行器。
+- 模型请求的预检、重试等待、流式收集和视频操作移入 `services/llm/execution/`。协议选择仍由 `LLMDispatcher` 负责。流式接口已向调用方交付内容后，同一段请求不能重发。
+- 回归测试覆盖任务开始时的检查点写入失败、等待重试时取消请求和交付部分文本后的流中断。见 [任务检查点](../../test/services/tasks/round3_queue_checkpoint_test.dart) 和 [请求重试](../../test/services/llm/round3_request_retry_test.dart)。
+
 ## 2026-12-31 · 第二轮重构 · 重启恢复与服务边界
 
 - [工作流恢复](../architecture/workflow-recovery.md)按执行代次写取消标记。重启时待执行工作流默认等待任务卡确认，有未完成取消的工作流不得自动调度或审批。批量取消汇总失败项。

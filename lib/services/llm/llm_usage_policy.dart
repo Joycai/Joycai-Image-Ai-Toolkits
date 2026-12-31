@@ -5,6 +5,11 @@ import 'output_spec.dart';
 
 /// Pure usage interpretation shared by request, stream and deferred settlement.
 abstract final class LLMUsagePolicy {
+  static String missingUsageWarning(LLMModelConfig config) =>
+      'The provider reported no token usage for ${config.modelId} on a '
+      'token-billed channel; this request is recorded as 0 tokens although '
+      'it was probably billed; accounting is incomplete.';
+
   /// Whether a response on a **token-billed** route reported no usage at all
   /// — no prompt count and no output count.
   ///
