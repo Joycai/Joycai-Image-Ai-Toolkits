@@ -375,6 +375,19 @@ void main() {
       expect(tools, isNot(contains('view_image')));
       expect(tools, isNot(contains('list_reference_images')));
     });
+
+    test('allowAskUser false omits ask_user while keeping delivery and knowledge tools', () {
+      final tools = names(
+        PromptOptimizerAgent.toolsetFor(
+          acceptsImageInput: true,
+          knowledgeMode: true,
+          editMode: false,
+          allowAskUser: false,
+        ),
+      );
+      expect(tools, isNot(contains('ask_user')));
+      expect(tools, containsAll(['submit_prompt', 'read_knowledge_file', 'view_image']));
+    });
   });
 
   group('delegateToolFor schema shaping', () {

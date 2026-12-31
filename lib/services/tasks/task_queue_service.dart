@@ -743,10 +743,17 @@ class TaskQueueService extends ChangeNotifier {
         var saved = false;
         try {
           if (succeeded) {
+            final isPartialWorkflow =
+                task.type == TaskType.workflowRun &&
+                task.workflowRun?.status == WorkflowRunStatus.partialFailed;
             final completed = TaskItem.fromMap(task.toMap())
               ..status = TaskStatus.completed
               ..endTime = DateTime.now()
-              ..addLog('Task completed successfully.');
+              ..addLog(
+                isPartialWorkflow
+                    ? 'Workflow finished with partial failures.'
+                    : 'Task completed successfully.',
+              );
             if (task.type == TaskType.imageDecomposition) _completeDecomposition(completed);
             await _db.saveTask(completed);
             task

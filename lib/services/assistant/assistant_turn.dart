@@ -10,6 +10,7 @@ String _systemPromptFor({
   required PresetOutputKind outputKind,
   required int refCount,
   required bool forceView,
+  bool allowAskUser = true,
 }) {
   return distillTurn
       // Distill outranks the edit prompt even in knowledgeEdit mode: the
@@ -17,12 +18,32 @@ String _systemPromptFor({
       // guardrails (scope, provenance, contradictions) only live here.
       // canWrite must be passed, not assumed — with writes disabled the
       // model still runs the review but must present findings as text.
-      ? _buildKnowledgeDistillSystemPrompt(knowledgeEntryContent!, canWrite: editMode)
+      ? _buildKnowledgeDistillSystemPrompt(
+          knowledgeEntryContent!,
+          canWrite: editMode,
+          allowAskUser: allowAskUser,
+        )
       : editMode
-      ? _buildKnowledgeEditSystemPrompt(knowledgeEntryContent!, refCount, forceView)
+      ? _buildKnowledgeEditSystemPrompt(
+          knowledgeEntryContent!,
+          refCount,
+          forceView,
+          allowAskUser: allowAskUser,
+        )
       : knowledgeMode
-      ? _buildKnowledgeSystemPrompt(knowledgeEntryContent!, refCount, forceView)
-      : _buildSystemPrompt(systemPrompt, refCount, forceView, outputKind);
+      ? _buildKnowledgeSystemPrompt(
+          knowledgeEntryContent!,
+          refCount,
+          forceView,
+          allowAskUser: allowAskUser,
+        )
+      : _buildSystemPrompt(
+          systemPrompt,
+          refCount,
+          forceView,
+          outputKind,
+          allowAskUser: allowAskUser,
+        );
 }
 
 /// Warns, once per turn, when the knowledge base's file map alone fills a

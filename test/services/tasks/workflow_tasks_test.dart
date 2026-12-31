@@ -245,6 +245,9 @@ void main() {
     expect(run.stateOf('n_gen_a').status, WorkflowNodeStatus.completed);
     expect(run.stateOf('n_gen_b').status, WorkflowNodeStatus.failed);
     expect(run.stateOf('n_out').artifact?.imagePaths.length, 1);
+    final task = queue.queue.firstWhere((t) => t.id == taskId);
+    expect(task.logs.join('\n'), contains('Workflow finished with partial failures.'));
+    expect(task.logs.join('\n'), isNot(contains('Task completed successfully.')));
     queue.dispose();
   });
 
@@ -472,6 +475,75 @@ void main() {
     final run = queue.queue.firstWhere((t) => t.id == taskId).workflowRun!;
     expect(run.status, WorkflowRunStatus.completed);
     expect(run.stateOf('n_llm').artifact?.text, 'Locked prompt text');
+    queue.dispose();
+  });
+
+  test('llmPrompt failure marks workflow and task as failed with real error log', () async {
+    final runner = _FakeWorkflowRunner(tempDir: tempDir, failNodeIds: {'n_llm'}, database: db);
+    final queue = TaskQueueService(database: db, preserveTaskInputs: false, workflowRunner: runner);
+    await queue.ready;
+
+    final doc = WorkflowTemplates.build(
+      WorkflowTemplateId.cosplayDualSynthesis,
+      chatModels: [LLMModel(id: 1, modelId: 'c1', modelName: 'Chat', tag: 'chat')],
+      imageModels: [
+        LLMModel(id: 2, modelId: 'i1', modelName: 'A', tag: 'image'),
+        LLMModel(id: 3, modelId: 'i2', modelName: 'B', tag: 'image'),
+      ],
+      image1Path: img1.path,
+      image2Path: img2.path,
+    );
+    await db.saveWorkflow(doc);
+
+    final taskId = await queue.submitWorkflowRun(workflow: doc, outputDirectory: tempDir.path);
+    await _waitUntil(() => queue.queue.firstWhere((t) => t.id == taskId).isTerminal);
+
+    final task = queue.queue.firstWhere((t) => t.id == taskId);
+    final run = task.workflowRun!;
+    expect(run.status, WorkflowRunStatus.failed);
+    expect(task.status, TaskStatus.failed);
+    expect(run.stateOf('n_llm').errorMessage, contains('Simulated LLM error'));
+    expect(task.logs.join('\n'), contains('Simulated LLM error'));
+    expect(task.logs, isNot(contains('Task completed successfully.')));
+    queue.dispose();
+  });
+
+  test('all imageGenerate nodes failing marks workflow and task as failed', () async {
+    final runner = _FakeWorkflowRunner(
+      tempDir: tempDir,
+      failNodeIds: {'n_gen_a', 'n_gen_b'},
+      database: db,
+    );
+    final queue = TaskQueueService(database: db, preserveTaskInputs: false, workflowRunner: runner);
+    await queue.ready;
+
+    final base = WorkflowTemplates.build(
+      WorkflowTemplateId.cosplayDualSynthesis,
+      chatModels: [LLMModel(id: 1, modelId: 'c1', modelName: 'Chat', tag: 'chat')],
+      imageModels: [
+        LLMModel(id: 2, modelId: 'i1', modelName: 'A', tag: 'image'),
+        LLMModel(id: 3, modelId: 'i2', modelName: 'B', tag: 'image'),
+      ],
+      image1Path: img1.path,
+      image2Path: img2.path,
+    );
+    final noPause = base.copyWith(
+      nodes: [
+        for (final n in base.nodes)
+          n.id == 'n_llm' ? n.withConfigPatch({'pauseForReview': false}) : n,
+      ],
+    );
+    await db.saveWorkflow(noPause);
+
+    final taskId = await queue.submitWorkflowRun(workflow: noPause, outputDirectory: tempDir.path);
+    await _waitUntil(() => queue.queue.firstWhere((t) => t.id == taskId).isTerminal);
+
+    final task = queue.queue.firstWhere((t) => t.id == taskId);
+    final run = task.workflowRun!;
+    expect(run.status, WorkflowRunStatus.failed);
+    expect(task.status, TaskStatus.failed);
+    expect(run.stateOf('n_llm').succeeded, isTrue);
+    expect(task.logs, isNot(contains('Task completed successfully.')));
     queue.dispose();
   });
 }

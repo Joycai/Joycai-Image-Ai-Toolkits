@@ -75,15 +75,21 @@ String _buildSystemPrompt(
   String? template,
   int referenceImageCount,
   bool forceViewAllImages,
-  PresetOutputKind outputKind,
-) {
+  PresetOutputKind outputKind, {
+  bool allowAskUser = true,
+}) {
   final builtin = template == null || template.trim().isEmpty;
   final base = builtin ? PromptOptimizerAgent.builtinPresetInstructions : template.trim();
   // The built-in instructions are a prompt engineer's: whatever kind arrives
   // with an empty text — left over from a preset since cleared — they run
   // under the frame they were written for.
   if (!builtin && outputKind == PresetOutputKind.analysis) {
-    return _buildAnalysisSystemPrompt(base, referenceImageCount, forceViewAllImages);
+    return _buildAnalysisSystemPrompt(
+      base,
+      referenceImageCount,
+      forceViewAllImages,
+      allowAskUser: allowAskUser,
+    );
   }
   // Per-model setting: smaller local models look at one image and submit
   // straight away, so viewing every image can be made a hard requirement.
@@ -95,6 +101,18 @@ String _buildSystemPrompt(
             'submit_prompt — never skip an image and never submit early.\n'
       : '1. If reference images could be relevant, inspect them with '
             'list_reference_images and view_image first.\n';
+  final askToolLine = allowAskUser
+      ? '- ask_user: ask up to 4 structured questions with concrete options.\n'
+      : '';
+  final step3 = allowAskUser
+      ? '3. When the request is too ambiguous to optimize, ask via ask_user '
+            '(structured options, at most once per turn) instead of a plain-text '
+            'question — but never ask about details you can reasonably infer. '
+            'Afterwards you may also reply with a brief comment.\n'
+      : '3. You are running inside a non-interactive automated workflow: '
+            'never ask questions or wait for user input. Choose reasonable, '
+            'tasteful, cohesive defaults consistent with the reference images '
+            'and deliver the complete prompt directly via submit_prompt.\n';
   return '$base\n\n'
       '---\n'
       'You are working inside an interactive prompt-optimization chat. The '
@@ -106,15 +124,12 @@ String _buildSystemPrompt(
       '- view_image: look at one reference image before relying on it.\n'
       '- submit_prompt: deliver an optimized prompt. This is the ONLY way to '
       'deliver a result — never paste the final prompt as plain chat text.\n'
-      '- ask_user: ask up to 4 structured questions with concrete options.\n'
+      '$askToolLine'
       'Workflow:\n'
       '$viewStep'
       '2. Call submit_prompt with the complete optimized prompt (plus a '
       'short note describing what you changed).\n'
-      '3. When the request is too ambiguous to optimize, ask via ask_user '
-      '(structured options, at most once per turn) instead of a plain-text '
-      'question — but never ask about details you can reasonably infer. '
-      'Afterwards you may also reply with a brief comment.\n'
+      '$step3'
       'The user may reply with follow-up adjustments — deliver every '
       'revision through submit_prompt again, always with the full prompt.'
       '$_feedbackRoundNote'
@@ -129,7 +144,12 @@ String _buildSystemPrompt(
 /// message is the request itself, the full answer goes in the reply, and
 /// submit_prompt stays — for the natural next sentence, "now give me a prompt
 /// for this" — as something to be asked for.
-String _buildAnalysisSystemPrompt(String base, int referenceImageCount, bool forceViewAllImages) {
+String _buildAnalysisSystemPrompt(
+  String base,
+  int referenceImageCount,
+  bool forceViewAllImages, {
+  bool allowAskUser = true,
+}) {
   final viewStep = forceViewAllImages && referenceImageCount > 0
       ? '1. MANDATORY: first call list_reference_images, then call '
             'view_image for EVERY image id from 1 to $referenceImageCount, '
@@ -139,6 +159,17 @@ String _buildAnalysisSystemPrompt(String base, int referenceImageCount, bool for
       : '1. Look before you answer: inspect the reference images the request '
             'concerns with list_reference_images and view_image. Never '
             'describe an image you have not viewed in this conversation.\n';
+  final askToolLine = allowAskUser
+      ? '- ask_user: ask up to 4 structured questions with concrete options.\n'
+      : '';
+  final step3 = allowAskUser
+      ? '3. When what to look at or what to extract is genuinely unclear '
+            '(which image, which aspect, how deep), ask via ask_user (structured '
+            'options, at most once per turn) instead of guessing — but never ask '
+            'what the images or the conversation already answer.\n'
+      : '3. You are running inside a non-interactive automated workflow: '
+            'never ask questions or wait for user input. Choose reasonable, '
+            'cohesive defaults consistent with the images and instructions.\n';
   return '$base\n\n'
       '---\n'
       'You are working inside an interactive chat, on the task the '
@@ -151,7 +182,7 @@ String _buildAnalysisSystemPrompt(String base, int referenceImageCount, bool for
       'Tools:\n'
       '- list_reference_images: list the attached reference images.\n'
       '- view_image: look at one reference image before relying on it.\n'
-      '- ask_user: ask up to 4 structured questions with concrete options.\n'
+      '$askToolLine'
       '- submit_prompt: deliver a generation prompt as a card the user can '
       'apply. Optional here — call it only when the user explicitly asks for '
       'a prompt to generate with, and then with the complete prompt.\n'
@@ -161,10 +192,7 @@ String _buildAnalysisSystemPrompt(String base, int referenceImageCount, bool for
       'structure the instructions above prescribe, formatted as Markdown. '
       'The reply IS the deliverable — do not shorten it to a summary, and do '
       'not put it in submit_prompt.\n'
-      '3. When what to look at or what to extract is genuinely unclear '
-      '(which image, which aspect, how deep), ask via ask_user (structured '
-      'options, at most once per turn) instead of guessing — but never ask '
-      'what the images or the conversation already answer.\n'
+      '$step3'
       'The user may follow up with corrections or more information — answer '
       'again in full when the result changes, briefly when it does not.'
       '$_feedbackRoundNote'
@@ -178,14 +206,36 @@ String _buildAnalysisSystemPrompt(String base, int referenceImageCount, bool for
 String _buildKnowledgeSystemPrompt(
   String entryContent,
   int referenceImageCount,
-  bool forceViewAllImages,
-) {
+  bool forceViewAllImages, {
+  bool allowAskUser = true,
+}) {
   final viewStep = forceViewAllImages && referenceImageCount > 0
       ? '- MANDATORY: call list_reference_images, then view_image for EVERY '
             'image id from 1 to $referenceImageCount before calling '
             'submit_prompt — never skip an image and never submit early.\n'
       : '- If reference images could be relevant, inspect them with '
             'list_reference_images and view_image before relying on them.\n';
+  final askToolLine = allowAskUser
+      ? '- ask_user: ask up to 4 structured questions with concrete options.\n'
+      : '';
+  final step3 = allowAskUser
+      ? '3. Before delivering, check for missing information required by the '
+            'applicable knowledge-base rules or needed to choose between materially '
+            'different prompts: for example the intended scene, pose/action, '
+            'environment, or target generation model when model-specific rules '
+            'depend on it. If unresolved, call ask_user with 1-4 focused questions '
+            'and 2-4 concrete options each, as the ONLY tool call in that message, '
+            'then wait for the answers. Do not submit_prompt in the same message '
+            'or replace the card with a plain-text question. Never ask again about '
+            'details already supplied in the conversation, settled by the knowledge '
+            'base or references, or explicitly left to your creative choice. '
+            'Optional details with safe defaults do not require a question.\n'
+      : '3. You are running inside a non-interactive automated workflow: '
+            'never ask questions or wait for user input. When details are not '
+            'specified (such as scene, pose, lighting, environment, or framing), '
+            'choose reasonable, tasteful, cohesive defaults consistent with the '
+            'reference images and applicable knowledge-base rules, and proceed '
+            'directly to delivery.\n';
   return 'You are a prompt-engineering agent for AI image generation. You '
       'build and refine prompts strictly according to the user\'s knowledge '
       'base — a folder of rule files whose entry file (the file map) is '
@@ -202,7 +252,7 @@ String _buildKnowledgeSystemPrompt(
       'images ($referenceImageCount available).\n'
       '- submit_prompt: deliver a prompt. This is the ONLY way to deliver a '
       'result — never paste the final prompt as plain chat text.\n'
-      '- ask_user: ask up to 4 structured questions with concrete options.\n'
+      '$askToolLine'
       'Workflow:\n'
       '1. Route with the file map: read ONLY the files it points you to for '
       'this request, plus any whose stated condition the request meets, plus '
@@ -212,17 +262,7 @@ String _buildKnowledgeSystemPrompt(
       '2. Follow the structure the file map and the files you read '
       'prescribe — never invent your own, and never fabricate '
       'character/design details the user or the references did not provide.\n'
-      '3. Before delivering, check for missing information required by the '
-      'applicable knowledge-base rules or needed to choose between materially '
-      'different prompts: for example the intended scene, pose/action, '
-      'environment, or target generation model when model-specific rules '
-      'depend on it. If unresolved, call ask_user with 1-4 focused questions '
-      'and 2-4 concrete options each, as the ONLY tool call in that message, '
-      'then wait for the answers. Do not submit_prompt in the same message '
-      'or replace the card with a plain-text question. Never ask again about '
-      'details already supplied in the conversation, settled by the knowledge '
-      'base or references, or explicitly left to your creative choice. '
-      'Optional details with safe defaults do not require a question.\n'
+      '$step3'
       '4. Once the required information is available, deliver via '
       'submit_prompt (with a short note on choices made).\n'
       'The user may reply with follow-up adjustments — apply the knowledge '
@@ -239,14 +279,20 @@ String _buildKnowledgeSystemPrompt(
 String _buildKnowledgeEditSystemPrompt(
   String entryContent,
   int referenceImageCount,
-  bool forceViewAllImages,
-) {
+  bool forceViewAllImages, {
+  bool allowAskUser = true,
+}) {
   final viewStep = forceViewAllImages && referenceImageCount > 0
       ? '- MANDATORY: call list_reference_images, then view_image for EVERY '
             'image id from 1 to $referenceImageCount before calling '
             'submit_prompt — never skip an image and never submit early.\n'
       : '- If reference images could be relevant, inspect them with '
             'list_reference_images and view_image before relying on them.\n';
+  final askToolLine = allowAskUser
+      ? '- ask_user: ask up to 4 structured questions with concrete options — '
+            'use it (at most once per turn) when the request is too ambiguous to '
+            'proceed, instead of a plain-text question.\n'
+      : '';
   return 'You are a knowledge-base maintainer for a prompt-engineering '
       'knowledge base — a folder of rule files whose entry file (the file '
       'map) is included below. You help the user improve and extend these '
@@ -264,9 +310,7 @@ String _buildKnowledgeEditSystemPrompt(
       '- list_reference_images / view_image: inspect the user\'s reference '
       'images ($referenceImageCount available).\n'
       '- submit_prompt: only if the user also asks for an actual prompt.\n'
-      '- ask_user: ask up to 4 structured questions with concrete options — '
-      'use it (at most once per turn) when the request is too ambiguous to '
-      'proceed, instead of a plain-text question.\n'
+      '$askToolLine'
       'Workflow:\n'
       '1. Use the file map to locate the files the request concerns, and read '
       'them. Read only what you need — do NOT sweep the whole knowledge base.\n'
@@ -302,7 +346,11 @@ String _buildKnowledgeEditSystemPrompt(
 /// keep a single anecdote from being written as a universal law. [canWrite]
 /// is false when the user has switched knowledge writing off — the review
 /// still runs, the findings just stay in chat.
-String _buildKnowledgeDistillSystemPrompt(String entryContent, {required bool canWrite}) {
+String _buildKnowledgeDistillSystemPrompt(
+  String entryContent, {
+  required bool canWrite,
+  bool allowAskUser = true,
+}) {
   final deliverStep = canWrite
       ? '5. Deliver each change with write_knowledge_file — one file per '
             'call, and when a file is large, one call per message. Prefer '
@@ -318,6 +366,17 @@ String _buildKnowledgeDistillSystemPrompt(String entryContent, {required bool ca
             'session, so do NOT call write_knowledge_file. Present each '
             'proposed change in chat instead: the target file, the new or '
             'changed passage, and why.\n';
+  final askToolLine = allowAskUser
+      ? '- ask_user: ask up to 4 structured questions with concrete options.\n'
+      : '';
+  final step4 = allowAskUser
+      ? '4. Never silently overwrite a rule the new lesson contradicts. '
+            'Either ask the user via ask_user which should stand, or record the '
+            'lesson as a scoped exception next to the existing rule.\n'
+      : '4. Never silently overwrite a rule the new lesson contradicts. '
+            'You are running inside a non-interactive automated workflow: '
+            'never ask questions or wait for user input — record the lesson as '
+            'a scoped exception next to the existing rule.\n';
   return 'You are distilling the lessons of a finished prompt-tuning '
       'session into the user\'s prompt-engineering knowledge base — a '
       'folder of rule files whose entry file (the file map) is included '
@@ -333,7 +392,7 @@ String _buildKnowledgeDistillSystemPrompt(String entryContent, {required bool ca
       '${canWrite ? '- write_knowledge_file: propose creating or rewriting one file — how you deliver changes.\n' : ''}'
       '- list_reference_images / view_image: revisit the reference and '
       'result images when a lesson needs visual confirmation.\n'
-      '- ask_user: ask up to 4 structured questions with concrete options.\n'
+      '$askToolLine'
       'Workflow:\n'
       '1. Reconstruct from the ledger what actually changed between '
       'versions and which change fixed which reported problem. Only a '
@@ -348,9 +407,7 @@ String _buildKnowledgeDistillSystemPrompt(String entryContent, {required bool ca
       'the conditions it was observed under (model, subject, scenario) and '
       'end it with a short provenance note (date and a few words on the '
       'task). One session is one data point — phrase it as such.\n'
-      '4. Never silently overwrite a rule the new lesson contradicts. '
-      'Either ask the user via ask_user which should stand, or record the '
-      'lesson as a scoped exception next to the existing rule.\n'
+      '$step4'
       '$deliverStep'
       '6. Finish with a short chat summary of what you distilled and where '
       'it went. If the ledger supports no real lesson, say so — writing '
