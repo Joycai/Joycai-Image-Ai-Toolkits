@@ -9,6 +9,7 @@ tags:
   # does not warn that the tag is unknown.
   screenshots: {}
 
-  # Temporarily paused while the component golden baselines are reviewed.
-  golden:
-    skip: "Component goldens are temporarily disabled."
+  golden: {}
+  # Keep the four controls sheets runnable for baseline review.
+  controls_baseline_review:
+    skip: "Control text and icons exceed the 1.5% pixel tolerance. See TESTING.md."

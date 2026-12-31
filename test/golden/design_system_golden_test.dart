@@ -74,7 +74,7 @@ void main() {
         await tester.pumpAndSettle();
 
         await expectLater(find.byType(_ControlsSpecimen), matchesGoldenFile(name));
-      });
+      }, tags: 'controls_baseline_review');
     }
   }
 

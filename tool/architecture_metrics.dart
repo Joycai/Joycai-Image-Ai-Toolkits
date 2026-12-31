@@ -1,7 +1,8 @@
 // Run from the package root with dart run tool/architecture_metrics.dart.
-// Advisory only. Mirrors the directive scan in test/source_layout_test.dart.
+// Size budgets live in test/architecture/architecture_metrics_test.dart.
 // Counts physical lines (comments included) and reports file-level cycles.
 // A part contributes to library size but is not an import/export edge.
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -11,6 +12,11 @@ class ArchitectureMetrics {
   final imports = <String, Set<String>>{};
   final parts = <String, Set<String>>{};
   final methods = <String, int>{};
+
+  Map<String, int> get libraryLinesWithParts => {
+    for (final entry in parts.entries)
+      entry.key: entry.value.fold(lines[entry.key]!, (sum, file) => sum + lines[file]!),
+  };
 }
 
 ArchitectureMetrics scanArchitecture({bool includeMethods = false}) {
@@ -62,7 +68,6 @@ void main() {
   final metrics = scanArchitecture(includeMethods: true);
   final lines = metrics.lines;
   final imports = metrics.imports;
-  final parts = metrics.parts;
   stdout.writeln('${lines.length} files, ${lines.values.fold(0, (a, b) => a + b)} lines');
   for (final limit in [600, 800, 1000, 1200, 1500]) {
     stdout.writeln('>= $limit lines: ${lines.values.where((n) => n >= limit).length} files');
@@ -77,10 +82,7 @@ void main() {
   }
 
   largest('Largest files', lines);
-  largest('Largest libraries with parts', {
-    for (final entry in parts.entries)
-      entry.key: entry.value.fold(lines[entry.key]!, (sum, file) => sum + lines[file]!),
-  });
+  largest('Largest libraries with parts', metrics.libraryLinesWithParts);
 
   largest('Estimated block-bodied methods (format-based)', metrics.methods);
   for (final limit in [150, 300]) {
@@ -132,12 +134,12 @@ List<List<String>> cyclicComponents(Map<String, Set<String>> edges) {
   );
 }
 
-/// A review hint for dart-formatted files, never a syntax or size gate.
+/// A format-based estimate for aggregate budgets on dart-formatted files.
 /// Recognizes typed block-bodied declarations at top level and in classes.
 /// Omits arrow bodies, constructors, nested functions and complex type syntax.
 /// Lines inside a string literal that resemble declarations can skew estimates.
 Iterable<({String name, int start, int lines})> estimatedMethods(String source) sync* {
-  final lines = source.split('\n');
+  final lines = const LineSplitter().convert(source);
   final declaration = RegExp(
     r'^(  |)(?:static )?(?:[\w?.]+(?:<[^;={]+>)?\??) +'
     r'(\w+)(?:<[^;={]+>)?\(',

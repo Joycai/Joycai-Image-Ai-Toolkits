@@ -38,7 +38,11 @@ void main() {
         ('desktop', false, Brightness.light),
         ('desktop', false, Brightness.dark),
         ('desktop', true, Brightness.light),
+        ('ipad', false, Brightness.light),
+        ('ipad', false, Brightness.dark),
         ('tablet', false, Brightness.light),
+        ('tablet', false, Brightness.dark),
+        ('mobile', false, Brightness.dark),
         ('mobile', false, Brightness.light),
       ]) {
     testWidgets('modelEditor @ $sizeLabel ${brightness.name}${newModel ? ' new' : ''}', (
@@ -52,23 +56,7 @@ void main() {
         brightness: brightness,
         suffix: newModel ? 'editorNew' : 'editor',
         after: (WidgetTester tester) async {
-          Future<bool> tapText(String label) async {
-            final Finder finder = find.text(label);
-            if (finder.evaluate().isEmpty) return false;
-            await tester.tap(finder.first, warnIfMissed: false);
-            for (int i = 0; i < 5; i++) {
-              await tester.pump(const Duration(milliseconds: 100));
-            }
-            return true;
-          }
-
-          // On a phone the models tab is already the one on screen and each
-          // channel is a collapsed ExpansionTile, so the channel tap opens the
-          // list rather than selecting a column. Taking the desktop detour
-          // there lands on the channels tab and edits the channel instead.
-          if (sizeLabel != 'mobile') await tapText('渠道管理');
-          await tapText('中转 · OpenAI 兼容');
-          await tapText(newModel ? '添加模型' : 'GPT-5 Chat');
+          await _openEditor(tester, '中转 · OpenAI 兼容', newModel ? null : 'gpt-5-chat');
         },
       );
     });
@@ -89,19 +77,7 @@ void main() {
         brightness: brightness,
         suffix: 'editorProtocol',
         after: (WidgetTester tester) async {
-          Future<bool> tapText(String label) async {
-            final Finder finder = find.text(label);
-            if (finder.evaluate().isEmpty) return false;
-            await tester.tap(finder.first, warnIfMissed: false);
-            for (int i = 0; i < 5; i++) {
-              await tester.pump(const Duration(milliseconds: 100));
-            }
-            return true;
-          }
-
-          await tapText('渠道管理');
-          await tapText('阿里云百炼');
-          await tapText('万相 2.7 图像');
+          await _openEditor(tester, '阿里云百炼', 'wan2.7-image');
         },
       );
     });
@@ -115,6 +91,7 @@ void main() {
     ('desktop', Brightness.light),
     ('desktop', Brightness.dark),
     ('mobile', Brightness.light),
+    ('mobile', Brightness.dark),
   ]) {
     testWidgets('modelEditor session @ $sizeLabel ${brightness.name}', (WidgetTester tester) async {
       await shoot(
@@ -125,47 +102,20 @@ void main() {
         brightness: brightness,
         suffix: 'editorSession',
         after: (WidgetTester tester) async {
-          Future<bool> tapText(String label) async {
-            final Finder finder = find.text(label);
-            if (finder.evaluate().isEmpty) return false;
-            await tester.tap(finder.first, warnIfMissed: false);
-            for (int i = 0; i < 5; i++) {
-              await tester.pump(const Duration(milliseconds: 100));
-            }
-            return true;
+          await _openEditor(tester, 'Google AI Studio', 'gemini-2.5-flash');
+          // Route labels also occur behind the modal barrier.
+          Finder inEditor(String label) =>
+              find.descendant(of: find.byType(ModelEditDialog), matching: find.text(label)).first;
+          for (final label in ['互动接口', '切换']) {
+            final action = inEditor(label);
+            // The phone's fixed glass bar covers a top-aligned route badge.
+            await Scrollable.ensureVisible(tester.element(action), alignment: 0.5);
+            await settle(tester);
+            await tester.tap(action.hitTestable());
+            await settle(tester);
           }
-
-          // The route badge label also rides the channel rail behind the
-          // dialog; a tap there lands on the modal barrier and dismisses the
-          // editor. Scope the in-dialog taps to the dialog itself.
-          Future<bool> tapInDialog(String label) async {
-            final Finder finder = find.descendant(
-              of: find.byType(ModelEditDialog),
-              matching: find.text(label),
-            );
-            if (finder.evaluate().isEmpty) return false;
-            await tester.tap(finder.first, warnIfMissed: false);
-            for (int i = 0; i < 5; i++) {
-              await tester.pump(const Duration(milliseconds: 100));
-            }
-            return true;
-          }
-
-          if (sizeLabel != 'mobile') await tapText('渠道管理');
-          await tapText('Google AI Studio');
-          await tapText('Gemini 2.5 Flash');
-          await tapInDialog('互动接口');
-          await tapInDialog('切换');
-          final Finder row = find.descendant(
-            of: find.byType(ModelEditDialog),
-            matching: find.text('服务端会话'),
-          );
-          if (row.evaluate().isNotEmpty) {
-            await tester.ensureVisible(row.first);
-            for (int i = 0; i < 5; i++) {
-              await tester.pump(const Duration(milliseconds: 100));
-            }
-          }
+          await tester.ensureVisible(inEditor('服务端会话'));
+          await settle(tester);
         },
       );
     });
@@ -188,50 +138,11 @@ void main() {
             brightness: brightness,
             suffix: shot.suffix,
             after: (WidgetTester tester) async {
-              Future<void> tapText(String label) async {
-                final Finder finder = find.text(label);
-                if (finder.evaluate().isEmpty) return;
-                await tester.tap(finder.first, warnIfMissed: false);
-                for (int i = 0; i < 5; i++) {
-                  await tester.pump(const Duration(milliseconds: 100));
-                }
-              }
-
-              // Same detour rule as the GPT-5 shot above: on a phone the
-              // models tab is already on screen, and 「渠道管理」 would land on
-              // the channel editor instead of the model.
-              if (shot.suffix == 'editorGeminiNative') {
-                final context = tester.element(find.byType(Scaffold).first);
-                final state = AppState();
-                final model = state.allModels.firstWhere((m) => m.modelId == 'nano-banana-pro');
-                await actInRealAsync(tester, () async {
-                  unawaited(
-                    showDialog<void>(
-                      context: context,
-                      builder: (context) => ModelEditDialog(
-                        l10n: AppLocalizations.of(context)!,
-                        appState: state,
-                        model: model,
-                      ),
-                    ),
-                  );
-                });
-              } else {
-                if (sizeLabel != 'mobile') await tapText('渠道管理');
-                await tapText(shot.channel);
-                await tapText(shot.model);
-              }
-              // A phone's single column puts the section below the fold; the
-              // frame (20j) is about the section, so bring its caption to the
-              // top of the dialog's scroll view.
+              await _openEditor(tester, shot.channel, shot.modelId);
               if (sizeLabel == 'mobile') {
-                final Finder caption = find.text('接口协议');
-                if (caption.evaluate().isNotEmpty) {
-                  await tester.ensureVisible(caption.first);
-                  for (int i = 0; i < 5; i++) {
-                    await tester.pump(const Duration(milliseconds: 100));
-                  }
-                }
+                final section = find.byType(ModelProtocolSection);
+                await Scrollable.ensureVisible(tester.element(section), alignment: 0.5);
+                await settle(tester);
               }
               if (shot.suffix == 'editorGeminiNative') {
                 final section = find.byType(ModelProtocolSection);
@@ -252,19 +163,54 @@ void main() {
   }
 }
 
+/// A phone channel header is just text in a lazy list. Tapping it by label
+/// can hit the floating dock instead. Open the same route as ModelsScreen,
+/// selecting by channel and ID because names and IDs can both repeat.
+Future<void> _openEditor(WidgetTester tester, String channelName, String? modelId) async {
+  final state = AppState();
+  final channel = state.allChannels.singleWhere((c) => c.displayName == channelName);
+  final model = modelId == null
+      ? null
+      : state.allModels.singleWhere((m) => m.channelId == channel.id && m.modelId == modelId);
+  final context = tester.element(find.byType(Scaffold).first);
+  await actInRealAsync(tester, () async {
+    unawaited(
+      showDialog<void>(
+        context: context,
+        useSafeArea: false,
+        builder: (context) => ModelEditDialog(
+          l10n: AppLocalizations.of(context)!,
+          appState: state,
+          model: model,
+          preChannelId: model == null ? channel.id : null,
+        ),
+      ),
+    );
+  });
+  // A missing or mismatched editor is a broken fixture, not a usable PNG.
+  tester.element(
+    find.byWidgetPredicate(
+      (widget) =>
+          widget is ModelEditDialog &&
+          widget.model == model &&
+          (model != null || widget.preChannelId == channel.id),
+    ),
+  );
+}
+
 /// One D2a editor frame: which seeded model to open, from which channel.
 class _EditorShot {
   const _EditorShot(
     this.suffix,
     this.channel,
-    this.model, {
+    this.modelId, {
     this.sizes = const <String>['desktop'],
     this.brightnesses = const <Brightness>[Brightness.light],
   });
 
   final String suffix;
   final String channel;
-  final String model;
+  final String modelId;
   final List<String> sizes;
   final List<Brightness> brightnesses;
 }
@@ -273,7 +219,7 @@ const List<_EditorShot> _editorShots = <_EditorShot>[
   _EditorShot(
     'editorGeminiNative',
     '中转 · OpenAI 兼容',
-    'Nano Banana Pro',
+    'nano-banana-pro',
     sizes: ['mobile', 'tablet', 'ipad', 'desktop'],
     brightnesses: [Brightness.light, Brightness.dark],
   ),
@@ -282,7 +228,7 @@ const List<_EditorShot> _editorShots = <_EditorShot>[
   _EditorShot(
     'editorRelayAuto',
     '中转 · OpenAI 兼容',
-    'Nano Banana Pro',
+    'nano-banana-pro',
     sizes: <String>['desktop', 'mobile'],
     brightnesses: <Brightness>[Brightness.light, Brightness.dark],
   ),
@@ -291,12 +237,12 @@ const List<_EditorShot> _editorShots = <_EditorShot>[
   _EditorShot(
     'editorRelayPinned',
     '中转 · OpenAI 兼容',
-    'Img Fast',
+    'img-fast',
     sizes: <String>['desktop', 'mobile'],
     brightnesses: <Brightness>[Brightness.light, Brightness.dark],
   ),
   // 20d: one route for an unrecognized video model — the read-only line.
-  _EditorShot('editorRelayVideo', '中转 · OpenAI 兼容', 'My Sora'),
+  _EditorShot('editorRelayVideo', '中转 · OpenAI 兼容', 'my-sora'),
   // 20e: a video model on a channel with no video endpoint — the notice.
-  _EditorShot('editorNoSurface', 'Claude 格式中转', 'My Video'),
+  _EditorShot('editorNoSurface', 'Claude 格式中转', 'my-video'),
 ];

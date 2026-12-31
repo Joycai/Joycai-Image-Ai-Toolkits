@@ -1,5 +1,13 @@
 # 方案与审计台账
 
+## 第四轮重构 · 服务边界、编辑器与回归检查
+
+- **PR 1** 将 OpenAI Chat 流事件解析、工具片段组装和结束校验移入 `OpenAIChatAssembler`。工作流图片处理拆出并发执行和结果映射，保留取消、计费及输出顺序。画布按钮和滚轮各用一组互逆缩放步长，横向滚动不再改变缩放比例。
+- **PR 2** 将工作流画布的命中测试与节点交互分开，按职责拆分流水线视图和工作台配置面板。MCP 设置分为服务状态、连接凭据和目录编辑组件，父组件仍持有未应用草稿。
+- **PR 3** 将助手消息与输入组件、视频配置组件逐步移出共享的 `part` 库。模型编辑器复用预览和保存的草稿构造逻辑，令牌预算、推理档位与传输选项各自独立。
+- **PR 4** 恢复三项玻璃组件 Golden 检查，四项文字和图标差异超出原有 1.5% 容差的控件截图暂缓，复核方法见 [TESTING.md](../../TESTING.md)。[模型编辑器截图](../../test/screenshots/app_screens_model_editor_test.dart)按渠道和模型 ID 打开编辑器，避免在手机上误点底部导航后保存错误页面。
+- [架构检查](../../test/architecture/architecture_metrics_test.dart)限制手写文件中达到 800、1000、1200、1500 行的数量分别不超过 23、8、1、0。含 `part` 的单库最多 2500 行。按格式估算，超过 150、300 行的方法分别最多 90、3 个。保留现有分层和零循环依赖检查。
+
 ## 第三轮重构 · PR 3 · 协议工具与文件名校验
 
 - OpenAI Responses 将请求构造、流事件组装和会话处理分开。`protocol.dart` 保留接口并重新导出图片、视频、传输及响应工具，既有协议仍可从原入口引用。
@@ -282,7 +290,7 @@ git show 59e392c:docs/plans/2026-09-large-file-split.md          # 大文件拆�
 |---|---|
 | [`2026-11-desktop-standards.md`](2026-11-desktop-standards.md) | Flutter 与 macOS/Windows 桌面体验修复；DESK-01 已恢复桥接、隔离菜单语义，完成分段、任务筛选/置顶、导航及[剩余自绘控件源码审计与修复](../custom-controls-accessibility-audit.md)；DESK-02 已实现工作台画廊、浏览器网格/列表及跨栏键盘焦点，3.47.8 Windows 原生验证发现的导航 tooltip 与浏览器滑块 AXTree 边界已修复，五页及主题切换复测通过；完整 Narrator/原生验收仍待完成；DESK-03 原生菜单已实现并继续验收，DESK-04～06 待实施。证据见 [Windows 无障碍记录](../windows-accessibility-validation.md)、[画廊键盘验证](../gallery-keyboard-validation.md)、[浏览器键盘验证](../browser-keyboard-validation.md)。 |
 | [`2026-11-windows-store.md`](2026-11-windows-store.md) | Microsoft Store 发布准备施工计划；按 WIN-01～WIN-06 推进，完成后归档结论并删除正文。 |
-| [`2026-11-wan3-video-audit.md`](2026-11-wan3-video-audit.md) | `wan3.0-video` / `wan3.0-video-prime` 对照百炼官方文档的核查问题清单与分阶段修复计划（WAN-01～WAN-10）；Phase 1 和 Phase 2 的 WAN-08 已实现；WAN-09 上游实测与 Phase 3 保留待办。 |
+| [`2026-11-wan3-video-audit.md`](2026-11-wan3-video-audit.md) | `wan3.0-video` / `wan3.0-video-prime` 已完成 Phase 1、Phase 2 的 WAN-08 和 Phase 3 的音视频参考与临时上传。仍需完善 file/link 输入，实测 WAN-09 首帧固定比例及真实区域账号上传、生成。 |
 | [`2026-08-assistant-timeout.md`](2026-08-assistant-timeout.md) | 不是施工说明书，是**一次真实故障的取证记录**（`api_logs/` 里七条日志的耗时还原）。`architecture/assistant-context.md` 直接引它作为「为什么要早elide」的证据。 |
 
 ## 2026-11-07 · Microsoft Store 发布准备（实现中）
@@ -596,8 +604,8 @@ MAS-05 已收紧 Gemini 安全设置并补充内容反馈；MAS-06 已实现 Key
     共 11 张截图通过并逐张检查，未发现新增溢出；使用独立夹具数据。
   - 当前已上传的 4.31.6 (0) 不含此入口；下次构建上传后再验收商店包中的外链打开，
     因此本项暂不整体勾选。本轮未重新打包、上传或启动用户正式应用。
-  - 仍有独立待办：目录授权服务没有删除安全作用域书签的接口，移除功能目录
-    不等于撤销授权；政策如实说明限制，后续补齐撤销入口。MAS-04 的显式共享授权现已单独实现，
+  - [目录授权服务](../../lib/services/files/directory_access_service.dart)已支持 `revoke` 和 `revokeAll`，
+    可在[应用设置](../../lib/screens/settings/widgets/application_section.dart)逐项或全部撤销目录授权。仅移除功能目录不会自动撤销授权。MAS-04 的显式共享授权已单独实现，
     不能以可阅读政策代替同意流程。
 
 - [ ] **MAS-04 · 第三方 AI 数据共享授权（独立签名实机验收通过，待最终商店产物复核）**
@@ -987,7 +995,7 @@ Android/iOS 实机验证；窄桌面截图不声称原生平台覆盖。既有�
 |---|---|
 | 网格的方向键 / Tab 导航与无障碍焦点顺序 | 要先定「网格的逻辑顺序是什么」（分组视图下跨组怎么走），且该与读屏一起做。本轮只建了 pane 级焦点——它是方向键导航的地基（每张卡一个 `FocusNode` 是刻意没做的） |
 | 编辑器的 `⌘Z` / `⇧⌘Z`（蒙版、绘制、裁剪、图层画布） | 撤销栈今天只有「撤一步」的按钮，要先有真正的栈 |
-| 任务队列 / 下载器 / 提示词库 / 模型页的屏幕级键 | 第一期先把两屏的模型跑通；注册表的 `ShortcutScreen` 加值即可铺开 |
+| 任务队列 / 下载器 / 提示词库 / 模型页的屏幕级键 | [快捷键注册表](../../lib/core/app_shortcuts.dart)的 `ShortcutScreen` 已覆盖文件浏览器、工作台和工作流，左列四个页面仍待扩展。 |
 | iPad 外接键盘 | 移动平台一律不注册（D7）。外接键盘要单独想「没有 `⌘` 修饰键的物理键盘」 |
 | 自定义键位 | 注册表已为它留了形状（设置页底部那行占位），但要先有冲突检测与持久化 |
 | 真剪贴板搬文件（`⌘C`/`⌘X`/`⌘V`） | 浏览器已有「暂存 + 传输」这条完整的路，剪贴板是第二条；两条并存要先裁定它们的关系（暂存栏是不是剪贴板的 UI？跨应用粘贴算不算？）。本轮 `⇧⌘C` 只复制文件名 |
