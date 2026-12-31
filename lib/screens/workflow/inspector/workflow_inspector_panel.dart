@@ -763,7 +763,7 @@ class _NodeInspectorState extends State<_NodeInspector> {
                 _ModelDropdownField(
                   label: l10n.workflowModel,
                   models: imageModels,
-                  selectedDbId: node.modelDbId,
+                  selectedDbId: selectedModel?.id ?? node.modelDbId,
                   l10n: l10n,
                   onChanged: (m) => widget.workflowState.updateNodeConfig(node.id, {
                     'modelDbId': m.id,
@@ -928,7 +928,7 @@ class _NodeInspectorState extends State<_NodeInspector> {
                 _ModelDropdownField(
                   label: l10n.workflowModel,
                   models: eligibleModels,
-                  selectedDbId: node.modelDbId,
+                  selectedDbId: selectedModel?.id ?? node.modelDbId,
                   emptyHint: l10n.workflowNoProcessModelsHint,
                   l10n: l10n,
                   onChanged: (m) => widget.workflowState.updateNodeConfig(node.id, {
@@ -1147,7 +1147,13 @@ class _ImageInputPreviewState extends State<_ImageInputPreview> {
               fit: StackFit.expand,
               children: [
                 ColoredBox(color: scheme.surfaceContainerHigh),
-                Image.file(File(widget.path), fit: BoxFit.cover, cacheWidth: 520),
+                Image.file(
+                  File(widget.path),
+                  fit: BoxFit.cover,
+                  cacheWidth: 520,
+                  errorBuilder: (_, _, _) =>
+                      Center(child: Icon(Icons.broken_image_outlined, color: scheme.outline)),
+                ),
                 Positioned(
                   top: AppSpace.s6,
                   right: AppSpace.s6,

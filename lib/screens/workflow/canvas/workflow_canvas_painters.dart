@@ -228,5 +228,9 @@ class WorkflowEdgesPainter extends CustomPainter {
       oldDelegate.pan != pan ||
       oldDelegate.scale != scale ||
       oldDelegate.pulsePhase != pulsePhase ||
-      oldDelegate.primaryColor != primaryColor;
+      oldDelegate.palette != palette ||
+      oldDelegate.primaryColor != primaryColor ||
+      oldDelegate.errorColor != errorColor ||
+      oldDelegate.surfaceColor != surfaceColor ||
+      oldDelegate.onSurfaceColor != onSurfaceColor;
 }

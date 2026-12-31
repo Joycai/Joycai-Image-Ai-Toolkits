@@ -197,6 +197,14 @@ class _WorkflowGalleryPickerContentState extends State<_WorkflowGalleryPickerCon
   final List<String> _selectedPaths = [];
   String? _lastTapPath;
   DateTime? _lastTapAt;
+  bool _didPop = false;
+
+  void _popWith(List<String>? result) {
+    if (_didPop || !mounted) return;
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    _didPop = true;
+    Navigator.pop(context, result);
+  }
 
   @override
   void initState() {
@@ -255,7 +263,7 @@ class _WorkflowGalleryPickerContentState extends State<_WorkflowGalleryPickerCon
       _lastTapPath = path;
       _lastTapAt = now;
       if (isQuickRepeat) {
-        Navigator.pop(context, [path]);
+        _popWith([path]);
         return;
       }
     }
@@ -281,7 +289,7 @@ class _WorkflowGalleryPickerContentState extends State<_WorkflowGalleryPickerCon
         if (file.path != null && file.path!.isNotEmpty) file.path!,
     ];
     if (paths.isEmpty || !mounted) return;
-    Navigator.pop(context, widget.multiSelect ? paths : [paths.first]);
+    _popWith(widget.multiSelect ? paths : [paths.first]);
   }
 
   Future<void> _addSourceFolder() async {
@@ -808,7 +816,7 @@ class _WorkflowGalleryPickerContentState extends State<_WorkflowGalleryPickerCon
                 icon: Icons.folder_open_outlined,
                 variant: AppButtonVariant.secondary,
                 size: wide ? AppButtonSize.normal : AppButtonSize.compact,
-                minimumHeight: widget.isSheet ? AppSize.control + 4 : null,
+                minimumHeight: widget.isSheet ? AppSize.touch : null,
                 onPressed: _pickFromDisk,
               ),
               if (wide && hasSelection) ...[
@@ -823,6 +831,14 @@ class _WorkflowGalleryPickerContentState extends State<_WorkflowGalleryPickerCon
                         File(_selectedPaths.first),
                         fit: BoxFit.cover,
                         cacheWidth: 64,
+                        errorBuilder: (_, _, _) => ColoredBox(
+                          color: scheme.surfaceContainerHigh,
+                          child: Icon(
+                            Icons.broken_image_outlined,
+                            size: AppSize.iconSm,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -844,7 +860,7 @@ class _WorkflowGalleryPickerContentState extends State<_WorkflowGalleryPickerCon
                 AppButton(
                   label: l10n.cancel,
                   variant: AppButtonVariant.text,
-                  onPressed: () => Navigator.pop(context),
+                  onPressed: () => _popWith(null),
                 ),
                 const SizedBox(width: AppSpace.s6),
               ],
@@ -852,10 +868,8 @@ class _WorkflowGalleryPickerContentState extends State<_WorkflowGalleryPickerCon
                 label: confirmLabel,
                 variant: AppButtonVariant.primary,
                 size: wide ? AppButtonSize.normal : AppButtonSize.compact,
-                minimumHeight: widget.isSheet ? AppSize.control + 4 : null,
-                onPressed: hasSelection
-                    ? () => Navigator.pop(context, List<String>.of(_selectedPaths))
-                    : null,
+                minimumHeight: widget.isSheet ? AppSize.touch : null,
+                onPressed: hasSelection ? () => _popWith(List<String>.of(_selectedPaths)) : null,
               ),
             ],
           ),
@@ -960,7 +974,7 @@ class _FolderFilterPill extends StatelessWidget {
       borderRadius: BorderRadius.circular(AppRadius.sm),
       onTap: onTap,
       child: Container(
-        height: AppSize.compact,
+        height: Responsive.isMobile(context) ? AppSize.touch : AppSize.compact,
         padding: const EdgeInsets.symmetric(horizontal: AppSpace.s10),
         decoration: BoxDecoration(
           color: selected ? scheme.accentTint : scheme.surfaceContainerLow,
@@ -1057,7 +1071,9 @@ class _GalleryPickerTileState extends State<_GalleryPickerTile> {
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    final showPreview = _hovering || (Responsive.isMobile(context) && widget.selected);
+    final isMobile = Responsive.isMobile(context);
+    final showPreview = _hovering || widget.selected;
+    final previewDim = isMobile ? AppSize.touch : 24.0;
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -1160,7 +1176,7 @@ class _GalleryPickerTileState extends State<_GalleryPickerTile> {
                     color: AppOverlay.onImagePlate,
                   ),
                   tooltip: l10n.preview,
-                  constraints: const BoxConstraints.tightFor(width: 24, height: 24),
+                  constraints: BoxConstraints.tightFor(width: previewDim, height: previewDim),
                   padding: EdgeInsets.zero,
                   style: IconButton.styleFrom(
                     minimumSize: Size.zero,

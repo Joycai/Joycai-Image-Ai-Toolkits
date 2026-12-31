@@ -721,16 +721,22 @@ class _NodeBody extends StatelessWidget {
               if (node.roleLabel.isNotEmpty)
                 Positioned(
                   left: AppSpace.s6,
+                  right: AppSpace.s6,
                   bottom: AppSpace.s6,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: AppSpace.s6, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: AppOverlay.imagePlate,
-                      borderRadius: BorderRadius.circular(AppRadius.xs),
-                    ),
-                    child: Text(
-                      node.roleLabel,
-                      style: textTheme.labelSmall?.copyWith(color: AppOverlay.onImagePlate),
+                  child: Align(
+                    alignment: Alignment.bottomLeft,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: AppSpace.s6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: AppOverlay.imagePlate,
+                        borderRadius: BorderRadius.circular(AppRadius.xs),
+                      ),
+                      child: Text(
+                        node.roleLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.labelSmall?.copyWith(color: AppOverlay.onImagePlate),
+                      ),
                     ),
                   ),
                 ),

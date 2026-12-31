@@ -224,4 +224,22 @@ void main() {
     expect(secondReset, isFalse);
     expect(state.workflows, hasLength(1));
   });
+
+  test('duplicateWorkflow returns null for missing ID and delete keeps dirty active', () async {
+    await state.load();
+    final first = state.activeWorkflow!;
+    final second = await state.createFromTemplate(WorkflowTemplateId.blank);
+    expect(
+      await state.duplicateWorkflow('missing-id', copyNameBuilder: (name) => '$name (Copy)'),
+      isNull,
+    );
+
+    state.addNode(WorkflowNodeType.textInput, title: 'Unsaved');
+    expect(state.hasUnsavedChanges, isTrue);
+
+    final resetToBlank = await state.deleteWorkflow(first.id);
+    expect(resetToBlank, isFalse);
+    expect(state.activeWorkflow!.id, second.id);
+    expect(state.hasUnsavedChanges, isTrue);
+  });
 }

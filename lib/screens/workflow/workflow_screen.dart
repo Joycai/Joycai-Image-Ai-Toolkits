@@ -203,9 +203,14 @@ class _WorkflowScreenState extends State<WorkflowScreen> {
   }
 
   Future<void> _saveWorkflow(WorkflowState workflowState) async {
-    await workflowState.saveActiveWorkflow();
-    if (!mounted) return;
-    AppSnackBar.success(context, AppLocalizations.of(context)!.workflowSaved);
+    try {
+      await workflowState.saveActiveWorkflow();
+      if (!mounted) return;
+      AppSnackBar.success(context, AppLocalizations.of(context)!.workflowSaved);
+    } catch (error) {
+      if (!mounted) return;
+      AppSnackBar.error(context, error.toString());
+    }
   }
 
   Future<void> _handleInlineRename(
@@ -243,31 +248,35 @@ class _WorkflowScreenState extends State<WorkflowScreen> {
   Future<void> _importJson(WorkflowState workflowState) async {
     final l10n = AppLocalizations.of(context)!;
     final ctrl = TextEditingController();
-    final raw = await showDialog<String>(
-      context: context,
-      animationStyle: appDialogAnimation(context),
-      builder: (ctx) => AppDialog(
-        title: l10n.workflowImportJson,
-        content: TextField(
-          controller: ctrl,
-          maxLines: 8,
-          decoration: const InputDecoration(hintText: '{ "nodes": [...], "edges": [...] }'),
+    final String? raw;
+    try {
+      raw = await showDialog<String>(
+        context: context,
+        animationStyle: appDialogAnimation(context),
+        builder: (ctx) => AppDialog(
+          title: l10n.workflowImportJson,
+          content: TextField(
+            controller: ctrl,
+            maxLines: 8,
+            decoration: const InputDecoration(hintText: '{ "nodes": [...], "edges": [...] }'),
+          ),
+          actions: [
+            AppButton(
+              label: l10n.cancel,
+              variant: AppButtonVariant.text,
+              onPressed: () => Navigator.pop(ctx),
+            ),
+            AppButton(
+              label: l10n.confirm,
+              variant: AppButtonVariant.primary,
+              onPressed: () => Navigator.pop(ctx, ctrl.text),
+            ),
+          ],
         ),
-        actions: [
-          AppButton(
-            label: l10n.cancel,
-            variant: AppButtonVariant.text,
-            onPressed: () => Navigator.pop(ctx),
-          ),
-          AppButton(
-            label: l10n.confirm,
-            variant: AppButtonVariant.primary,
-            onPressed: () => Navigator.pop(ctx, ctrl.text),
-          ),
-        ],
-      ),
-    );
-    ctrl.dispose();
+      );
+    } finally {
+      ctrl.dispose();
+    }
     if (raw == null || raw.trim().isEmpty || !mounted) return;
     try {
       await workflowState.importJson(raw);

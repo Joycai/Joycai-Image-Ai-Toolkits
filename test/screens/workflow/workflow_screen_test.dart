@@ -544,4 +544,10 @@ void main() {
       expect(app.workflowState.activeWorkflow!.nodeById('n_img_1')!.imagePath, imgA.path);
     });
   });
+
+  testWidgets('narrow tablet toolbar degrades cleanly with validation issues', (tester) async {
+    await pumpWorkflow(tester, const Size(700, 900));
+    expect(tester.takeException(), isNull);
+    expect(find.byType(WorkflowGlassToolbar), findsOneWidget);
+  });
 }

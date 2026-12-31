@@ -130,6 +130,7 @@ class _WorkflowGlassToolbarState extends State<WorkflowGlassToolbar> {
   }
 
   void _onRenameFocusChange() {
+    if (!mounted) return;
     if (!_renameFocus.hasFocus && _editingName && !_finishingRename) {
       _commitInlineRename();
     }
@@ -385,7 +386,7 @@ class _WorkflowGlassToolbarState extends State<WorkflowGlassToolbar> {
                   Icon(
                     Icons.account_tree_outlined,
                     size: AppSize.iconMd,
-                    color: _switcherOpen ? scheme.primary : ink2,
+                    color: _switcherOpen ? scheme.onAccentTint : ink2,
                   ),
                   const SizedBox(width: AppSpace.s6),
                   Flexible(
@@ -613,7 +614,8 @@ class _WorkflowGlassToolbarState extends State<WorkflowGlassToolbar> {
         ? measureGlassText(
                 context,
                 validationText,
-                Theme.of(context).textTheme.labelSmall!.metricsOnly,
+                Theme.of(context).textTheme.labelSmall!.metricsOnly
+                    .copyWith(fontWeight: FontWeight.w500),
               ) +
               14 +
               AppSpace.s4 +
@@ -646,6 +648,7 @@ class _WorkflowGlassToolbarState extends State<WorkflowGlassToolbar> {
       if (showNewBtn) AppSize.control,
       GlassDivider.extent,
       GlassIconButton.widthFor(context, label: showSaveLabel ? saveLabel : null),
+      0, // Expanded spacer slot accounted for in _buildBarRow gaps
       if (issueCount > 0) validationWidth,
       if (showUndoRedo) ...[AppSize.control, AppSize.control],
       if (showUndoRedo || showBatch) GlassDivider.extent,

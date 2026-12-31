@@ -133,7 +133,14 @@ class _WorkflowRenameDialogState extends State<_WorkflowRenameDialog> {
           variant: AppButtonVariant.text,
           onPressed: () => Navigator.pop(context),
         ),
-        AppButton(label: l10n.confirm, variant: AppButtonVariant.primary, onPressed: _submit),
+        ValueListenableBuilder<TextEditingValue>(
+          valueListenable: _ctrl,
+          builder: (context, value, _) => AppButton(
+            label: l10n.confirm,
+            variant: AppButtonVariant.primary,
+            onPressed: value.text.trim().isEmpty ? null : _submit,
+          ),
+        ),
       ],
     );
   }
@@ -179,15 +186,20 @@ Future<void> performCreateFromTemplate(
   if (!context.mounted) return;
   final l10n = AppLocalizations.of(context)!;
   final appState = context.read<AppState>();
-  await ws.createFromTemplate(
-    id,
-    labels: workflowTemplateLabelsFor(l10n, id),
-    chatModels: appState.chatModels,
-    imageModels: appState.imageModels,
-    imageProcessModels: resolveWorkflowProcessModels(appState),
-  );
-  if (!context.mounted) return;
-  onSwitched?.call();
+  try {
+    await ws.createFromTemplate(
+      id,
+      labels: workflowTemplateLabelsFor(l10n, id),
+      chatModels: appState.chatModels,
+      imageModels: appState.imageModels,
+      imageProcessModels: resolveWorkflowProcessModels(appState),
+    );
+    if (!context.mounted) return;
+    onSwitched?.call();
+  } catch (error) {
+    if (!context.mounted) return;
+    AppSnackBar.error(context, error.toString());
+  }
 }
 
 /// Prompts for a new name and persists the rename for [doc].
@@ -200,9 +212,14 @@ Future<void> performRenameWorkflowDialog(
   final l10n = AppLocalizations.of(context)!;
   final nextName = await showWorkflowRenameDialog(context, initialName: doc.name);
   if (nextName == null || nextName == doc.name || !context.mounted) return;
-  final ok = await ws.renameWorkflowById(doc.id, nextName, persist: true);
-  if (!ok || !context.mounted) return;
-  AppSnackBar.success(context, l10n.workflowRenamed);
+  try {
+    final ok = await ws.renameWorkflowById(doc.id, nextName, persist: true);
+    if (!ok || !context.mounted) return;
+    AppSnackBar.success(context, l10n.workflowRenamed);
+  } catch (error) {
+    if (!context.mounted) return;
+    AppSnackBar.error(context, error.toString());
+  }
 }
 
 /// Duplicates [doc], selects the copy, and shows a confirmation snackbar.
@@ -214,10 +231,15 @@ Future<void> performDuplicateWorkflow(
 }) async {
   if (!context.mounted) return;
   final l10n = AppLocalizations.of(context)!;
-  final copy = await ws.duplicateWorkflow(doc.id, copyNameBuilder: l10n.workflowCopyName);
-  if (copy == null || !context.mounted) return;
-  AppSnackBar.success(context, l10n.workflowDuplicated);
-  onSwitched?.call();
+  try {
+    final copy = await ws.duplicateWorkflow(doc.id, copyNameBuilder: l10n.workflowCopyName);
+    if (copy == null || !context.mounted) return;
+    AppSnackBar.success(context, l10n.workflowDuplicated);
+    onSwitched?.call();
+  } catch (error) {
+    if (!context.mounted) return;
+    AppSnackBar.error(context, error.toString());
+  }
 }
 
 /// Confirms and deletes [doc]; resets to a clean blank workflow if it was the last one.
@@ -232,18 +254,23 @@ Future<void> performDeleteWorkflow(
   final wasActive = ws.activeWorkflow?.id == doc.id;
   final confirmed = await confirmDeleteWorkflowDialog(context, workflowName: doc.name);
   if (!confirmed || !context.mounted) return;
-  final resetToBlank = await ws.deleteWorkflow(
-    doc.id,
-    blankLabels: workflowTemplateLabelsFor(l10n, WorkflowTemplateId.blank),
-  );
-  if (!context.mounted) return;
-  if (resetToBlank) {
-    AppSnackBar.info(context, l10n.workflowDeletedResetBlank);
-  } else {
-    AppSnackBar.success(context, l10n.workflowDeleted);
-  }
-  if (wasActive || resetToBlank) {
-    onSwitched?.call();
+  try {
+    final resetToBlank = await ws.deleteWorkflow(
+      doc.id,
+      blankLabels: workflowTemplateLabelsFor(l10n, WorkflowTemplateId.blank),
+    );
+    if (!context.mounted) return;
+    if (resetToBlank) {
+      AppSnackBar.info(context, l10n.workflowDeletedResetBlank);
+    } else {
+      AppSnackBar.success(context, l10n.workflowDeleted);
+    }
+    if (wasActive || resetToBlank) {
+      onSwitched?.call();
+    }
+  } catch (error) {
+    if (!context.mounted) return;
+    AppSnackBar.error(context, error.toString());
   }
 }
 
@@ -251,10 +278,15 @@ Future<void> performDeleteWorkflow(
 Future<void> performExportWorkflowDoc(BuildContext context, WorkflowDocument doc) async {
   if (!context.mounted) return;
   final l10n = AppLocalizations.of(context)!;
-  final json = WorkflowCodec.exportSanitizedJson(doc);
-  await Clipboard.setData(ClipboardData(text: json));
-  if (!context.mounted) return;
-  AppSnackBar.success(context, l10n.workflowExportedNotice);
+  try {
+    final json = WorkflowCodec.exportSanitizedJson(doc);
+    await Clipboard.setData(ClipboardData(text: json));
+    if (!context.mounted) return;
+    AppSnackBar.success(context, l10n.workflowExportedNotice);
+  } catch (error) {
+    if (!context.mounted) return;
+    AppSnackBar.error(context, error.toString());
+  }
 }
 
 List<AppGlassMenuEntry> _templateEntries(

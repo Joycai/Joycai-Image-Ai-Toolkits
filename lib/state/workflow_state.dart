@@ -240,8 +240,9 @@ class WorkflowState extends ChangeNotifier {
     }
     final target = _workflows.cast<WorkflowDocument?>().firstWhere(
       (w) => w?.id == workflowId,
-      orElse: () => doc,
-    )!;
+      orElse: () => null,
+    );
+    if (target == null) return;
     _activeWorkflow = target;
     _hasUnsavedChanges = false;
     _undoStack.clear();
