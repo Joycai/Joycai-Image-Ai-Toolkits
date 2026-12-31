@@ -8149,4 +8149,19 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get workflowBatchUseDefault => 'ノードの既定値を使用';
+
+  @override
+  String get workflowRunStatusPartialFailed => '一部失敗';
+
+  @override
+  String get workflowIssueDuplicateNodeId => '重複するノード ID が見つかりました。';
+
+  @override
+  String get workflowZoomIn => '拡大';
+
+  @override
+  String get workflowZoomOut => '縮小';
+
+  @override
+  String get workflowAssetsEmpty => 'ギャラリーに画像がまだありません。';
 }

@@ -337,4 +337,141 @@ void main() {
     expect(run.batchItems[1].nodes['n_img_1']?.status, WorkflowNodeStatus.cached);
     queue.dispose();
   });
+
+  test('forceRerunNodeIds does not cause infinite pause loop on resume', () async {
+    final runner = _FakeWorkflowRunner(tempDir: tempDir, database: db);
+    final queue = TaskQueueService(database: db, preserveTaskInputs: false, workflowRunner: runner);
+    await queue.ready;
+
+    final doc = WorkflowTemplates.build(
+      WorkflowTemplateId.cosplayDualSynthesis,
+      chatModels: [LLMModel(id: 1, modelId: 'c1', modelName: 'Chat', tag: 'chat')],
+      imageModels: [
+        LLMModel(id: 2, modelId: 'i1', modelName: 'A', tag: 'image'),
+        LLMModel(id: 3, modelId: 'i2', modelName: 'B', tag: 'image'),
+      ],
+      image1Path: img1.path,
+      image2Path: img2.path,
+    );
+    await db.saveWorkflow(doc);
+
+    final taskId = await queue.submitWorkflowRun(
+      workflow: doc,
+      forceRerunNodeIds: {for (final n in doc.nodes) n.id},
+      outputDirectory: tempDir.path,
+    );
+    await _waitUntil(
+      () => queue.queue.firstWhere((t) => t.id == taskId).status == TaskStatus.awaitingRemote,
+    );
+    expect(runner.llmCalls, hasLength(1));
+
+    await queue.resumePausedWorkflowNode(
+      taskId: taskId,
+      nodeId: 'n_llm',
+      overridePrompt: 'Approved once',
+      lockOverride: false,
+    );
+    await _waitUntil(() => queue.queue.firstWhere((t) => t.id == taskId).isTerminal);
+    final finished = queue.queue.firstWhere((t) => t.id == taskId);
+    expect(finished.status, TaskStatus.completed);
+    expect(runner.llmCalls, hasLength(1));
+    expect(finished.workflowRun?.stateOf('n_llm').artifact?.text, 'Approved once');
+    queue.dispose();
+  });
+
+  test('cleanupStuckTasks marks interrupted processing workflow_runs as failed', () async {
+    final doc = WorkflowTemplates.build(
+      WorkflowTemplateId.cosplayDualSynthesis,
+      chatModels: [LLMModel(id: 1, modelId: 'c1', modelName: 'Chat', tag: 'chat')],
+      imageModels: [LLMModel(id: 2, modelId: 'i1', modelName: 'A', tag: 'image')],
+      image1Path: img1.path,
+      image2Path: img2.path,
+    );
+    await db.saveWorkflow(doc);
+    final run = WorkflowRunDocument(
+      runId: 'stuck-run-1',
+      workflowId: doc.id,
+      workflowName: doc.name,
+      taskId: 'stuck-task-1',
+      status: WorkflowRunStatus.running,
+      nodeOrder: const ['n_llm'],
+      nodes: const {
+        'n_llm': WorkflowNodeRunState(nodeId: 'n_llm', status: WorkflowNodeStatus.running),
+      },
+    );
+    await db.saveWorkflowRun(run);
+    await db.saveTask(
+      TaskItem(
+        id: 'stuck-task-1',
+        imagePaths: const [],
+        modelId: doc.name,
+        type: TaskType.workflowRun,
+        status: TaskStatus.processing,
+        parameters: {WorkflowRunDocument.taskKey: run.toJson()},
+      ),
+    );
+
+    await db.cleanupStuckTasks();
+    final updatedRun = await db.getWorkflowRun('stuck-run-1');
+    expect(updatedRun?.status, WorkflowRunStatus.failed);
+    expect(updatedRun?.stateOf('n_llm').status, WorkflowNodeStatus.failed);
+    expect(updatedRun?.stateOf('n_llm').errorCode, 'interrupted');
+  });
+
+  test('cancelTask on pending workflowRun cancels the persisted workflowRun document', () async {
+    final runner = _FakeWorkflowRunner(tempDir: tempDir, database: db);
+    final queue = TaskQueueService(database: db, preserveTaskInputs: false, workflowRunner: runner);
+    await queue.ready;
+    queue.updateConcurrency(0);
+
+    final doc = WorkflowTemplates.build(
+      WorkflowTemplateId.cosplayDualSynthesis,
+      chatModels: [LLMModel(id: 1, modelId: 'c1', modelName: 'Chat', tag: 'chat')],
+      imageModels: [LLMModel(id: 2, modelId: 'i1', modelName: 'A', tag: 'image')],
+      image1Path: img1.path,
+      image2Path: img2.path,
+    );
+    await db.saveWorkflow(doc);
+
+    final taskId = await queue.submitWorkflowRun(workflow: doc, outputDirectory: tempDir.path);
+    await queue.cancelTask(taskId);
+    final cancelled = queue.queue.firstWhere((t) => t.id == taskId);
+    expect(cancelled.status, TaskStatus.cancelled);
+    expect(cancelled.workflowRun?.status, WorkflowRunStatus.cancelled);
+    final persisted = await db.getWorkflowRun(cancelled.workflowRun!.runId);
+    expect(persisted?.status, WorkflowRunStatus.cancelled);
+    queue.dispose();
+  });
+
+  test('lockOverride short-circuits LLM execution without calling runner', () async {
+    final runner = _FakeWorkflowRunner(tempDir: tempDir, database: db);
+    final queue = TaskQueueService(database: db, preserveTaskInputs: false, workflowRunner: runner);
+    await queue.ready;
+
+    final base = WorkflowTemplates.build(
+      WorkflowTemplateId.cosplayDualSynthesis,
+      chatModels: [LLMModel(id: 1, modelId: 'c1', modelName: 'Chat', tag: 'chat')],
+      imageModels: [LLMModel(id: 2, modelId: 'i1', modelName: 'A', tag: 'image')],
+      image1Path: img1.path,
+      image2Path: img2.path,
+    );
+    final doc = base.copyWith(
+      nodes: [
+        for (final n in base.nodes)
+          if (n.id == 'n_llm')
+            n.withConfigPatch({'lockOverride': true, 'manualPromptOverride': 'Locked prompt text'})
+          else
+            n,
+      ],
+    );
+    await db.saveWorkflow(doc);
+
+    final taskId = await queue.submitWorkflowRun(workflow: doc, outputDirectory: tempDir.path);
+    await _waitUntil(() => queue.queue.firstWhere((t) => t.id == taskId).isTerminal);
+    expect(runner.llmCalls, isEmpty);
+    final run = queue.queue.firstWhere((t) => t.id == taskId).workflowRun!;
+    expect(run.status, WorkflowRunStatus.completed);
+    expect(run.stateOf('n_llm').artifact?.text, 'Locked prompt text');
+    queue.dispose();
+  });
 }

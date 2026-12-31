@@ -11,6 +11,7 @@ import '../../../models/workflow/workflow_port.dart';
 import '../../../models/workflow/workflow_run.dart';
 import '../../../services/workflow/workflow_validator.dart';
 import '../../../state/workflow_state.dart';
+import '../../../widgets/ui/app_snackbar.dart';
 import '../nodes/workflow_node_card.dart';
 
 /// Mobile (`<600px`) default vertical wave-by-wave Pipeline Card View.
@@ -55,20 +56,22 @@ class WorkflowPipelineView extends StatelessWidget {
 
     return ListView.builder(
       padding: EdgeInsets.fromLTRB(AppSpace.s16, AppSpace.s10, AppSpace.s16, bottomClearance),
-      itemCount: waves.length + (onOpenBatch != null && batchRows > 0 ? 1 : 0),
+      itemCount: waves.length + (onOpenBatch != null ? 1 : 0),
       itemBuilder: (context, rawIndex) {
-        if (onOpenBatch != null && batchRows > 0 && rawIndex == 0) {
+        if (onOpenBatch != null && rawIndex == 0) {
           return Padding(
             padding: const EdgeInsets.only(bottom: AppSpace.s10),
             child: OutlinedButton.icon(
               style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(AppSize.touch)),
               icon: const Icon(Icons.playlist_play_rounded),
-              label: Text('${l10n.workflowBatchTab} ($batchRows)'),
+              label: Text(
+                batchRows > 0 ? '${l10n.workflowBatchTab} ($batchRows)' : l10n.workflowBatchTab,
+              ),
               onPressed: onOpenBatch,
             ),
           );
         }
-        final waveIndex = onOpenBatch != null && batchRows > 0 ? rawIndex - 1 : rawIndex;
+        final waveIndex = onOpenBatch != null ? rawIndex - 1 : rawIndex;
         final wave = waves[waveIndex];
         return Padding(
           padding: const EdgeInsets.only(bottom: AppSpace.s16),
@@ -180,9 +183,12 @@ class _PipelineNodeCard extends StatelessWidget {
                     icon: const Icon(Icons.add_photo_alternate_outlined),
                     label: Text(l10n.workflowPickImage),
                     onPressed: () async {
+                      final capturedWorkflowId = workflowState.activeWorkflow?.id;
                       final result = await FilePicker.pickFiles(type: FileType.image);
                       final path = result.firstOrNull?.path;
-                      if (path != null && path.isNotEmpty) {
+                      if (path != null &&
+                          path.isNotEmpty &&
+                          workflowState.activeWorkflow?.id == capturedWorkflowId) {
                         workflowState.updateNodeConfig(node.id, {'imagePath': path});
                       }
                     },
@@ -253,7 +259,15 @@ class _PipelineNodeCard extends StatelessWidget {
                   ),
                   icon: const Icon(Icons.refresh),
                   label: Text(l10n.workflowRetryNode),
-                  onPressed: () => workflowState.runNodeOnly(node.id),
+                  onPressed: () async {
+                    try {
+                      await workflowState.runNodeOnly(node.id);
+                    } catch (error) {
+                      if (context.mounted) {
+                        AppSnackBar.error(context, error.toString());
+                      }
+                    }
+                  },
                 ),
               ],
             ],

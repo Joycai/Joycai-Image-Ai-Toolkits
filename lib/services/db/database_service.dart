@@ -240,6 +240,7 @@ class DatabaseService {
     'downloader_cookies',
     'token_usage',
     'source_directories',
+    'workflows',
   };
 
   factory DatabaseService() => _instance;
@@ -722,6 +723,11 @@ class DatabaseService {
       return map;
     }).toList();
 
+    final workflows = await db.query('workflows', orderBy: 'sort_order ASC, updated_at DESC');
+    final sanitizedWorkflows = includeDirectories
+        ? workflows
+        : [for (final row in workflows) _transformWorkflowRow(row, stripLocalPaths: true)];
+
     final Map<String, dynamic> data = {
       'export_type': 'full_backup',
       'schema_version': dbVersion,
@@ -730,6 +736,7 @@ class DatabaseService {
       'llm_models': await db.query('llm_models'),
       'fee_groups': await db.query('fee_groups'),
       'downloader_cookies': sanitizedCookies,
+      'workflows': sanitizedWorkflows,
     };
 
     if (includeUsage) {
@@ -761,6 +768,7 @@ class DatabaseService {
     await txn.delete('llm_models');
     await txn.delete('llm_channels');
     await txn.delete('fee_groups');
+    await txn.delete('workflows');
 
     // `tasks` and `downloader_cookies` are deliberately kept. Both are local
     // data no backup carries -- task history is never exported, and cookies are
@@ -953,6 +961,114 @@ class DatabaseService {
     if (includeDirectories && data['source_directories'] != null) {
       await _importSimpleTable(txn, 'source_directories', data['source_directories']);
     }
+
+    if (data['workflows'] is List) {
+      await _importWorkflows(
+        txn,
+        data['workflows'] as List,
+        modelIdMap,
+        stripLocalPaths: !includeDirectories,
+      );
+    }
+  }
+
+  Future<void> _importWorkflows(
+    DatabaseExecutor txn,
+    List<dynamic> rows,
+    Map<int, int> modelIdMap, {
+    required bool stripLocalPaths,
+  }) async {
+    const allowedColumns = {
+      'id',
+      'name',
+      'description',
+      'schema_version',
+      'graph_json',
+      'sort_order',
+      'created_at',
+      'updated_at',
+    };
+    for (final raw in rows) {
+      if (raw is! Map) continue;
+      final transformed = _transformWorkflowRow(
+        Map<String, Object?>.from(raw),
+        modelIdMap: modelIdMap,
+        stripLocalPaths: stripLocalPaths,
+      );
+      final filtered = <String, Object?>{
+        for (final entry in transformed.entries)
+          if (allowedColumns.contains(entry.key)) entry.key: entry.value,
+      };
+      await txn.insert('workflows', filtered, conflictAlgorithm: ConflictAlgorithm.replace);
+    }
+  }
+
+  static Map<String, Object?> _transformWorkflowRow(
+    Map<String, Object?> source, {
+    Map<int, int>? modelIdMap,
+    bool stripLocalPaths = false,
+  }) {
+    final row = Map<String, Object?>.from(source);
+    final rawGraph = row['graph_json'];
+    if (rawGraph is String && rawGraph.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawGraph);
+        if (decoded is Map) {
+          final graph = Map<String, dynamic>.from(decoded);
+          final imageInputIds = <String>{};
+          if (graph['nodes'] is List) {
+            final nextNodes = <dynamic>[];
+            for (final item in graph['nodes'] as List) {
+              if (item is! Map) continue;
+              final node = Map<String, dynamic>.from(item);
+              final typeName = node['type']?.toString();
+              final config = node['config'] is Map
+                  ? Map<String, dynamic>.from(node['config'] as Map)
+                  : <String, dynamic>{};
+              if (typeName == 'imageInput') {
+                final nodeId = node['id']?.toString();
+                if (nodeId != null) imageInputIds.add(nodeId);
+                if (stripLocalPaths) config['imagePath'] = '';
+              } else if (modelIdMap != null && config.containsKey('modelDbId')) {
+                final rawId = config['modelDbId'];
+                final oldId = rawId is int ? rawId : int.tryParse(rawId?.toString() ?? '');
+                final newId = oldId == null ? null : modelIdMap[oldId];
+                if (newId != null) {
+                  config['modelDbId'] = newId;
+                } else {
+                  config.remove('modelDbId');
+                }
+              }
+              node['config'] = config;
+              nextNodes.add(node);
+            }
+            graph['nodes'] = nextNodes;
+          }
+          if (stripLocalPaths && graph['batch'] is Map) {
+            final batch = Map<String, dynamic>.from(graph['batch'] as Map);
+            if (batch['rows'] is List) {
+              batch['rows'] = [
+                for (final rawRow in batch['rows'] as List)
+                  if (rawRow is Map)
+                    {
+                      ...Map<String, dynamic>.from(rawRow),
+                      if (rawRow['values'] is Map)
+                        'values': {
+                          for (final entry in (rawRow['values'] as Map).entries)
+                            entry.key.toString(): imageInputIds.contains(entry.key.toString())
+                                ? ''
+                                : entry.value,
+                        },
+                    },
+              ];
+            }
+            graph['batch'] = batch;
+          }
+          row['graph_json'] = jsonEncode(graph);
+        }
+      } catch (_) {}
+    }
+    return row;
   }
 
   /// The `settings` rows whose key is in [keys].

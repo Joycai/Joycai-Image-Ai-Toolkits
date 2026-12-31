@@ -24,6 +24,7 @@ import '../llm/generation/generation_profile_store.dart';
 import '../llm/generation/generation_request.dart';
 import '../llm/generation/generation_schema.dart';
 import '../llm/generation/generation_value.dart';
+import '../llm/job_poll.dart' show cancellableSleep;
 import '../llm/llm_dispatcher.dart';
 import '../llm/llm_service.dart';
 import '../llm/llm_types.dart';
@@ -132,8 +133,7 @@ class WorkflowNodeRunner {
         outputKind: PresetOutputKind.prompt,
         forceViewAllImages: model.forceViewAllImages,
         acceptsImageInput: acceptsImages,
-        supportsHostedImages: await LLMService(database: _db)
-            .supportsResponsesImageGeneration(model.id!),
+        supportsHostedImages: false,
         knowledgeRoot: knowledgeRoot,
         knowledgeEntryContent: knowledgeEntry,
         referenceImages: [
@@ -242,19 +242,18 @@ class WorkflowNodeRunner {
       wireProtocol: routed.wireProtocol,
       profile: profile,
     );
+    final media = [
+      for (final path in referencePaths)
+        if (File(path).existsSync()) GenerationMedia(GenerationMediaRole.reference, path),
+    ];
+    final draft = schema.readLegacy(node.generationParams);
+    final operation = schema.operation(draft, media);
+    final effective = schema.effective(draft, operation);
     final options = <String, dynamic>{
       'prompt': prompt,
-      for (final entry in node.generationParams.entries)
-        if (entry.value.isNotEmpty) entry.key: entry.value,
+      ...schema.legacyOptions(effective),
       ...GenerationExecutionContext(isCancelled: isCancelled).legacyOptions,
     };
-    // Ensure schema reads valid effective options.
-    final draft = schema.readLegacy(options);
-    final operation = schema.operation(draft, const []);
-    final effective = schema.effective(draft, operation);
-    for (final entry in effective.entries) {
-      options[entry.key] = entry.value.value;
-    }
 
     final outputDir = await _resolveOutputDir(outputDirectory);
     final prefix = FileUtils.safeFilenamePrefix(
@@ -487,26 +486,64 @@ class WorkflowNodeRunner {
       final outputs = List<Uint8List?>.filled(targets.length, null);
       final workerCount = targets.length > 1 ? math.min(2, targets.length) : 1;
       var cursor = 0;
+      Object? fatalError;
+      DateTime? backoffUntil;
+      void extendBackoff(Duration delay) {
+        final until = DateTime.now().add(delay);
+        if (backoffUntil == null || until.isAfter(backoffUntil!)) {
+          backoffUntil = until;
+        }
+      }
+
+      Future<void> waitForCooldown() async {
+        while (true) {
+          if (isCancelled() || fatalError != null) {
+            throw fatalError ?? const LLMCancelled();
+          }
+          final until = backoffUntil;
+          if (until == null) return;
+          final remaining = until.difference(DateTime.now());
+          if (remaining <= Duration.zero) return;
+          await cancellableSleep(remaining, () => isCancelled() || fatalError != null);
+        }
+      }
+
       Future<void> worker() async {
         while (cursor < targets.length) {
           if (isCancelled()) throw const LLMCancelled();
+          if (fatalError != null) return;
+          await waitForCooldown();
+          if (isCancelled()) throw const LLMCancelled();
+          if (fatalError != null) return;
           final index = cursor++;
           final target = targets[index];
-          final png = await _imageProcessing.process(
-            source: source,
-            target: target,
-            modelId: model.id!,
-            cancelled: isCancelled,
-            correction: correction,
-            imageSize: size,
-            execution: (
-              intent: intent,
-              routeDigest: routeDigest,
-              taskId: contextId,
-              usageRowId: '$contextId:s${target.slot}',
-            ),
-          );
-          outputs[index] = png;
+          try {
+            final png = await _imageProcessing.process(
+              source: source,
+              target: target,
+              modelId: model.id!,
+              cancelled: () => isCancelled() || fatalError != null,
+              correction: correction,
+              imageSize: size,
+              execution: (
+                intent: intent,
+                routeDigest: routeDigest,
+                taskId: contextId,
+                usageRowId: '$contextId:s${target.slot}',
+              ),
+            );
+            outputs[index] = png;
+          } on LLMCancelled {
+            if (fatalError != null) return;
+            rethrow;
+          } on Object catch (e) {
+            if (e is LLMApiException && e.statusCode == 429) {
+              final delay = LLMService.retryDelayFor(e, 1);
+              if (delay != null) extendBackoff(delay);
+            }
+            fatalError ??= e;
+            rethrow;
+          }
         }
       }
 
@@ -521,6 +558,7 @@ class WorkflowNodeRunner {
       }
       final layerRepo = ImageLayerRepository(db: _db);
       for (var i = 0; i < targets.length; i++) {
+        if (isCancelled()) throw const LLMCancelled();
         final bytes = outputs[i];
         if (bytes == null) continue;
         final target = targets[i];

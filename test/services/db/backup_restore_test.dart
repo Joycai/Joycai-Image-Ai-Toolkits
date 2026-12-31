@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:joycai_image_ai_toolkits/models/llm_model.dart';
 import 'package:joycai_image_ai_toolkits/models/pricing_group.dart';
@@ -899,5 +901,77 @@ void main() {
     test('this build writes schema 58 for workflow canvas tables', () {
       expect(DatabaseService.dbVersion, 58);
     });
+
+    test(
+      'workflows survive backup restore with remapped modelDbId and optional path stripping',
+      () async {
+        final db = await openTestDb();
+        await db.insert('llm_channels', {
+          'id': 1,
+          'display_name': 'Ch',
+          'type': 'openai',
+          'endpoint': 'https://example.com',
+          'api_key': 'secret',
+        });
+        await db.insert('llm_models', {
+          'id': 10,
+          'channel_id': 1,
+          'model_id': 'gpt-image-1',
+          'model_name': 'GPT Img',
+          'tag': 'image',
+        });
+        await db.insert('workflows', {
+          'id': 'wf-backup-1',
+          'name': 'Backup WF',
+          'description': '',
+          'schema_version': 1,
+          'graph_json': jsonEncode({
+            'nodes': [
+              {
+                'id': 'img1',
+                'type': 'imageInput',
+                'title': 'Ref',
+                'x': 0,
+                'y': 0,
+                'config': {'imagePath': '/Users/alice/ref.png'},
+              },
+              {
+                'id': 'gen1',
+                'type': 'imageGenerate',
+                'title': 'Gen',
+                'x': 240,
+                'y': 0,
+                'config': {'modelDbId': 10, 'modelIdFallback': 'gpt-image-1'},
+              },
+            ],
+            'edges': [],
+          }),
+          'sort_order': 0,
+          'created_at': '2026-01-01T00:00:00.000Z',
+          'updated_at': '2026-01-01T00:00:00.000Z',
+        });
+
+        final backup = {
+          'export_type': 'full_backup',
+          'schema_version': DatabaseService.dbVersion,
+          'llm_channels': await db.query('llm_channels'),
+          'llm_models': await db.query('llm_models'),
+          'workflows': await db.query('workflows'),
+        };
+
+        await db.transaction((txn) async {
+          await DatabaseService().restoreBackupInto(txn, backup, includeDirectories: false);
+        });
+
+        final restoredModels = await db.query('llm_models');
+        final restoredModelId = restoredModels.single['id'] as int;
+        final restoredWf = (await db.query('workflows')).single;
+        final graph = jsonDecode(restoredWf['graph_json'] as String) as Map<String, dynamic>;
+        final nodes = (graph['nodes'] as List).cast<Map<String, dynamic>>();
+        expect((nodes[0]['config'] as Map)['imagePath'], isEmpty);
+        expect((nodes[1]['config'] as Map)['modelDbId'], restoredModelId);
+        await db.close();
+      },
+    );
   });
 }

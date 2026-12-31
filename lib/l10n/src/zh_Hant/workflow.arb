@@ -221,5 +221,10 @@
   },
   "workflowBatchResults": "批次結果",
   "workflowBatchRowFailed": "失敗",
-  "workflowBatchUseDefault": "使用節點預設值"
+  "workflowBatchUseDefault": "使用節點預設值",
+  "workflowRunStatusPartialFailed": "部分失敗",
+  "workflowIssueDuplicateNodeId": "偵測到重複的節點 ID。",
+  "workflowZoomIn": "放大",
+  "workflowZoomOut": "縮小",
+  "workflowAssetsEmpty": "圖庫暫無圖片素材。"
 }

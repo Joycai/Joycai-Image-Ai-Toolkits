@@ -10,6 +10,7 @@ class WorkflowNodeMetrics {
   const WorkflowNodeMetrics._();
 
   static const double nodeWidth = 248;
+  static const double portHitPadding = 12;
   static const double headerHeight = 40;
   static const double portRowHeight = 24;
   static const double portAnchorRadius = 7;
@@ -86,6 +87,7 @@ class WorkflowCanvasController {
       ValueNotifier<({String nodeId, Offset delta})?>(null);
   final ValueNotifier<WorkflowWireDraft?> wireDraft = ValueNotifier<WorkflowWireDraft?>(null);
   final ValueNotifier<bool> showMinimap = ValueNotifier<bool>(false);
+  Size viewportSize = Size.zero;
 
   static const double minScale = 0.3;
   static const double maxScale = 2.0;

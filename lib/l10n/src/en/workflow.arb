@@ -221,5 +221,10 @@
   },
   "workflowBatchResults": "Batch Results",
   "workflowBatchRowFailed": "Failed",
-  "workflowBatchUseDefault": "Use node default"
+  "workflowBatchUseDefault": "Use node default",
+  "workflowRunStatusPartialFailed": "Partial Failed",
+  "workflowIssueDuplicateNodeId": "Duplicate node ID detected.",
+  "workflowZoomIn": "Zoom In",
+  "workflowZoomOut": "Zoom Out",
+  "workflowAssetsEmpty": "No gallery assets yet."
 }

@@ -84,7 +84,12 @@ double taskStatusColumnWidth(BuildContext context) {
         TaskStatusPill.padX * 2;
     if (width > widest) widest = width;
   }
-  for (final label in [l10n.batchStatusAttention, l10n.batchCancelling, l10n.batchRetrieving]) {
+  for (final label in [
+    l10n.batchStatusAttention,
+    l10n.batchCancelling,
+    l10n.batchRetrieving,
+    l10n.workflowPausedForReview,
+  ]) {
     final width = measureGlassText(context, label, style) + TaskStatusPill.padX * 2;
     if (width > widest) widest = width;
   }

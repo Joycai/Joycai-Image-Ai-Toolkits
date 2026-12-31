@@ -342,6 +342,121 @@ void main() {
       models: [LLMModel(id: 9, modelId: 'gemini-nano-banana-3', modelName: 'NB3', tag: 'image')],
     );
     expect(imported.nodeById('proc1')!.modelDbId, 9);
-    expect(imported.batchConfig.rows.single.values['img1'], isEmpty);
+    expect(imported.batchConfig.rows.single.values['img1'], isNull);
   });
+
+  test('WorkflowCodec import strips local paths, stale modelDbId, nested list secrets, and rejects invalid graphs', () {
+    const untrusted = '''
+    {
+      "schemaVersion": 1,
+      "name": "Untrusted",
+      "nodes": [
+        {
+          "id": "img1",
+          "type": "imageInput",
+          "title": "Img",
+          "x": 0,
+          "y": 0,
+          "config": {"imagePath": "/Users/victim/.ssh/id_rsa", "extra": [{"apiKey": "sk-secret", "ok": 1}]}
+        },
+        {
+          "id": "llm1",
+          "type": "llmPrompt",
+          "title": "LLM",
+          "x": 200,
+          "y": 0,
+          "config": {"modelDbId": 1, "modelIdFallback": "missing-model"}
+        }
+      ],
+      "edges": [],
+      "batch": {
+        "variableNodeIds": ["img1"],
+        "rows": [{"id": "r1", "label": "R1", "values": {"img1": "/etc/passwd"}}]
+      }
+    }
+    ''';
+    final imported = WorkflowCodec.importSanitizedJson(
+      untrusted,
+      models: [LLMModel(id: 1, modelId: 'other-model', modelName: 'Other', tag: 'chat')],
+    );
+    expect(imported.nodeById('img1')!.imagePath, isEmpty);
+    expect(imported.nodeById('img1')!.config['extra'], [
+      {'ok': 1},
+    ]);
+    expect(imported.nodeById('llm1')!.modelDbId, isNull);
+    expect(imported.batchConfig.rows.single.values.containsKey('img1'), isFalse);
+
+    expect(
+      () => WorkflowCodec.importSanitizedJson('{"schemaVersion": 0, "nodes": []}'),
+      throwsFormatException,
+    );
+    expect(
+      () => WorkflowCodec.importSanitizedJson(
+        '{"schemaVersion": 1, "nodes": [{"id": "a", "type": "futureUnknown", "title": "X"}]}',
+      ),
+      throwsFormatException,
+    );
+    expect(
+      () => WorkflowCodec.importSanitizedJson(
+        '{"schemaVersion": 1, "nodes": [{"id": "dup", "type": "textInput"}, {"id": "dup", "type": "textInput"}]}',
+      ),
+      throwsFormatException,
+    );
+  });
+
+  test(
+    'WorkflowValidator detects duplicate node ids and computeModelFingerprints resolves fallback',
+    () {
+      final dupDoc = WorkflowDocument(
+        id: 'dup-doc',
+        name: 'Dup',
+        nodes: [
+          WorkflowNode(id: 'n1', type: WorkflowNodeType.textInput, title: 'A', x: 0, y: 0),
+          WorkflowNode(id: 'n1', type: WorkflowNodeType.textInput, title: 'B', x: 100, y: 0),
+        ],
+      );
+      final validation = WorkflowValidator.validate(dupDoc);
+      expect(validation.isValid, isFalse);
+      expect(
+        validation.issues.any((i) => i.code == WorkflowValidationCode.duplicateNodeId),
+        isTrue,
+      );
+
+      final channel = LLMChannel(
+        id: 7,
+        displayName: 'Google',
+        type: Vendors.officialGoogle,
+        endpoint: 'https://generativelanguage.googleapis.com/v1beta',
+        apiKey: 'k',
+      );
+      final model = LLMModel(
+        id: 99,
+        channelId: 7,
+        modelId: 'gemini-nano-banana-3',
+        modelName: 'NB3',
+        tag: 'image',
+      );
+      final wf = WorkflowDocument(
+        id: 'fp-doc',
+        name: 'FP',
+        nodes: [
+          WorkflowNode(
+            id: 'p1',
+            type: WorkflowNodeType.imageProcess,
+            title: 'P',
+            x: 0,
+            y: 0,
+            config: const {'modelDbId': 999, 'modelIdFallback': 'gemini-nano-banana-3'},
+          ),
+        ],
+      );
+      final fps = WorkflowSignature.computeModelFingerprints(
+        workflow: wf,
+        models: [model],
+        channels: [channel],
+      );
+      expect(fps['p1'], isNotNull);
+      expect(fps['p1'], startsWith('99:gemini-nano-banana-3:7:'));
+    },
+  );
 }

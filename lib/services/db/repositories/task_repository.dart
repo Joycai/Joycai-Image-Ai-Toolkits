@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../../../models/task_item.dart';
@@ -174,6 +176,7 @@ class TaskRepository {
     await db.update('tasks', {
       'status': 'pending',
     }, where: "type = 'imageDecomposition' AND status = 'processing'");
+    await _failInterruptedWorkflowRuns(db);
     await db.update(
       'tasks',
       {
@@ -183,6 +186,145 @@ class TaskRepository {
       where: 'status = ?',
       whereArgs: ['processing'],
     );
+    await _failOrphanedWorkflowRuns(db);
+  }
+
+  Future<void> _failInterruptedWorkflowRuns(Database db) async {
+    const interruptedMsg = 'Application stopped during workflow execution.';
+    final nowIso = DateTime.now().toIso8601String();
+    final rows = await db.query(
+      'tasks',
+      columns: ['id', 'parameters'],
+      where: "type = 'workflowRun' AND status = 'processing'",
+    );
+    for (final row in rows) {
+      final rawParams = row['parameters'];
+      if (rawParams is! String || rawParams.isEmpty) continue;
+      try {
+        final params = jsonDecode(rawParams);
+        if (params is! Map) continue;
+        final rawRun = params['workflowRun'];
+        if (rawRun is! Map) continue;
+        final failedRun = _markRunMapFailed(
+          Map<String, dynamic>.from(rawRun),
+          nowIso: nowIso,
+          message: interruptedMsg,
+        );
+        params['workflowRun'] = failedRun;
+        await db.update(
+          'tasks',
+          {'parameters': jsonEncode(params)},
+          where: 'id = ?',
+          whereArgs: [row['id']],
+        );
+        final runId = failedRun['runId']?.toString();
+        if (runId != null && runId.isNotEmpty) {
+          await db.update(
+            'workflow_runs',
+            {'status': 'failed', 'run_json': jsonEncode(failedRun), 'updated_at': nowIso},
+            where: 'id = ?',
+            whereArgs: [runId],
+          );
+        }
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _failOrphanedWorkflowRuns(Database db) async {
+    const interruptedMsg = 'Application stopped during workflow execution.';
+    final nowIso = DateTime.now().toIso8601String();
+    final rows = await db.query(
+      'workflow_runs',
+      columns: ['id', 'task_id', 'run_json'],
+      where: "status IN ('pending', 'running')",
+    );
+    for (final row in rows) {
+      final taskId = row['task_id']?.toString();
+      var taskActive = false;
+      if (taskId != null && taskId.isNotEmpty) {
+        final matches = await db.query(
+          'tasks',
+          columns: ['status'],
+          where: 'id = ?',
+          whereArgs: [taskId],
+          limit: 1,
+        );
+        if (matches.isNotEmpty) {
+          final status = matches.first['status']?.toString();
+          taskActive = status == 'pending' || status == 'processing' || status == 'awaitingRemote';
+        }
+      }
+      if (taskActive) continue;
+      final rawJson = row['run_json'];
+      String nextJson = rawJson is String ? rawJson : '{}';
+      try {
+        final decoded = jsonDecode(nextJson);
+        if (decoded is Map) {
+          nextJson = jsonEncode(
+            _markRunMapFailed(
+              Map<String, dynamic>.from(decoded),
+              nowIso: nowIso,
+              message: interruptedMsg,
+            ),
+          );
+        }
+      } catch (_) {}
+      await db.update(
+        'workflow_runs',
+        {'status': 'failed', 'run_json': nextJson, 'updated_at': nowIso},
+        where: 'id = ?',
+        whereArgs: [row['id']],
+      );
+    }
+  }
+
+  static Map<String, dynamic> _markRunMapFailed(
+    Map<String, dynamic> run, {
+    required String nowIso,
+    required String message,
+  }) {
+    bool isTerminalNode(String? status) =>
+        status == 'completed' || status == 'cached' || status == 'failed' || status == 'cancelled';
+    bool isTerminalRun(String? status) =>
+        status == 'completed' ||
+        status == 'partialFailed' ||
+        status == 'failed' ||
+        status == 'cancelled';
+
+    run['status'] = 'failed';
+    run['finishedAt'] = nowIso;
+    run.remove('activeBatchIndex');
+    if (run['nodes'] is Map) {
+      final nodes = Map<String, dynamic>.from(run['nodes'] as Map);
+      for (final key in nodes.keys.toList()) {
+        if (nodes[key] is! Map) continue;
+        final node = Map<String, dynamic>.from(nodes[key] as Map);
+        if (!isTerminalNode(node['status']?.toString())) {
+          node['status'] = 'failed';
+          node['errorCode'] = 'interrupted';
+          node['errorMessage'] = message;
+          node['finishedAt'] = nowIso;
+          node.remove('pausedPromptDraft');
+          nodes[key] = node;
+        }
+      }
+      run['nodes'] = nodes;
+    }
+    if (run['batchItems'] is List) {
+      final items = <Map<String, dynamic>>[];
+      for (final raw in run['batchItems'] as List) {
+        if (raw is! Map) continue;
+        final item = Map<String, dynamic>.from(raw);
+        if (!isTerminalRun(item['status']?.toString())) {
+          item['status'] = 'failed';
+          item['errorMessage'] = message;
+          item['finishedAt'] = nowIso;
+        }
+        items.add(item);
+      }
+      run['batchItems'] = items;
+    }
+    return run;
   }
 
   Future<List<double>> getTaskDurations(int modelDbId, int limit) async {

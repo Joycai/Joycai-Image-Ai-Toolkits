@@ -4529,5 +4529,10 @@
   },
   "workflowBatchResults": "批处理结果",
   "workflowBatchRowFailed": "失败",
-  "workflowBatchUseDefault": "使用节点默认值"
+  "workflowBatchUseDefault": "使用节点默认值",
+  "workflowRunStatusPartialFailed": "部分失败",
+  "workflowIssueDuplicateNodeId": "检测到重复的节点 ID。",
+  "workflowZoomIn": "放大",
+  "workflowZoomOut": "缩小",
+  "workflowAssetsEmpty": "图库暂无图片素材。"
 }

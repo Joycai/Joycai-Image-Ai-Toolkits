@@ -8100,6 +8100,21 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get workflowBatchUseDefault => '使用节点默认值';
+
+  @override
+  String get workflowRunStatusPartialFailed => '部分失败';
+
+  @override
+  String get workflowIssueDuplicateNodeId => '检测到重复的节点 ID。';
+
+  @override
+  String get workflowZoomIn => '放大';
+
+  @override
+  String get workflowZoomOut => '缩小';
+
+  @override
+  String get workflowAssetsEmpty => '图库暂无图片素材。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -16199,4 +16214,19 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get workflowBatchUseDefault => '使用節點預設值';
+
+  @override
+  String get workflowRunStatusPartialFailed => '部分失敗';
+
+  @override
+  String get workflowIssueDuplicateNodeId => '偵測到重複的節點 ID。';
+
+  @override
+  String get workflowZoomIn => '放大';
+
+  @override
+  String get workflowZoomOut => '縮小';
+
+  @override
+  String get workflowAssetsEmpty => '圖庫暫無圖片素材。';
 }

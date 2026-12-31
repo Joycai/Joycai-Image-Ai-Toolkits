@@ -3,10 +3,13 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 
+import '../../models/llm_channel.dart';
+import '../../models/llm_model.dart';
 import '../../models/workflow/workflow_graph.dart';
 import '../../models/workflow/workflow_node.dart';
 import '../../models/workflow/workflow_port.dart';
 import '../../models/workflow/workflow_run.dart';
+import '../llm/model_routes.dart';
 import 'workflow_validator.dart';
 
 /// Deterministic SHA-256 input signatures for cache reuse and dirty propagation.
@@ -82,6 +85,47 @@ class WorkflowSignature {
       ],
     };
     return sha256.convert(utf8.encode(_canonicalJson(payload))).toString();
+  }
+
+  /// Computes deterministic model/channel/protocol fingerprints for every
+  /// model-backed node in [workflow] using the same `modelDbId` →
+  /// `modelIdFallback` resolution as validation and execution.
+  static Map<String, String> computeModelFingerprints({
+    required WorkflowDocument workflow,
+    required List<LLMModel> models,
+    required List<LLMChannel> channels,
+  }) {
+    final fingerprints = <String, String>{};
+    for (final node in workflow.nodes) {
+      if (node.type != WorkflowNodeType.llmPrompt &&
+          node.type != WorkflowNodeType.imageGenerate &&
+          node.type != WorkflowNodeType.imageProcess) {
+        continue;
+      }
+      final model = _resolveModel(node, models);
+      if (model == null) continue;
+      final channel = channels.cast<LLMChannel?>().firstWhere(
+        (c) => c?.id == model.channelId,
+        orElse: () => null,
+      );
+      final routed = channel == null ? null : RoutedChannel.forModel(channel, model);
+      fingerprints[node.id] = '${model.id}:${model.modelId}:${channel?.id}:${routed?.wireProtocol}';
+    }
+    return fingerprints;
+  }
+
+  static LLMModel? _resolveModel(WorkflowNode node, List<LLMModel> models) {
+    if (node.modelDbId != null) {
+      for (final m in models) {
+        if (m.id == node.modelDbId) return m;
+      }
+    }
+    if (node.modelIdFallback.isNotEmpty) {
+      for (final m in models) {
+        if (m.modelId == node.modelIdFallback) return m;
+      }
+    }
+    return null;
   }
 
   /// Identifies every node whose cached output in [lastRun] is stale due to

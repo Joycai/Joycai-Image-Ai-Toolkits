@@ -4396,5 +4396,10 @@
   },
   "workflowBatchResults": "バッチ結果",
   "workflowBatchRowFailed": "失敗",
-  "workflowBatchUseDefault": "ノードの既定値を使用"
+  "workflowBatchUseDefault": "ノードの既定値を使用",
+  "workflowRunStatusPartialFailed": "一部失敗",
+  "workflowIssueDuplicateNodeId": "重複するノード ID が見つかりました。",
+  "workflowZoomIn": "拡大",
+  "workflowZoomOut": "縮小",
+  "workflowAssetsEmpty": "ギャラリーに画像がまだありません。"
 }

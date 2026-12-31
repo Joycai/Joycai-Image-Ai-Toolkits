@@ -15,6 +15,7 @@ import '../../../models/workflow/workflow_run.dart';
 import '../../../services/workflow/workflow_validator.dart';
 import '../../../state/app_state.dart';
 import '../../../state/workflow_state.dart';
+import '../../../widgets/ui/app_snackbar.dart';
 import '../nodes/workflow_node_card.dart';
 import '../widgets/workflow_floating_bars.dart';
 import 'workflow_canvas_controller.dart';
@@ -64,6 +65,8 @@ class _WorkflowCanvasViewState extends State<WorkflowCanvasView>
     with SingleTickerProviderStateMixin {
   String? _fittedWorkflowId;
   Size _lastSize = Size.zero;
+  final GlobalKey _canvasKey = GlobalKey();
+  Offset _nodeDragStartWorld = Offset.zero;
   late final AnimationController _pulseCtrl = AnimationController(
     vsync: this,
     duration: AppMotion.breath,
@@ -124,11 +127,60 @@ class _WorkflowCanvasViewState extends State<WorkflowCanvasView>
     return null;
   }
 
+  Offset _globalToWorld(Offset globalPosition) {
+    final box = _canvasKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null) return widget.controller.screenToWorld(globalPosition);
+    return widget.controller.screenToWorld(box.globalToLocal(globalPosition));
+  }
+
+  String? _hitTestEdgeId(Offset worldPoint, WorkflowDocument doc, double scale) {
+    final threshold = 10.0 / scale.clamp(0.3, 2.0);
+    final thresholdSq = threshold * threshold;
+    for (final edge in doc.edges.reversed) {
+      final src = doc.nodeById(edge.sourceNodeId);
+      final dst = doc.nodeById(edge.targetNodeId);
+      if (src == null || dst == null) continue;
+      final p0 =
+          Offset(src.x, src.y) +
+          WorkflowNodeMetrics.portLocalOffset(
+            src.type,
+            edge.sourcePortId,
+            WorkflowPortDirection.output,
+          );
+      final p3 =
+          Offset(dst.x, dst.y) +
+          WorkflowNodeMetrics.portLocalOffset(
+            dst.type,
+            edge.targetPortId,
+            WorkflowPortDirection.input,
+          );
+      final dx = math.max(56.0, (p3.dx - p0.dx).abs() * 0.45);
+      final p1 = Offset(p0.dx + dx, p0.dy);
+      final p2 = Offset(p3.dx - dx, p3.dy);
+      for (var i = 0; i <= 20; i++) {
+        final t = i / 20.0;
+        final u = 1.0 - t;
+        final x =
+            u * u * u * p0.dx + 3 * u * u * t * p1.dx + 3 * u * t * t * p2.dx + t * t * t * p3.dx;
+        final y =
+            u * u * u * p0.dy + 3 * u * u * t * p1.dy + 3 * u * t * t * p2.dy + t * t * t * p3.dy;
+        final ddx = worldPoint.dx - x;
+        final ddy = worldPoint.dy - y;
+        if (ddx * ddx + ddy * ddy <= thresholdSq) {
+          return edge.id;
+        }
+      }
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
     final portPalette = WorkflowPortPalette.of(context);
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final bottomOffset = bottomInset > 0 ? bottomInset + AppSpace.s10 : AppSpace.s16;
     final workflow = widget.workflowState.activeWorkflow;
     final run = widget.workflowState.activeRun;
     final allModels = context.select<AppState, List<LLMModel>>((s) => s.allModels);
@@ -140,6 +192,8 @@ class _WorkflowCanvasViewState extends State<WorkflowCanvasView>
       builder: (context, constraints) {
         final viewport = Size(constraints.maxWidth, constraints.maxHeight);
         _lastSize = viewport;
+        widget.controller.viewportSize = viewport;
+        final canShowMinimap = viewport.width >= 520;
         if (workflow != null &&
             workflow.id != _fittedWorkflowId &&
             viewport.width > 0 &&
@@ -151,6 +205,7 @@ class _WorkflowCanvasViewState extends State<WorkflowCanvasView>
         }
 
         return ClipRect(
+          key: _canvasKey,
           child: ColoredBox(
             color: scheme.surfaceContainer,
             child: Stack(
@@ -169,7 +224,20 @@ class _WorkflowCanvasViewState extends State<WorkflowCanvasView>
                   },
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onTap: widget.workflowState.clearSelection,
+                    onTapUp: (details) {
+                      if (workflow != null) {
+                        final hitEdge = _hitTestEdgeId(
+                          widget.controller.screenToWorld(details.localPosition),
+                          workflow,
+                          widget.controller.scale.value,
+                        );
+                        if (hitEdge != null) {
+                          widget.workflowState.selectEdge(hitEdge);
+                          return;
+                        }
+                      }
+                      widget.workflowState.clearSelection();
+                    },
                     onPanUpdate: (details) => widget.controller.panBy(details.delta),
                     child: ListenableBuilder(
                       listenable: Listenable.merge([
@@ -217,142 +285,168 @@ class _WorkflowCanvasViewState extends State<WorkflowCanvasView>
                                 ),
                               ),
                             if (workflow != null)
-                              Transform(
-                                transform: Matrix4.identity()
-                                  ..translateByDouble(pan.dx, pan.dy, 0, 1)
-                                  ..scaleByDouble(scale, scale, 1, 1),
-                                alignment: Alignment.topLeft,
-                                child: Stack(
-                                  clipBehavior: Clip.none,
-                                  children: [
-                                    for (final node in workflow.nodes)
-                                      Positioned(
-                                        left:
-                                            node.x + (drag?.nodeId == node.id ? drag!.delta.dx : 0),
-                                        top:
-                                            node.y + (drag?.nodeId == node.id ? drag!.delta.dy : 0),
-                                        child: WorkflowNodeCard(
-                                          node: node,
-                                          selected: widget.workflowState.selectedNodeId == node.id,
-                                          dirty: widget.workflowState.dirtyNodeIds.contains(
+                              for (final node in workflow.nodes)
+                                Positioned(
+                                  left:
+                                      (node.x +
+                                              (drag?.nodeId == node.id ? drag!.delta.dx : 0) -
+                                              WorkflowNodeMetrics.portHitPadding) *
+                                          scale +
+                                      pan.dx,
+                                  top:
+                                      (node.y + (drag?.nodeId == node.id ? drag!.delta.dy : 0)) *
+                                          scale +
+                                      pan.dy,
+                                  child: Transform.scale(
+                                    scale: scale,
+                                    alignment: Alignment.topLeft,
+                                    child: WorkflowNodeCard(
+                                      node: node,
+                                      selected: widget.workflowState.selectedNodeId == node.id,
+                                      dirty: widget.workflowState.dirtyNodeIds.contains(node.id),
+                                      runState:
+                                          run?.stateOf(node.id) ??
+                                          WorkflowNodeRunState(nodeId: node.id),
+                                      issues:
+                                          widget.workflowState.validation?.issuesForNode(node.id) ??
+                                          const [],
+                                      modelLabel: _modelLabelFor(node, allModels),
+                                      highlightedInputPortId:
+                                          draft != null &&
+                                              draft.hoverNodeId == node.id &&
+                                              draft.isValidTarget
+                                          ? draft.hoverPortId
+                                          : null,
+                                      invalidInputPortId:
+                                          draft != null &&
+                                              draft.hoverNodeId == node.id &&
+                                              !draft.isValidTarget
+                                          ? draft.hoverPortId
+                                          : null,
+                                      onTap: () => widget.workflowState.selectNode(node.id),
+                                      onHeaderPanStart: (details) {
+                                        widget.workflowState.selectNode(node.id);
+                                        _nodeDragStartWorld = _globalToWorld(
+                                          details.globalPosition,
+                                        );
+                                        widget.controller.activeNodeDrag.value = (
+                                          nodeId: node.id,
+                                          delta: Offset.zero,
+                                        );
+                                      },
+                                      onHeaderPanUpdate: (details) {
+                                        final current = widget.controller.activeNodeDrag.value;
+                                        if (current == null || current.nodeId != node.id) {
+                                          return;
+                                        }
+                                        final worldNow = _globalToWorld(details.globalPosition);
+                                        widget.controller.activeNodeDrag.value = (
+                                          nodeId: node.id,
+                                          delta: worldNow - _nodeDragStartWorld,
+                                        );
+                                      },
+                                      onHeaderPanEnd: (_) {
+                                        final current = widget.controller.activeNodeDrag.value;
+                                        widget.controller.activeNodeDrag.value = null;
+                                        if (current != null &&
+                                            current.nodeId == node.id &&
+                                            current.delta != Offset.zero) {
+                                          widget.workflowState.moveNode(
                                             node.id,
-                                          ),
-                                          runState:
-                                              run?.stateOf(node.id) ??
-                                              WorkflowNodeRunState(nodeId: node.id),
-                                          issues:
-                                              widget.workflowState.validation?.issuesForNode(
-                                                node.id,
-                                              ) ??
-                                              const [],
-                                          modelLabel: _modelLabelFor(node, allModels),
-                                          highlightedInputPortId:
-                                              draft != null &&
-                                                  draft.hoverNodeId == node.id &&
-                                                  draft.isValidTarget
-                                              ? draft.hoverPortId
-                                              : null,
-                                          invalidInputPortId:
-                                              draft != null &&
-                                                  draft.hoverNodeId == node.id &&
-                                                  !draft.isValidTarget
-                                              ? draft.hoverPortId
-                                              : null,
-                                          onTap: () => widget.workflowState.selectNode(node.id),
-                                          onHeaderPanStart: (_) {
-                                            widget.workflowState.selectNode(node.id);
-                                            widget.controller.activeNodeDrag.value = (
-                                              nodeId: node.id,
-                                              delta: Offset.zero,
+                                            node.x + current.delta.dx,
+                                            node.y + current.delta.dy,
+                                          );
+                                        }
+                                      },
+                                      onHeaderPanCancel: () {
+                                        if (widget.controller.activeNodeDrag.value?.nodeId ==
+                                            node.id) {
+                                          widget.controller.activeNodeDrag.value = null;
+                                        }
+                                      },
+                                      onOutputPortPanStart: (port, details) {
+                                        final start =
+                                            Offset(node.x, node.y) +
+                                            WorkflowNodeMetrics.portLocalOffset(
+                                              node.type,
+                                              port.id,
+                                              WorkflowPortDirection.output,
                                             );
-                                          },
-                                          onHeaderPanUpdate: (details) {
-                                            final current = widget.controller.activeNodeDrag.value;
-                                            if (current == null || current.nodeId != node.id) {
-                                              return;
-                                            }
-                                            widget.controller.activeNodeDrag.value = (
-                                              nodeId: node.id,
-                                              delta: current.delta + details.delta / scale,
-                                            );
-                                          },
-                                          onHeaderPanEnd: (_) {
-                                            final current = widget.controller.activeNodeDrag.value;
-                                            widget.controller.activeNodeDrag.value = null;
-                                            if (current != null &&
-                                                current.nodeId == node.id &&
-                                                current.delta != Offset.zero) {
-                                              widget.workflowState.moveNode(
-                                                node.id,
-                                                node.x + current.delta.dx,
-                                                node.y + current.delta.dy,
-                                              );
-                                            }
-                                          },
-                                          onOutputPortPanStart: (port, details) {
-                                            final start =
-                                                Offset(node.x, node.y) +
-                                                WorkflowNodeMetrics.portLocalOffset(
-                                                  node.type,
-                                                  port.id,
-                                                  WorkflowPortDirection.output,
-                                                );
-                                            widget.controller.wireDraft.value = WorkflowWireDraft(
-                                              sourceNodeId: node.id,
-                                              sourcePortId: port.id,
-                                              sourceType: port.type,
-                                              startWorld: start,
-                                              currentWorld: start,
-                                            );
-                                          },
-                                          onOutputPortPanUpdate: (port, details) {
-                                            final prev = widget.controller.wireDraft.value;
-                                            if (prev == null) return;
-                                            final nextWorld =
-                                                prev.currentWorld + details.delta / scale;
-                                            final hit = _hitTestInputPort(
-                                              nextWorld,
-                                              workflow,
-                                              node.id,
-                                              port.type,
-                                              l10n,
-                                            );
-                                            widget.controller.wireDraft.value = WorkflowWireDraft(
-                                              sourceNodeId: prev.sourceNodeId,
-                                              sourcePortId: prev.sourcePortId,
-                                              sourceType: prev.sourceType,
-                                              startWorld: prev.startWorld,
-                                              currentWorld: nextWorld,
-                                              hoverNodeId: hit?.node.id,
-                                              hoverPortId: hit?.port.id,
-                                              isValidTarget: hit?.valid ?? true,
-                                              errorHint: hit?.reason,
-                                            );
-                                          },
-                                          onOutputPortPanEnd: (port, _) {
-                                            final draftEnd = widget.controller.wireDraft.value;
-                                            widget.controller.wireDraft.value = null;
-                                            if (draftEnd != null &&
-                                                draftEnd.hoverNodeId != null &&
-                                                draftEnd.hoverPortId != null &&
-                                                draftEnd.isValidTarget) {
-                                              widget.workflowState.connectPorts(
-                                                sourceNodeId: draftEnd.sourceNodeId,
-                                                sourcePortId: draftEnd.sourcePortId,
-                                                targetNodeId: draftEnd.hoverNodeId!,
-                                                targetPortId: draftEnd.hoverPortId!,
-                                              );
-                                            }
-                                          },
-                                          onApprovePaused: () =>
-                                              widget.workflowState.resumePausedNode(node.id),
-                                          onRetryNode: () =>
-                                              widget.workflowState.runNodeOnly(node.id),
-                                        ),
-                                      ),
-                                  ],
+                                        final currentWorld = _globalToWorld(details.globalPosition);
+                                        final hit = _hitTestInputPort(
+                                          currentWorld,
+                                          workflow,
+                                          node.id,
+                                          port.type,
+                                          l10n,
+                                        );
+                                        widget.controller.wireDraft.value = WorkflowWireDraft(
+                                          sourceNodeId: node.id,
+                                          sourcePortId: port.id,
+                                          sourceType: port.type,
+                                          startWorld: start,
+                                          currentWorld: currentWorld,
+                                          hoverNodeId: hit?.node.id,
+                                          hoverPortId: hit?.port.id,
+                                          isValidTarget: hit?.valid ?? true,
+                                          errorHint: hit?.reason,
+                                        );
+                                      },
+                                      onOutputPortPanUpdate: (port, details) {
+                                        final prev = widget.controller.wireDraft.value;
+                                        if (prev == null) return;
+                                        final nextWorld = _globalToWorld(details.globalPosition);
+                                        final hit = _hitTestInputPort(
+                                          nextWorld,
+                                          workflow,
+                                          node.id,
+                                          port.type,
+                                          l10n,
+                                        );
+                                        widget.controller.wireDraft.value = WorkflowWireDraft(
+                                          sourceNodeId: prev.sourceNodeId,
+                                          sourcePortId: prev.sourcePortId,
+                                          sourceType: prev.sourceType,
+                                          startWorld: prev.startWorld,
+                                          currentWorld: nextWorld,
+                                          hoverNodeId: hit?.node.id,
+                                          hoverPortId: hit?.port.id,
+                                          isValidTarget: hit?.valid ?? true,
+                                          errorHint: hit?.reason,
+                                        );
+                                      },
+                                      onOutputPortPanEnd: (port, _) {
+                                        final draftEnd = widget.controller.wireDraft.value;
+                                        widget.controller.wireDraft.value = null;
+                                        if (draftEnd != null &&
+                                            draftEnd.hoverNodeId != null &&
+                                            draftEnd.hoverPortId != null &&
+                                            draftEnd.isValidTarget) {
+                                          widget.workflowState.connectPorts(
+                                            sourceNodeId: draftEnd.sourceNodeId,
+                                            sourcePortId: draftEnd.sourcePortId,
+                                            targetNodeId: draftEnd.hoverNodeId!,
+                                            targetPortId: draftEnd.hoverPortId!,
+                                          );
+                                        }
+                                      },
+                                      onOutputPortPanCancel: (_) {
+                                        widget.controller.wireDraft.value = null;
+                                      },
+                                      onApprovePaused: () =>
+                                          widget.workflowState.resumePausedNode(node.id),
+                                      onRetryNode: () async {
+                                        try {
+                                          await widget.workflowState.runNodeOnly(node.id);
+                                        } catch (error) {
+                                          if (context.mounted) {
+                                            AppSnackBar.error(context, error.toString());
+                                          }
+                                        }
+                                      },
+                                    ),
+                                  ),
                                 ),
-                              ),
                           ],
                         );
                       },
@@ -456,7 +550,7 @@ class _WorkflowCanvasViewState extends State<WorkflowCanvasView>
 
                 // Bottom floating G2 zoom bar (#2).
                 Positioned(
-                  bottom: AppSpace.s16,
+                  bottom: bottomOffset,
                   left: AppSpace.s16,
                   child: WorkflowZoomBar(
                     controller: widget.controller,
@@ -481,12 +575,12 @@ class _WorkflowCanvasViewState extends State<WorkflowCanvasView>
                 ValueListenableBuilder<bool>(
                   valueListenable: widget.controller.showMinimap,
                   builder: (context, shown, _) {
-                    if (!shown || workflow == null || workflow.nodes.isEmpty) {
+                    if (!canShowMinimap || !shown || workflow == null || workflow.nodes.isEmpty) {
                       return const SizedBox.shrink();
                     }
                     return Positioned(
                       right: AppSpace.s16,
-                      bottom: AppSpace.s16,
+                      bottom: bottomOffset,
                       child: Container(
                         width: 156,
                         height: 100,

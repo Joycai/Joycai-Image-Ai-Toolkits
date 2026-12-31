@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:joycai_image_ai_toolkits/models/workflow/workflow_port.dart';
+import 'package:joycai_image_ai_toolkits/models/workflow/workflow_run.dart';
 import 'package:joycai_image_ai_toolkits/services/db/database_service.dart';
 import 'package:joycai_image_ai_toolkits/services/tasks/task_queue_service.dart';
 import 'package:joycai_image_ai_toolkits/state/workflow_state.dart';
@@ -90,5 +91,51 @@ void main() {
 
     state.removeBatchRow(rowId);
     expect(state.activeWorkflow!.batchConfig.rows, isEmpty);
+  });
+
+  test('undo/redo syncs workflows list and prunes selection of removed node', () async {
+    await state.load();
+    final added = state.addNode(WorkflowNodeType.textInput, title: 'Temp');
+    expect(added, isNotNull);
+    state.selectNode(added!.id);
+    expect(state.selectedNodeId, added.id);
+    expect(state.workflows.first.nodes.any((n) => n.id == added.id), isTrue);
+
+    state.undo();
+    expect(state.selectedNodeId, isNull);
+    expect(state.workflows.first.nodes.any((n) => n.id == added.id), isFalse);
+
+    state.redo();
+    expect(state.workflows.first.nodes.any((n) => n.id == added.id), isTrue);
+  });
+
+  test(
+    'openWorkflowForTask returns false for deleted workflow without corrupting activeRun',
+    () async {
+      await state.load();
+      final beforeRun = state.activeRun;
+      final deleted = await state.openWorkflowForTask(
+        TaskItem(
+          id: 'orphan-task',
+          imagePaths: const [],
+          modelId: 'deleted',
+          type: TaskType.workflowRun,
+          parameters: {
+            WorkflowRunDocument.taskKey: WorkflowRunDocument(
+              runId: 'orphan-run',
+              workflowId: 'non-existent-id',
+              workflowName: 'Deleted',
+            ).toJson(),
+          },
+        ),
+      );
+      expect(deleted, isFalse);
+      expect(state.activeRun, same(beforeRun));
+    },
+  );
+
+  test('concurrent load calls coalesce and seed only one starter workflow', () async {
+    await Future.wait([state.load(), state.load(), state.load()]);
+    expect(state.workflows, hasLength(1));
   });
 }

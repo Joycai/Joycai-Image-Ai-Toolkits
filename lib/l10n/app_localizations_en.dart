@@ -8412,4 +8412,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get workflowBatchUseDefault => 'Use node default';
+
+  @override
+  String get workflowRunStatusPartialFailed => 'Partial Failed';
+
+  @override
+  String get workflowIssueDuplicateNodeId => 'Duplicate node ID detected.';
+
+  @override
+  String get workflowZoomIn => 'Zoom In';
+
+  @override
+  String get workflowZoomOut => 'Zoom Out';
+
+  @override
+  String get workflowAssetsEmpty => 'No gallery assets yet.';
 }

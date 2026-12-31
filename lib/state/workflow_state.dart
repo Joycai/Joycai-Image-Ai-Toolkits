@@ -53,6 +53,7 @@ class WorkflowState extends ChangeNotifier {
   Set<String> _dirtyNodeIds = const {};
   bool _hasUnsavedChanges = false;
   bool _loaded = false;
+  Future<void>? _loadFuture;
 
   String? _selectedNodeId;
   String? _selectedEdgeId;
@@ -118,6 +119,7 @@ class WorkflowState extends ChangeNotifier {
     List<LLMChannel>? channels,
     Map<int, String>? generationProfiles,
     WorkflowTemplateLabels? defaultLabels,
+    bool seedIfEmpty = true,
   }) async {
     if (models != null) _cachedModels = List.unmodifiable(models);
     if (channels != null) _cachedChannels = List.unmodifiable(channels);
@@ -125,23 +127,49 @@ class WorkflowState extends ChangeNotifier {
       _cachedGenerationProfiles = Map.unmodifiable(generationProfiles);
     }
 
+    if (_loadFuture != null) {
+      await _loadFuture;
+      if (seedIfEmpty && _workflows.isEmpty) {
+        await ensureSeeded(defaultLabels: defaultLabels);
+      } else {
+        _recomputeDerived();
+        notifyListeners();
+      }
+      return;
+    }
+
+    final future = _performLoad(defaultLabels: defaultLabels, seedIfEmpty: seedIfEmpty);
+    _loadFuture = future;
+    try {
+      await future;
+    } finally {
+      _loadFuture = null;
+    }
+  }
+
+  Future<void> _performLoad({
+    WorkflowTemplateLabels? defaultLabels,
+    required bool seedIfEmpty,
+  }) async {
     var saved = await _repo.getWorkflows();
-    if (saved.isEmpty) {
-      final chatModels = _cachedModels
-          .where((m) => m.tag == 'chat' || m.tag == 'multimodal')
-          .toList();
-      final imageModels = _cachedModels.where((m) => m.tag == 'image').toList();
-      final starter = WorkflowTemplates.build(
-        WorkflowTemplateId.cosplayDualSynthesis,
-        labels: defaultLabels ?? WorkflowTemplateLabels.fallback,
-        chatModels: chatModels,
-        imageModels: imageModels,
-      );
+    if (saved.isEmpty && seedIfEmpty) {
+      final starter = _buildStarterWorkflow(defaultLabels ?? WorkflowTemplateLabels.fallback);
       await _repo.saveWorkflow(starter);
       saved = [starter];
     }
 
     _workflows = List.unmodifiable(saved);
+    if (saved.isEmpty) {
+      _activeWorkflow = null;
+      _activeRun = null;
+      _runHistory = const [];
+      _selectedNodeId = null;
+      _selectedEdgeId = null;
+      _loaded = true;
+      _recomputeDerived();
+      notifyListeners();
+      return;
+    }
     final preferred = _activeWorkflow == null
         ? saved.first
         : saved.firstWhere((w) => w.id == _activeWorkflow!.id, orElse: () => saved.first);
@@ -158,8 +186,44 @@ class WorkflowState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Lazily seeds the starter workflow using the active locale when the DB is empty.
+  Future<void> ensureSeeded({WorkflowTemplateLabels? defaultLabels}) async {
+    if (_workflows.isNotEmpty) return;
+    final existing = await _repo.getWorkflows();
+    if (existing.isNotEmpty) {
+      await load(defaultLabels: defaultLabels, seedIfEmpty: false);
+      return;
+    }
+    final starter = _buildStarterWorkflow(defaultLabels ?? WorkflowTemplateLabels.fallback);
+    await _repo.saveWorkflow(starter);
+    _workflows = List.unmodifiable([starter]);
+    _activeWorkflow = starter;
+    _activeRun = null;
+    _runHistory = const [];
+    _hasUnsavedChanges = false;
+    _selectedNodeId = starter.nodes.isNotEmpty ? starter.nodes.first.id : null;
+    _selectedEdgeId = null;
+    _loaded = true;
+    _recomputeDerived();
+    notifyListeners();
+  }
+
+  WorkflowDocument _buildStarterWorkflow(WorkflowTemplateLabels labels) {
+    final chatModels = _cachedModels
+        .where((m) => m.tag == 'chat' || m.tag == 'multimodal')
+        .toList();
+    final imageModels = _cachedModels.where((m) => m.tag == 'image').toList();
+    return WorkflowTemplates.build(
+      WorkflowTemplateId.cosplayDualSynthesis,
+      labels: labels,
+      chatModels: chatModels,
+      imageModels: imageModels,
+    );
+  }
+
   Future<void> _loadRunsFor(String workflowId) async {
     final history = await _repo.getWorkflowRuns(workflowId, limit: 20);
+    if (_activeWorkflow?.id != workflowId) return;
     _runHistory = List.unmodifiable(history);
     _activeRun = history.isNotEmpty ? history.first : null;
   }
@@ -170,13 +234,21 @@ class WorkflowState extends ChangeNotifier {
       orElse: () => null,
     );
     if (doc == null) return;
-    _activeWorkflow = doc;
+    if (_activeWorkflow?.id == doc.id) return;
+    if (_hasUnsavedChanges && _activeWorkflow != null) {
+      await saveActiveWorkflow();
+    }
+    final target = _workflows.cast<WorkflowDocument?>().firstWhere(
+      (w) => w?.id == workflowId,
+      orElse: () => doc,
+    )!;
+    _activeWorkflow = target;
     _hasUnsavedChanges = false;
     _undoStack.clear();
     _redoStack.clear();
-    _selectedNodeId = doc.nodes.isNotEmpty ? doc.nodes.first.id : null;
+    _selectedNodeId = target.nodes.isNotEmpty ? target.nodes.first.id : null;
     _selectedEdgeId = null;
-    await _loadRunsFor(doc.id);
+    await _loadRunsFor(target.id);
     _recomputeDerived();
     notifyListeners();
   }
@@ -237,9 +309,11 @@ class WorkflowState extends ChangeNotifier {
     if (doc == null) return;
     final stamped = doc.copyWith(updatedAt: DateTime.now());
     await _repo.updateWorkflow(stamped);
-    _activeWorkflow = stamped;
     _workflows = List.unmodifiable([for (final w in _workflows) w.id == stamped.id ? stamped : w]);
-    _hasUnsavedChanges = false;
+    if (identical(_activeWorkflow, doc)) {
+      _activeWorkflow = stamped;
+      _hasUnsavedChanges = false;
+    }
     notifyListeners();
   }
 
@@ -306,10 +380,30 @@ class WorkflowState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _pruneSelection() {
+    final doc = _activeWorkflow;
+    if (doc == null) {
+      _selectedNodeId = null;
+      _selectedEdgeId = null;
+      return;
+    }
+    if (_selectedNodeId != null && doc.nodeById(_selectedNodeId!) == null) {
+      _selectedNodeId = null;
+    }
+    if (_selectedEdgeId != null && !doc.edges.any((e) => e.id == _selectedEdgeId)) {
+      _selectedEdgeId = null;
+    }
+  }
+
   void undo() {
     if (_undoStack.isEmpty || _activeWorkflow == null) return;
     _redoStack.add(_activeWorkflow!);
-    _activeWorkflow = _undoStack.removeLast();
+    final restored = _undoStack.removeLast();
+    _activeWorkflow = restored;
+    _workflows = List.unmodifiable([
+      for (final w in _workflows) w.id == restored.id ? restored : w,
+    ]);
+    _pruneSelection();
     _hasUnsavedChanges = true;
     _recomputeDerived();
     notifyListeners();
@@ -318,7 +412,12 @@ class WorkflowState extends ChangeNotifier {
   void redo() {
     if (_redoStack.isEmpty || _activeWorkflow == null) return;
     _undoStack.add(_activeWorkflow!);
-    _activeWorkflow = _redoStack.removeLast();
+    final restored = _redoStack.removeLast();
+    _activeWorkflow = restored;
+    _workflows = List.unmodifiable([
+      for (final w in _workflows) w.id == restored.id ? restored : w,
+    ]);
+    _pruneSelection();
     _hasUnsavedChanges = true;
     _recomputeDerived();
     notifyListeners();
@@ -720,23 +819,46 @@ class WorkflowState extends ChangeNotifier {
   }
 
   Future<void> cancelActiveRun() async {
-    final taskId = _activeRun?.taskId;
-    if (taskId == null) return;
+    final run = _activeRun;
+    final taskId = run?.taskId;
+    if (run == null || taskId == null) return;
+    final task = _taskQueue.queue.cast<TaskItem?>().firstWhere(
+      (t) => t?.id == taskId,
+      orElse: () => null,
+    );
+    if (task == null || task.isTerminal) {
+      final reconciled = run.copyWith(
+        status: task?.status == TaskStatus.completed
+            ? WorkflowRunStatus.completed
+            : task?.status == TaskStatus.cancelled
+            ? WorkflowRunStatus.cancelled
+            : WorkflowRunStatus.failed,
+        clearActiveBatchIndex: true,
+        finishedAt: DateTime.now(),
+      );
+      _activeRun = reconciled;
+      await _repo.saveWorkflowRun(reconciled);
+      _recomputeDerived();
+      notifyListeners();
+      return;
+    }
     await _taskQueue.cancelTask(taskId);
   }
 
-  Future<void> openWorkflowForTask(TaskItem task) async {
+  Future<bool> openWorkflowForTask(TaskItem task) async {
     final run = task.workflowRun;
-    if (run == null) return;
+    if (run == null) return false;
     if (!_workflows.any((w) => w.id == run.workflowId)) {
-      await load();
+      await load(seedIfEmpty: false);
     }
-    if (_workflows.any((w) => w.id == run.workflowId)) {
-      await selectWorkflow(run.workflowId);
+    if (!_workflows.any((w) => w.id == run.workflowId)) {
+      return false;
     }
+    await selectWorkflow(run.workflowId);
     _activeRun = run;
     _recomputeDerived();
     notifyListeners();
+    return true;
   }
 
   void _onTaskEvent(TaskEvent event) {
@@ -770,7 +892,17 @@ class WorkflowState extends ChangeNotifier {
       channels: _cachedChannels.isEmpty ? null : _cachedChannels,
       generationProfiles: _cachedGenerationProfiles,
     );
-    _dirtyNodeIds = Set<String>.unmodifiable(WorkflowSignature.computeDirtyNodes(doc, _activeRun));
+    _dirtyNodeIds = Set<String>.unmodifiable(
+      WorkflowSignature.computeDirtyNodes(
+        doc,
+        _activeRun,
+        modelFingerprints: WorkflowSignature.computeModelFingerprints(
+          workflow: doc,
+          models: _cachedModels,
+          channels: _cachedChannels,
+        ),
+      ),
+    );
   }
 
   @override

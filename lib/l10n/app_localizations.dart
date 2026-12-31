@@ -14782,6 +14782,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Use node default'**
   String get workflowBatchUseDefault;
+
+  /// No description provided for @workflowRunStatusPartialFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Partial Failed'**
+  String get workflowRunStatusPartialFailed;
+
+  /// No description provided for @workflowIssueDuplicateNodeId.
+  ///
+  /// In en, this message translates to:
+  /// **'Duplicate node ID detected.'**
+  String get workflowIssueDuplicateNodeId;
+
+  /// No description provided for @workflowZoomIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom In'**
+  String get workflowZoomIn;
+
+  /// No description provided for @workflowZoomOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom Out'**
+  String get workflowZoomOut;
+
+  /// No description provided for @workflowAssetsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No gallery assets yet.'**
+  String get workflowAssetsEmpty;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

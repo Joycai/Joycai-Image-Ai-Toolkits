@@ -140,4 +140,30 @@ void main() {
     await tester.pumpAndSettle();
     expect(app.workflowState.activeWorkflow!.batchConfig.rows, hasLength(1));
   });
+
+  testWidgets('mobile pipeline shows batch entry when empty and opens reactive bottom sheet', (
+    tester,
+  ) async {
+    await pumpWorkflow(tester, const Size(390, 844));
+    expect(find.text('批处理'), findsOneWidget);
+
+    await tester.tap(find.text('批处理'));
+    await tester.pumpAndSettle();
+    expect(find.text('添加一行'), findsOneWidget);
+
+    await tester.tap(find.text('添加一行'));
+    await tester.pumpAndSettle();
+    expect(app.workflowState.activeWorkflow!.batchConfig.rows, hasLength(1));
+    // Verify the bottom sheet rebuilt reactively with the new row count label.
+    expect(find.textContaining('批处理 (1)'), findsWidgets);
+  });
+
+  testWidgets('desktop canvas can select node placed past initial viewport width', (tester) async {
+    await pumpWorkflow(tester, const Size(1440, 900));
+    // Output Comparison is the rightmost node on starter template (x > viewport width).
+    expect(app.workflowState.selectedNodeId, isNot('n_out'));
+    await tester.tap(find.text('Output Comparison'));
+    await tester.pumpAndSettle();
+    expect(app.workflowState.selectedNodeId, 'n_out');
+  });
 }

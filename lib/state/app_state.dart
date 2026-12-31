@@ -390,6 +390,13 @@ class AppState extends ChangeNotifier {
 
     _imageChannels = _channelsServing(_imageModels, channels);
     _videoChannels = _channelsServing(_videoModels, channels);
+    if (workflowState.loaded) {
+      workflowState.updateModelCatalog(
+        models: _models,
+        channels: _channels,
+        generationProfiles: _generationProfiles,
+      );
+    }
     if (!_hasPersistedImageOutputs && _imageOutputConfigs.isEmpty && _imageModels.isNotEmpty) {
       _seedDefaultImageOutputConfig();
     }
@@ -469,6 +476,9 @@ class AppState extends ChangeNotifier {
   Future<void> setGenerationProfile(int modelId, String? profile) async {
     _generationProfiles = {..._generationProfiles}..remove(modelId);
     if (profile != null) _generationProfiles = {..._generationProfiles, modelId: profile};
+    if (workflowState.loaded) {
+      workflowState.updateModelCatalog(generationProfiles: _generationProfiles);
+    }
     imageParamsRevision++;
     videoParamsRevision++;
     notify();
@@ -775,7 +785,12 @@ class AppState extends ChangeNotifier {
       channels: await _db.getChannels(),
       pricingGroups: await _db.getPricingGroups(),
     );
-    await workflowState.load(models: _models, channels: _channels);
+    await workflowState.load(
+      models: _models,
+      channels: _channels,
+      generationProfiles: _generationProfiles,
+      seedIfEmpty: false,
+    );
     await loadImageOutputConfigs();
 
     await downloaderState.loadCookieHistory();

@@ -19,6 +19,7 @@ import '../../../widgets/ui/app_snackbar.dart';
 import '../../../widgets/ui/app_switch.dart';
 import '../../../widgets/ui/app_text_field.dart';
 import '../../workbench/widgets/preview/media_preview_dialog.dart';
+import 'workflow_inspector_panel.dart';
 
 /// Opaque warm-stone batch variable list editor inside the Workflow inspector.
 class WorkflowBatchPanel extends StatelessWidget {
@@ -98,12 +99,13 @@ class WorkflowBatchPanel extends StatelessWidget {
                 icon: const Icon(Icons.add_photo_alternate_outlined, size: AppSize.iconSm),
                 label: Text(l10n.workflowBatchAddImages),
                 onPressed: () async {
+                  final capturedWorkflowId = workflow.id;
                   final files = await FilePicker.pickFiles(type: FileType.image);
                   final paths = [
                     for (final file in files)
                       if (file.path != null && file.path!.isNotEmpty) file.path!,
                   ];
-                  if (paths.isNotEmpty) {
+                  if (paths.isNotEmpty && workflowState.activeWorkflow?.id == capturedWorkflowId) {
                     workflowState.addBatchImageRows(firstImageVar.id, paths);
                   }
                 },
@@ -211,8 +213,15 @@ class _BatchRowCardState extends State<_BatchRowCard> {
   @override
   void didUpdateWidget(_BatchRowCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.row.id != widget.row.id) {
-      _labelCtrl.text = widget.row.label;
+    if (_labelCtrl.text != widget.row.label) {
+      final sel = _labelCtrl.selection;
+      final offset = sel.isValid
+          ? sel.baseOffset.clamp(0, widget.row.label.length)
+          : widget.row.label.length;
+      _labelCtrl.value = TextEditingValue(
+        text: widget.row.label,
+        selection: TextSelection.collapsed(offset: offset),
+      );
     }
   }
 
@@ -276,8 +285,18 @@ class _BatchRowCardState extends State<_BatchRowCard> {
                 l10n: l10n,
                 scheme: scheme,
                 textTheme: textTheme,
-                onPicked: (path) =>
-                    widget.workflowState.updateBatchRow(row.id, valuesPatch: {varNode.id: path}),
+                onPicked: (path) {
+                  if (widget.workflowState.activeWorkflow?.id ==
+                      widget.workflowState.workflows
+                          .cast<WorkflowDocument?>()
+                          .firstWhere(
+                            (w) => w?.batchConfig.rows.any((r) => r.id == row.id) ?? false,
+                            orElse: () => null,
+                          )
+                          ?.id) {
+                    widget.workflowState.updateBatchRow(row.id, valuesPatch: {varNode.id: path});
+                  }
+                },
               )
             else
               _BatchTextOverrideField(
@@ -292,7 +311,7 @@ class _BatchRowCardState extends State<_BatchRowCard> {
           if (widget.runItem != null) ...[
             const SizedBox(height: AppSpace.s6),
             Text(
-              widget.runItem!.errorMessage ?? widget.runItem!.status.name,
+              widget.runItem!.errorMessage ?? workflowRunStatusLabel(l10n, widget.runItem!.status),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: textTheme.labelSmall?.copyWith(
@@ -393,6 +412,21 @@ class _BatchTextOverrideFieldState extends State<_BatchTextOverrideField> {
   }
 
   @override
+  void didUpdateWidget(_BatchTextOverrideField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_ctrl.text != widget.value) {
+      final sel = _ctrl.selection;
+      final offset = sel.isValid
+          ? sel.baseOffset.clamp(0, widget.value.length)
+          : widget.value.length;
+      _ctrl.value = TextEditingValue(
+        text: widget.value,
+        selection: TextSelection.collapsed(offset: offset),
+      );
+    }
+  }
+
+  @override
   void dispose() {
     _ctrl.dispose();
     super.dispose();
@@ -465,7 +499,9 @@ class _BatchResultRow extends StatelessWidget {
                   borderRadius: BorderRadius.circular(AppRadius.xs),
                 ),
                 child: Text(
-                  isFailed ? l10n.workflowBatchRowFailed : item.status.name,
+                  isFailed
+                      ? l10n.workflowBatchRowFailed
+                      : workflowRunStatusLabel(l10n, item.status),
                   style: textTheme.labelSmall?.copyWith(color: badgeFg),
                 ),
               ),

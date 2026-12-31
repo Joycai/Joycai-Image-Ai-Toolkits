@@ -29,15 +29,16 @@ extension WorkflowQueue on TaskQueueService {
     if (_preserveTaskInputs) {
       final sourcePaths = <String>[
         for (final node in workflow.nodes)
-          if (node.type == WorkflowNodeType.imageInput && node.imagePath.isNotEmpty) node.imagePath,
+          if (node.type == WorkflowNodeType.imageInput && node.imagePath.trim().isNotEmpty)
+            node.imagePath.trim(),
       ];
       if (sourcePaths.isNotEmpty) {
         final copies = await _media.snapshot(sourcePaths);
         effectiveWorkflow = workflow.copyWith(
           nodes: [
             for (final node in workflow.nodes)
-              if (node.type == WorkflowNodeType.imageInput && copies[node.imagePath] != null)
-                node.withConfigPatch({'imagePath': copies[node.imagePath]})
+              if (node.type == WorkflowNodeType.imageInput && copies[node.imagePath.trim()] != null)
+                node.withConfigPatch({'imagePath': copies[node.imagePath.trim()]})
               else
                 node,
           ],
@@ -96,6 +97,7 @@ extension WorkflowQueue on TaskQueueService {
       useStream: true,
       id: taskId,
     );
+    _emit(taskId, TaskEventType.workflowNodeUpdated, run.toJson());
     return taskId;
   }
 
@@ -133,7 +135,8 @@ extension WorkflowQueue on TaskQueueService {
       };
       final sourcePaths = <String>{
         for (final node in workflow.nodes)
-          if (node.type == WorkflowNodeType.imageInput && node.imagePath.isNotEmpty) node.imagePath,
+          if (node.type == WorkflowNodeType.imageInput && node.imagePath.trim().isNotEmpty)
+            node.imagePath.trim(),
         for (final row in effectiveRows)
           for (final entry in row.values.entries)
             if (imageInputIds.contains(entry.key) && entry.value.trim().isNotEmpty)
@@ -144,8 +147,8 @@ extension WorkflowQueue on TaskQueueService {
         effectiveWorkflow = workflow.copyWith(
           nodes: [
             for (final node in workflow.nodes)
-              if (node.type == WorkflowNodeType.imageInput && copies[node.imagePath] != null)
-                node.withConfigPatch({'imagePath': copies[node.imagePath]})
+              if (node.type == WorkflowNodeType.imageInput && copies[node.imagePath.trim()] != null)
+                node.withConfigPatch({'imagePath': copies[node.imagePath.trim()]})
               else
                 node,
           ],
@@ -168,7 +171,9 @@ extension WorkflowQueue on TaskQueueService {
     final taskId = _uuid.v4();
     final initialNodes = <String, WorkflowNodeRunState>{
       for (final node in effectiveWorkflow.nodes)
-        node.id: WorkflowNodeRunState(nodeId: node.id, status: WorkflowNodeStatus.queued),
+        node.id: (previousRun?.nodes[node.id]?.succeeded == true)
+            ? previousRun!.nodes[node.id]!.copyWith(manualOverrideLocked: false)
+            : WorkflowNodeRunState(nodeId: node.id, status: WorkflowNodeStatus.queued),
     };
     final batchItems = [
       for (final row in snapshotRows)
@@ -244,7 +249,18 @@ extension WorkflowQueue on TaskQueueService {
       manualOverrideLocked: lockOverride || currentNode.manualOverrideLocked,
       finishedAt: DateTime.now(),
     );
-    var nextRun = run.withNodeState(updatedNode).copyWith(status: WorkflowRunStatus.pending);
+    var nextRun = run
+        .withNodeState(updatedNode)
+        .copyWith(
+          forceRerunNodeIds: {
+            for (final id in run.forceRerunNodeIds)
+              if (id != nodeId) id,
+          },
+        );
+    final stillPaused = nextRun.pausedNodeIds.isNotEmpty;
+    nextRun = nextRun.copyWith(
+      status: stillPaused ? WorkflowRunStatus.pausedForReview : WorkflowRunStatus.pending,
+    );
     if (run.isBatchRun &&
         run.activeBatchIndex != null &&
         run.activeBatchIndex! >= 0 &&
@@ -253,12 +269,23 @@ extension WorkflowQueue on TaskQueueService {
       final nextBatchItems = List<WorkflowBatchItemRun>.of(run.batchItems);
       final currentItem = nextBatchItems[idx];
       nextBatchItems[idx] = currentItem.copyWith(
-        status: WorkflowRunStatus.pending,
+        status: stillPaused ? WorkflowRunStatus.pausedForReview : WorkflowRunStatus.pending,
         nodes: {...currentItem.nodes, nodeId: updatedNode},
       );
       nextRun = nextRun.copyWith(batchItems: nextBatchItems);
     }
     await _persistWorkflowRun(task, nextRun);
+
+    if (stillPaused) {
+      task.status = TaskStatus.awaitingRemote;
+      task.progress = nextRun.progress;
+      task.addLog('Approved workflow node $nodeId; awaiting remaining paused nodes.');
+      await _db.saveTask(task);
+      _emit(task.id, TaskEventType.workflowNodeUpdated, nextRun.toJson());
+      _emit(task.id, TaskEventType.statusChanged, task.status);
+      _notify();
+      return;
+    }
 
     task.status = TaskStatus.pending;
     task.error = null;
@@ -270,6 +297,60 @@ extension WorkflowQueue on TaskQueueService {
     _notify();
     _attemptNextExecution();
   });
+
+  /// Resets failed/cancelled workflow run and batch item states for a task retry
+  /// while preserving completed nodes and completed batch rows.
+  void _resetWorkflowRunForRetry(TaskItem pending) {
+    final run = pending.workflowRun;
+    if (run == null) return;
+    final nextNodes = <String, WorkflowNodeRunState>{
+      for (final entry in run.nodes.entries)
+        entry.key:
+            (entry.value.status == WorkflowNodeStatus.failed ||
+                entry.value.status == WorkflowNodeStatus.cancelled ||
+                entry.value.status == WorkflowNodeStatus.running ||
+                entry.value.status == WorkflowNodeStatus.pausedForReview)
+            ? entry.value.copyWith(
+                status: WorkflowNodeStatus.queued,
+                clearError: true,
+                clearPausedDraft: true,
+              )
+            : entry.value,
+    };
+    final nextBatchItems = [
+      for (final item in run.batchItems)
+        if (item.status == WorkflowRunStatus.completed)
+          item
+        else
+          item.copyWith(
+            status: WorkflowRunStatus.pending,
+            clearError: true,
+            nodes: {
+              for (final entry in item.nodes.entries)
+                entry.key:
+                    (entry.value.status == WorkflowNodeStatus.failed ||
+                        entry.value.status == WorkflowNodeStatus.cancelled ||
+                        entry.value.status == WorkflowNodeStatus.running ||
+                        entry.value.status == WorkflowNodeStatus.pausedForReview)
+                    ? entry.value.copyWith(
+                        status: WorkflowNodeStatus.queued,
+                        clearError: true,
+                        clearPausedDraft: true,
+                      )
+                    : entry.value,
+            },
+          ),
+    ];
+    final nextRun = run.copyWith(
+      status: WorkflowRunStatus.pending,
+      clearFinishedAt: true,
+      nodes: nextNodes,
+      batchItems: nextBatchItems,
+      clearActiveBatchIndex: true,
+    );
+    pending.parameters[WorkflowRunDocument.taskKey] = nextRun.toJson();
+    pending.progress = nextRun.progress;
+  }
 
   Future<void> _persistWorkflowRun(TaskItem task, WorkflowRunDocument run) async {
     task.parameters[WorkflowRunDocument.taskKey] = run.toJson();
@@ -287,7 +368,11 @@ extension WorkflowQueue on TaskQueueService {
     task.endTime = DateTime.now();
     task.addLog('Workflow cancelled while paused for review.');
     if (run != null) {
-      var next = run.copyWith(status: WorkflowRunStatus.cancelled, finishedAt: DateTime.now());
+      var next = run.copyWith(
+        status: WorkflowRunStatus.cancelled,
+        clearActiveBatchIndex: true,
+        finishedAt: DateTime.now(),
+      );
       for (final nodeId in run.nodeOrder) {
         final state = run.stateOf(nodeId);
         if (!state.isTerminal) {
@@ -299,6 +384,17 @@ extension WorkflowQueue on TaskQueueService {
             ),
           );
         }
+      }
+      if (run.isBatchRun) {
+        next = next.copyWith(
+          batchItems: [
+            for (final item in run.batchItems)
+              if (item.isTerminal)
+                item
+              else
+                item.copyWith(status: WorkflowRunStatus.cancelled, finishedAt: DateTime.now()),
+          ],
+        );
       }
       task.parameters[WorkflowRunDocument.taskKey] = next.toJson();
       await _db.saveWorkflowRun(next);
@@ -317,62 +413,137 @@ extension WorkflowQueue on TaskQueueService {
   /// Returns `true` when the run paused at a checkpoint (`pausedForReview`) so
   /// [_executeTask] leaves the task in [TaskStatus.awaitingRemote] instead of
   /// marking it completed.
+  WorkflowRunDocument _markWorkflowRunTerminal(
+    WorkflowRunDocument run,
+    WorkflowRunStatus status, {
+    String? errorMessage,
+  }) {
+    final now = DateTime.now();
+    final nodeStatus = status == WorkflowRunStatus.cancelled
+        ? WorkflowNodeStatus.cancelled
+        : WorkflowNodeStatus.failed;
+    var next = run.copyWith(status: status, clearActiveBatchIndex: true, finishedAt: now);
+    for (final nodeId in run.nodeOrder) {
+      final state = next.stateOf(nodeId);
+      if (!state.isTerminal) {
+        next = next.withNodeState(
+          state.copyWith(
+            status: nodeStatus,
+            clearPausedDraft: true,
+            errorMessage: errorMessage,
+            finishedAt: now,
+          ),
+        );
+      }
+    }
+    if (next.isBatchRun) {
+      next = next.copyWith(
+        batchItems: [
+          for (final item in next.batchItems)
+            if (item.isTerminal)
+              item
+            else
+              item.copyWith(status: status, errorMessage: errorMessage, finishedAt: now),
+        ],
+      );
+    }
+    return next;
+  }
+
   Future<bool> _executeWorkflowRunTask(TaskItem task) async {
     final cancelled = _cancellationProbe(task);
     final rawWorkflow = task.parameters[_workflowSnapshotKey];
     final initialRun = task.workflowRun;
     if (rawWorkflow is! Map || initialRun == null) {
+      if (initialRun != null) {
+        await _persistWorkflowRun(
+          task,
+          _markWorkflowRunTerminal(
+            initialRun,
+            WorkflowRunStatus.failed,
+            errorMessage: 'Workflow snapshot or run document is missing.',
+          ),
+        );
+      }
       throw StateError('Workflow snapshot or run document is missing.');
     }
 
-    final workflow = WorkflowDocument.fromJson(Map<String, dynamic>.from(rawWorkflow));
-    final validation = WorkflowValidator.validate(workflow);
-    if (!validation.isValid) {
-      throw StateError('Workflow graph is invalid.');
-    }
+    var latestRun = initialRun;
+    try {
+      final workflow = WorkflowDocument.fromJson(Map<String, dynamic>.from(rawWorkflow));
+      final validation = WorkflowValidator.validate(workflow);
+      if (!validation.isValid) {
+        throw StateError('Workflow graph is invalid.');
+      }
 
-    final outputDir = task.parameters[_workflowOutputDirKey] as String?;
-    final rawBatchRows = task.parameters[_workflowBatchRowsKey];
-    if (rawBatchRows is List && rawBatchRows.isNotEmpty) {
-      return _executeWorkflowBatchRunTask(
+      final outputDir = task.parameters[_workflowOutputDirKey] as String?;
+      final rawBatchRows = task.parameters[_workflowBatchRowsKey];
+      if (rawBatchRows is List && rawBatchRows.isNotEmpty) {
+        return await _executeWorkflowBatchRunTask(
+          task: task,
+          workflow: workflow,
+          initialRun: initialRun,
+          rawBatchRows: rawBatchRows,
+          skipPause: task.parameters[_workflowBatchSkipPauseKey] == true,
+          outputDir: outputDir,
+          cancelled: cancelled,
+          onLatestRun: (r) => latestRun = r,
+        );
+      }
+
+      final result = await _executeSingleWorkflowDag(
         task: task,
         workflow: workflow,
         initialRun: initialRun,
-        rawBatchRows: rawBatchRows,
-        skipPause: task.parameters[_workflowBatchSkipPauseKey] == true,
+        runIdOverride: initialRun.runId,
         outputDir: outputDir,
         cancelled: cancelled,
+        onRunProgress: (r) async {
+          latestRun = r;
+          await _persistWorkflowRun(task, r);
+        },
+        onStreamUpdate: (r) {
+          latestRun = r;
+          _emit(task.id, TaskEventType.workflowNodeUpdated, r.toJson());
+        },
       );
-    }
+      if (result.paused) {
+        final pausedRun = result.run.copyWith(status: WorkflowRunStatus.pausedForReview);
+        latestRun = pausedRun;
+        task.status = TaskStatus.awaitingRemote;
+        task.addLog('Workflow paused for user review.');
+        await _persistWorkflowRun(task, pausedRun);
+        _emit(task.id, TaskEventType.statusChanged, task.status);
+        _notify();
+        return true;
+      }
 
-    final result = await _executeSingleWorkflowDag(
-      task: task,
-      workflow: workflow,
-      initialRun: initialRun,
-      runIdOverride: initialRun.runId,
-      outputDir: outputDir,
-      cancelled: cancelled,
-      onRunProgress: (r) => _persistWorkflowRun(task, r),
-    );
-    if (result.paused) {
-      final pausedRun = result.run.copyWith(status: WorkflowRunStatus.pausedForReview);
-      task.status = TaskStatus.awaitingRemote;
-      task.addLog('Workflow paused for user review.');
-      await _persistWorkflowRun(task, pausedRun);
-      _emit(task.id, TaskEventType.statusChanged, task.status);
-      _notify();
-      return true;
+      final finalRun = result.run;
+      latestRun = finalRun;
+      await _persistWorkflowRun(task, finalRun);
+      if (finalRun.status == WorkflowRunStatus.failed) {
+        final firstError = finalRun.nodes.values.firstWhere(
+          (n) => n.status == WorkflowNodeStatus.failed,
+        );
+        throw StateError(firstError.errorMessage ?? 'Workflow failed.');
+      }
+      return false;
+    } on LLMCancelled {
+      final cancelledRun = _markWorkflowRunTerminal(latestRun, WorkflowRunStatus.cancelled);
+      await _persistWorkflowRun(task, cancelledRun);
+      rethrow;
+    } on Object catch (error) {
+      if (latestRun.status == WorkflowRunStatus.pending ||
+          latestRun.status == WorkflowRunStatus.running) {
+        final failedRun = _markWorkflowRunTerminal(
+          latestRun,
+          WorkflowRunStatus.failed,
+          errorMessage: error.toString(),
+        );
+        await _persistWorkflowRun(task, failedRun);
+      }
+      rethrow;
     }
-
-    final finalRun = result.run;
-    await _persistWorkflowRun(task, finalRun);
-    if (finalRun.status == WorkflowRunStatus.failed) {
-      final firstError = finalRun.nodes.values.firstWhere(
-        (n) => n.status == WorkflowNodeStatus.failed,
-      );
-      throw StateError(firstError.errorMessage ?? 'Workflow failed.');
-    }
-    return false;
   }
 
   Future<bool> _executeWorkflowBatchRunTask({
@@ -383,6 +554,7 @@ extension WorkflowQueue on TaskQueueService {
     required bool skipPause,
     required String? outputDir,
     required bool Function() cancelled,
+    required void Function(WorkflowRunDocument run) onLatestRun,
   }) async {
     final batchRows = [
       for (final item in rawBatchRows)
@@ -405,24 +577,36 @@ extension WorkflowQueue on TaskQueueService {
       batchItems: batchItems,
       clearFinishedAt: true,
     );
+    onLatestRun(run);
     await _persistWorkflowRun(task, run);
 
     // Track last completed row nodes so constant upstream nodes (e.g. fixed
-    // character portrait) hit cache across batch rows.
+    // character portrait) hit cache across batch rows. Never copy
+    // `manualOverrideLocked` across rows so row 0's lock cannot poison row 1..N.
     Map<String, WorkflowNodeRunState> cacheSeed = {
+      for (final entry in initialRun.nodes.entries)
+        if (entry.value.succeeded) entry.key: entry.value.copyWith(manualOverrideLocked: false),
       for (final item in batchItems)
         if (item.status == WorkflowRunStatus.completed ||
             item.status == WorkflowRunStatus.partialFailed)
-          ...item.nodes,
+          for (final entry in item.nodes.entries)
+            if (entry.value.succeeded) entry.key: entry.value.copyWith(manualOverrideLocked: false),
     };
 
-    var anyRowFailure = false;
+    var anyRowFailure = batchItems.any(
+      (i) => i.status == WorkflowRunStatus.failed || i.status == WorkflowRunStatus.partialFailed,
+    );
     var anyRowSuccess = batchItems.any(
       (i) => i.status == WorkflowRunStatus.completed || i.status == WorkflowRunStatus.partialFailed,
     );
 
     for (var i = 0; i < batchRows.length; i++) {
-      if (cancelled()) throw const LLMCancelled();
+      if (cancelled()) {
+        run = _markWorkflowRunTerminal(run, WorkflowRunStatus.cancelled);
+        onLatestRun(run);
+        await _persistWorkflowRun(task, run);
+        throw const LLMCancelled();
+      }
       final existingItem = batchItems[i];
       if (existingItem.isTerminal) continue;
 
@@ -454,6 +638,7 @@ extension WorkflowQueue on TaskQueueService {
         batchItems: batchItems,
         activeBatchIndex: i,
       );
+      onLatestRun(run);
       await _persistWorkflowRun(task, run);
 
       final rowInitialRun = WorkflowRunDocument(
@@ -477,7 +662,14 @@ extension WorkflowQueue on TaskQueueService {
           onRunProgress: (innerRun) async {
             batchItems[i] = batchItems[i].copyWith(nodes: innerRun.nodes);
             run = run.copyWith(nodes: innerRun.nodes, batchItems: batchItems, activeBatchIndex: i);
+            onLatestRun(run);
             await _persistWorkflowRun(task, run);
+          },
+          onStreamUpdate: (innerRun) {
+            batchItems[i] = batchItems[i].copyWith(nodes: innerRun.nodes);
+            run = run.copyWith(nodes: innerRun.nodes, batchItems: batchItems, activeBatchIndex: i);
+            onLatestRun(run);
+            _emit(task.id, TaskEventType.workflowNodeUpdated, run.toJson());
           },
         );
 
@@ -492,6 +684,7 @@ extension WorkflowQueue on TaskQueueService {
             batchItems: batchItems,
             activeBatchIndex: i,
           );
+          onLatestRun(run);
           task.status = TaskStatus.awaitingRemote;
           task.addLog('Workflow batch paused on row "${row.label}" for review.');
           await _persistWorkflowRun(task, run);
@@ -518,7 +711,8 @@ extension WorkflowQueue on TaskQueueService {
           cacheSeed = {
             ...cacheSeed,
             for (final entry in rowRun.nodes.entries)
-              if (entry.value.succeeded) entry.key: entry.value,
+              if (entry.value.succeeded)
+                entry.key: entry.value.copyWith(manualOverrideLocked: false),
           };
         }
       } on LLMCancelled {
@@ -526,11 +720,11 @@ extension WorkflowQueue on TaskQueueService {
           status: WorkflowRunStatus.cancelled,
           finishedAt: DateTime.now(),
         );
-        run = run.copyWith(
-          status: WorkflowRunStatus.cancelled,
-          batchItems: batchItems,
-          finishedAt: DateTime.now(),
+        run = _markWorkflowRunTerminal(
+          run.copyWith(batchItems: batchItems),
+          WorkflowRunStatus.cancelled,
         );
+        onLatestRun(run);
         await _persistWorkflowRun(task, run);
         rethrow;
       } on Object catch (error) {
@@ -545,6 +739,7 @@ extension WorkflowQueue on TaskQueueService {
       }
 
       run = run.copyWith(batchItems: batchItems);
+      onLatestRun(run);
       await _persistWorkflowRun(task, run);
     }
 
@@ -557,6 +752,7 @@ extension WorkflowQueue on TaskQueueService {
       clearActiveBatchIndex: true,
       finishedAt: DateTime.now(),
     );
+    onLatestRun(run);
     await _persistWorkflowRun(task, run);
 
     if (finalStatus == WorkflowRunStatus.failed) {
@@ -585,6 +781,7 @@ extension WorkflowQueue on TaskQueueService {
     required String? outputDir,
     required bool Function() cancelled,
     required Future<void> Function(WorkflowRunDocument run) onRunProgress,
+    void Function(WorkflowRunDocument run)? onStreamUpdate,
   }) async {
     final validation = WorkflowValidator.validate(workflow);
     var run = initialRun.copyWith(status: WorkflowRunStatus.running, clearFinishedAt: true);
@@ -594,33 +791,25 @@ extension WorkflowQueue on TaskQueueService {
     final resolvedHashes = <String, String>{};
     final models = await _db.getModels();
     final channels = await _db.getChannels();
-    final modelFingerprints = <String, String>{};
-    for (final node in workflow.nodes) {
-      if (node.type != WorkflowNodeType.llmPrompt &&
-          node.type != WorkflowNodeType.imageGenerate &&
-          node.type != WorkflowNodeType.imageProcess) {
-        continue;
-      }
-      final model = models.cast<LLMModel?>().firstWhere(
-        (m) =>
-            node.modelDbId != null ? m?.id == node.modelDbId : m?.modelId == node.modelIdFallback,
-        orElse: () => null,
-      );
-      if (model != null) {
-        final channel = channels.cast<LLMChannel?>().firstWhere(
-          (c) => c?.id == model.channelId,
-          orElse: () => null,
-        );
-        final route = channel == null ? null : RoutedChannel.forModel(channel, model);
-        modelFingerprints[node.id] =
-            '${model.id}:${model.modelId}:${channel?.id}:${route?.wireProtocol}';
-      }
-    }
+    final modelFingerprints = WorkflowSignature.computeModelFingerprints(
+      workflow: workflow,
+      models: models,
+      channels: channels,
+    );
 
     var stateChain = Future<void>.value();
     Future<void> updateNode(WorkflowNodeRunState state) {
       final op = stateChain.then((_) async {
-        run = run.withNodeState(state);
+        var next = run.withNodeState(state);
+        if (state.succeeded && next.forceRerunNodeIds.contains(state.nodeId)) {
+          next = next.copyWith(
+            forceRerunNodeIds: {
+              for (final id in next.forceRerunNodeIds)
+                if (id != state.nodeId) id,
+            },
+          );
+        }
+        run = next;
         await onRunProgress(run);
       });
       stateChain = op.then((_) {}, onError: (Object _, StackTrace _) {});
@@ -881,6 +1070,31 @@ extension WorkflowQueue on TaskQueueService {
               );
 
             case WorkflowNodeType.llmPrompt:
+              if (node.lockOverride && node.manualPromptOverride.trim().isNotEmpty) {
+                final overrideText = node.manualPromptOverride.trim();
+                final hash = sha256.convert(utf8.encode(overrideText)).toString();
+                resolvedHashes[nodeId] = hash;
+                await updateNode(
+                  prev.copyWith(
+                    status: WorkflowNodeStatus.completed,
+                    attempt: attempt,
+                    inputSignature: sig,
+                    artifact: WorkflowNodeArtifact(
+                      kind: 'text',
+                      text: overrideText,
+                      contentHash: hash,
+                      durationMs: 0,
+                    ),
+                    streamingText: overrideText,
+                    manualOverrideLocked: true,
+                    clearError: true,
+                    clearPausedDraft: true,
+                    startedAt: startedAt,
+                    finishedAt: DateTime.now(),
+                  ),
+                );
+                break;
+              }
               final baseInstruction = _collectTextInput(
                 workflow,
                 run,
@@ -916,7 +1130,11 @@ extension WorkflowQueue on TaskQueueService {
                   streamBuffer.write(chunk);
                   final current = run.stateOf(nodeId);
                   run = run.withNodeState(current.copyWith(streamingText: streamBuffer.toString()));
-                  _emit(task.id, TaskEventType.workflowNodeUpdated, run.toJson());
+                  if (onStreamUpdate != null) {
+                    onStreamUpdate(run);
+                  } else {
+                    _emit(task.id, TaskEventType.workflowNodeUpdated, run.toJson());
+                  }
                 },
                 onLog: (msg) => task.addLog(msg),
               );
@@ -974,6 +1192,7 @@ extension WorkflowQueue on TaskQueueService {
                   startedAt: startedAt,
                 ),
               );
+              final notifyGallery = _shouldNotifyGalleryForNode(workflow, nodeId);
               final result = await _workflowRunner.runImageGenerateNode(
                 runId: runIdOverride,
                 node: node,
@@ -985,7 +1204,7 @@ extension WorkflowQueue on TaskQueueService {
                 onImageSaved: (file) {
                   task.resultPaths.add(file.path);
                   _emit(task.id, TaskEventType.imageResult, file.path);
-                  onTaskCompleted?.call(file);
+                  if (notifyGallery) onTaskCompleted?.call(file);
                 },
                 onLog: (msg) => task.addLog(msg),
               );
@@ -1032,6 +1251,7 @@ extension WorkflowQueue on TaskQueueService {
                   startedAt: startedAt,
                 ),
               );
+              final notifyGallery = _shouldNotifyGalleryForNode(workflow, nodeId);
               final result = await _workflowRunner.runImageProcessNode(
                 runId: runIdOverride,
                 node: node,
@@ -1043,7 +1263,7 @@ extension WorkflowQueue on TaskQueueService {
                 onImageSaved: (file) {
                   task.resultPaths.add(file.path);
                   _emit(task.id, TaskEventType.imageResult, file.path);
-                  onTaskCompleted?.call(file);
+                  if (notifyGallery) onTaskCompleted?.call(file);
                 },
                 onLog: (msg) => task.addLog(msg),
               );
@@ -1264,7 +1484,13 @@ extension WorkflowQueue on TaskQueueService {
           }
         }
       } else {
-        final paths = art.imagePaths.where((p) => p.isNotEmpty);
+        final selected =
+            (srcNode?.type == WorkflowNodeType.imageProcess &&
+                edge.sourcePortId == 'image' &&
+                art.imagePaths.isNotEmpty)
+            ? [art.imagePaths.first]
+            : art.imagePaths;
+        final paths = selected.where((p) => p.isNotEmpty);
         final role = srcNode?.roleLabel.trim() ?? '';
         for (final _ in paths) {
           imageIndex++;
@@ -1275,5 +1501,19 @@ extension WorkflowQueue on TaskQueueService {
       }
     }
     return lines.join('\n');
+  }
+
+  /// Returns `false` only when [nodeId] feeds one or more `outputPreview`
+  /// nodes and ALL of them explicitly disable `autoSaveToGallery`.
+  bool _shouldNotifyGalleryForNode(WorkflowDocument workflow, String nodeId) {
+    final downstreamOutputs = <WorkflowNode>[];
+    for (final edge in workflow.outgoingEdges(nodeId)) {
+      final target = workflow.nodeById(edge.targetNodeId);
+      if (target != null && target.type == WorkflowNodeType.outputPreview) {
+        downstreamOutputs.add(target);
+      }
+    }
+    if (downstreamOutputs.isEmpty) return true;
+    return downstreamOutputs.any((n) => n.autoSaveToGallery);
   }
 }

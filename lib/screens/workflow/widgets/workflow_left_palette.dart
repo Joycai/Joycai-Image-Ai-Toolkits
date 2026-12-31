@@ -12,6 +12,7 @@ import '../../../services/workflow/workflow_validator.dart';
 import '../../../state/app_state.dart';
 import '../../../state/gallery_state.dart';
 import '../../../state/workflow_state.dart';
+import '../../../widgets/ui/app_dialog.dart';
 import '../../../widgets/ui/app_section_label.dart';
 import '../../../widgets/ui/app_segmented_control.dart';
 import '../nodes/workflow_node_card.dart';
@@ -222,7 +223,7 @@ class _AssetsTab extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(AppSpace.s16),
           child: Text(
-            l10n.workflowIssueMissingImage,
+            l10n.workflowAssetsEmpty,
             textAlign: TextAlign.center,
             style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
           ),
@@ -331,6 +332,7 @@ class _TemplatesTab extends StatelessWidget {
                 borderRadius: BorderRadius.circular(AppRadius.sm),
                 onTap: () async {
                   await workflowState.selectWorkflow(doc.id);
+                  if (!context.mounted) return;
                   onWorkflowSwitched();
                 },
                 child: Padding(
@@ -367,7 +369,26 @@ class _TemplatesTab extends StatelessWidget {
                           constraints: const BoxConstraints.tightFor(width: 28, height: 28),
                           padding: EdgeInsets.zero,
                           onPressed: () async {
+                            final confirmed = await showDialog<bool>(
+                              context: context,
+                              builder: (ctx) => AppDialog(
+                                title: l10n.workflowDeleteConfirmTitle,
+                                content: Text(l10n.workflowDeleteConfirmBody),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.pop(ctx, false),
+                                    child: Text(l10n.cancel),
+                                  ),
+                                  FilledButton(
+                                    onPressed: () => Navigator.pop(ctx, true),
+                                    child: Text(l10n.delete),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (confirmed != true) return;
                             await workflowState.deleteWorkflow(doc.id);
+                            if (!context.mounted) return;
                             onWorkflowSwitched();
                           },
                         ),
@@ -413,6 +434,7 @@ class _TemplatesTab extends StatelessWidget {
                     imageModels: appState.imageModels,
                     imageProcessModels: processModels,
                   );
+                  if (!context.mounted) return;
                   onWorkflowSwitched();
                 },
                 child: Padding(

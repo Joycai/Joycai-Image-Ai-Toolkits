@@ -41,9 +41,9 @@ class WorkflowCodec {
         'config': config,
       });
     }
-    final imageInputIds = <String>{
+    final nonImageInputIds = <String>{
       for (final node in doc.nodes)
-        if (node.type == WorkflowNodeType.imageInput) node.id,
+        if (node.type != WorkflowNodeType.imageInput) node.id,
     };
     final payload = {
       'exportType': exportType,
@@ -65,7 +65,7 @@ class WorkflowCodec {
                 'enabled': row.enabled,
                 'values': _stripSecrets({
                   for (final entry in row.values.entries)
-                    entry.key: imageInputIds.contains(entry.key) ? '' : entry.value,
+                    if (nonImageInputIds.contains(entry.key)) entry.key: entry.value,
                 }),
               },
           ],
@@ -81,6 +81,9 @@ class WorkflowCodec {
     }
     final map = Map<String, dynamic>.from(decoded);
     final version = (map['schemaVersion'] as num?)?.toInt() ?? 1;
+    if (version < 1) {
+      throw FormatException('Workflow schema v$version is invalid.');
+    }
     if (version > WorkflowDocument.currentSchemaVersion) {
       throw FormatException(
         'Workflow schema v$version is newer than supported v${WorkflowDocument.currentSchemaVersion}.',
@@ -90,9 +93,70 @@ class WorkflowCodec {
     if (rawNodes is! List) {
       throw const FormatException('Workflow JSON is missing "nodes".');
     }
+    final validTypes = {for (final t in WorkflowNodeType.values) t.name};
+    final seenNodeIds = <String>{};
+    final nonImageInputIds = <String>{};
+    for (final item in rawNodes) {
+      if (item is! Map) {
+        throw const FormatException('Workflow node entry must be an object.');
+      }
+      final nodeId = item['id']?.toString().trim() ?? '';
+      if (nodeId.isEmpty) {
+        throw const FormatException('Workflow node is missing a valid "id".');
+      }
+      if (!seenNodeIds.add(nodeId)) {
+        throw FormatException('Duplicate workflow node id "$nodeId".');
+      }
+      final typeName = item['type']?.toString() ?? '';
+      if (!validTypes.contains(typeName)) {
+        throw FormatException('Unknown workflow node type "$typeName".');
+      }
+      if (typeName != WorkflowNodeType.imageInput.name) {
+        nonImageInputIds.add(nodeId);
+      }
+    }
+    final rawEdges = map['edges'];
+    if (rawEdges is List) {
+      final seenEdgeIds = <String>{};
+      for (final item in rawEdges) {
+        if (item is! Map) {
+          throw const FormatException('Workflow edge entry must be an object.');
+        }
+        final edgeId = item['id']?.toString().trim() ?? '';
+        if (edgeId.isEmpty) {
+          throw const FormatException('Workflow edge is missing a valid "id".');
+        }
+        if (!seenEdgeIds.add(edgeId)) {
+          throw FormatException('Duplicate workflow edge id "$edgeId".');
+        }
+      }
+    }
+
+    final sanitizedMap = Map<String, dynamic>.of(map);
+    if (map['batch'] is Map) {
+      final rawBatch = Map<String, dynamic>.from(map['batch'] as Map);
+      final rawRows = rawBatch['rows'];
+      if (rawRows is List) {
+        rawBatch['rows'] = [
+          for (final item in rawRows)
+            if (item is Map)
+              {
+                ...Map<String, dynamic>.from(item),
+                'values': item['values'] is Map
+                    ? _stripSecrets({
+                        for (final entry in (item['values'] as Map).entries)
+                          if (nonImageInputIds.contains(entry.key.toString()))
+                            entry.key.toString(): entry.value,
+                      })
+                    : <String, dynamic>{},
+              },
+        ];
+      }
+      sanitizedMap['batch'] = rawBatch;
+    }
 
     final doc = WorkflowDocument.fromJson({
-      ...map,
+      ...sanitizedMap,
       'id': _uuid.v4(),
       'createdAt': DateTime.now().toIso8601String(),
       'updatedAt': DateTime.now().toIso8601String(),
@@ -104,9 +168,13 @@ class WorkflowCodec {
 
   static WorkflowNode _resolveImportedNode(WorkflowNode node, List<LLMModel> models) {
     final cleaned = _stripSecrets(node.config);
+    if (node.type == WorkflowNodeType.imageInput) {
+      cleaned['imagePath'] = '';
+    }
     if (node.type == WorkflowNodeType.llmPrompt ||
         node.type == WorkflowNodeType.imageGenerate ||
         node.type == WorkflowNodeType.imageProcess) {
+      cleaned.remove('modelDbId');
       final fallback = node.modelIdFallback;
       if (fallback.isNotEmpty) {
         final match = models.cast<LLMModel?>().firstWhere(
@@ -121,21 +189,22 @@ class WorkflowCodec {
     return node.copyWith(config: cleaned);
   }
 
+  static dynamic _stripSecretsValue(dynamic value) {
+    if (value is Map) {
+      return _stripSecrets({for (final sub in value.entries) sub.key.toString(): sub.value});
+    }
+    if (value is List) {
+      return [for (final item in value) _stripSecretsValue(item)];
+    }
+    return value;
+  }
+
   static Map<String, dynamic> _stripSecrets(Map<String, dynamic> source) {
     final out = <String, dynamic>{};
     for (final entry in source.entries) {
       final lower = entry.key.toLowerCase();
       if (_secretKeyHints.any(lower.contains)) continue;
-      final value = entry.value;
-      if (value is Map) {
-        out[entry.key] = _stripSecrets({
-          for (final sub in value.entries) sub.key.toString(): sub.value,
-        });
-      } else if (value is List) {
-        out[entry.key] = List<dynamic>.of(value);
-      } else {
-        out[entry.key] = value;
-      }
+      out[entry.key] = _stripSecretsValue(entry.value);
     }
     return out;
   }

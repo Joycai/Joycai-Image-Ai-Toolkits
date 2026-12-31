@@ -10,6 +10,7 @@ import '../llm/model_routes.dart';
 
 enum WorkflowValidationCode {
   emptyWorkflow,
+  duplicateNodeId,
   cycleDetected,
   danglingEdge,
   incompatiblePort,
@@ -167,11 +168,22 @@ class WorkflowValidator {
       return WorkflowValidationResult(issues: issues);
     }
 
-    final nodeById = <String, WorkflowNode>{for (final n in doc.nodes) n.id: n};
+    final nodeById = <String, WorkflowNode>{};
+    final duplicateIds = <String>{};
+    for (final n in doc.nodes) {
+      if (nodeById.containsKey(n.id)) {
+        duplicateIds.add(n.id);
+        issues.add(
+          WorkflowValidationIssue(code: WorkflowValidationCode.duplicateNodeId, nodeId: n.id),
+        );
+      } else {
+        nodeById[n.id] = n;
+      }
+    }
 
     // Validate edges first.
-    final adjacency = <String, Set<String>>{for (final n in doc.nodes) n.id: <String>{}};
-    final inDegree = <String, int>{for (final n in doc.nodes) n.id: 0};
+    final adjacency = <String, Set<String>>{for (final n in nodeById.values) n.id: <String>{}};
+    final inDegree = <String, int>{for (final n in nodeById.values) n.id: 0};
 
     for (final edge in doc.edges) {
       final src = nodeById[edge.sourceNodeId];
@@ -216,10 +228,11 @@ class WorkflowValidator {
     }
 
     // Kahn topological wave sort.
+    final uniqueNodes = nodeById.values.toList();
     final waves = <List<String>>[];
     final topoOrder = <String>[];
     var currentWave = [
-      for (final node in doc.nodes)
+      for (final node in uniqueNodes)
         if ((inDegree[node.id] ?? 0) == 0) node.id,
     ];
     while (currentWave.isNotEmpty) {
@@ -236,8 +249,8 @@ class WorkflowValidator {
       currentWave = nextWave;
     }
 
-    if (topoOrder.length != doc.nodes.length) {
-      final cycleNodes = doc.nodes.map((n) => n.id).where((id) => !topoOrder.contains(id));
+    if (topoOrder.length != uniqueNodes.length) {
+      final cycleNodes = uniqueNodes.map((n) => n.id).where((id) => !topoOrder.contains(id));
       for (final id in cycleNodes) {
         issues.add(WorkflowValidationIssue(code: WorkflowValidationCode.cycleDetected, nodeId: id));
       }

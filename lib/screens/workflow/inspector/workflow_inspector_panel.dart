@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 
 import '../../../core/app_semantic_colors.dart';
@@ -23,6 +24,7 @@ import '../../../widgets/ui/app_dropdown.dart';
 import '../../../widgets/ui/app_field_size.dart';
 import '../../../widgets/ui/app_section_label.dart';
 import '../../../widgets/ui/app_segmented_control.dart';
+import '../../../widgets/ui/app_snackbar.dart';
 import '../../../widgets/ui/app_switch.dart';
 import '../../../widgets/ui/app_text_field.dart';
 import '../../workbench/widgets/generation_params/generation_param_panel.dart';
@@ -31,6 +33,27 @@ import '../../workbench/widgets/preview/media_preview_dialog.dart';
 import '../nodes/workflow_node_card.dart';
 import 'workflow_batch_panel.dart';
 import 'workflow_port_binding_section.dart';
+
+/// Localized label for a [WorkflowRunStatus] value.
+String workflowRunStatusLabel(AppLocalizations l10n, WorkflowRunStatus status) => switch (status) {
+  WorkflowRunStatus.pending => l10n.workflowStatusQueued,
+  WorkflowRunStatus.running => l10n.workflowStatusRunning,
+  WorkflowRunStatus.pausedForReview => l10n.workflowStatusPausedForReview,
+  WorkflowRunStatus.completed => l10n.workflowStatusCompleted,
+  WorkflowRunStatus.partialFailed => l10n.workflowRunStatusPartialFailed,
+  WorkflowRunStatus.failed => l10n.workflowStatusFailed,
+  WorkflowRunStatus.cancelled => l10n.workflowStatusCancelled,
+};
+
+void _syncController(TextEditingController ctrl, String nextText) {
+  if (ctrl.text == nextText) return;
+  final sel = ctrl.selection;
+  final offset = sel.isValid ? sel.baseOffset.clamp(0, nextText.length) : nextText.length;
+  ctrl.value = TextEditingValue(
+    text: nextText,
+    selection: TextSelection.collapsed(offset: offset),
+  );
+}
 
 /// Opaque right-hand inspector for either the selected node or the workflow overview.
 class WorkflowInspectorPanel extends StatelessWidget {
@@ -42,6 +65,7 @@ class WorkflowInspectorPanel extends StatelessWidget {
     required this.onImportJson,
     this.overviewTab = 0,
     this.onOverviewTabChanged,
+    this.onClose,
   });
 
   final WorkflowState workflowState;
@@ -50,6 +74,7 @@ class WorkflowInspectorPanel extends StatelessWidget {
   final VoidCallback onImportJson;
   final int overviewTab;
   final ValueChanged<int>? onOverviewTabChanged;
+  final VoidCallback? onClose;
 
   @override
   Widget build(BuildContext context) {
@@ -67,6 +92,7 @@ class WorkflowInspectorPanel extends StatelessWidget {
               workflow: workflow,
               node: selectedNode,
               workflowState: workflowState,
+              onClose: onClose,
             )
           : _WorkflowOverviewInspector(
               workflow: workflow,
@@ -87,11 +113,13 @@ class _NodeInspector extends StatefulWidget {
     required this.workflow,
     required this.node,
     required this.workflowState,
+    this.onClose,
   });
 
   final WorkflowDocument workflow;
   final WorkflowNode node;
   final WorkflowState workflowState;
+  final VoidCallback? onClose;
 
   @override
   State<_NodeInspector> createState() => _NodeInspectorState();
@@ -121,8 +149,10 @@ class _NodeInspectorState extends State<_NodeInspector> {
     _processSubjectsCtrl = TextEditingController(text: widget.node.processSubjects.join('\n'));
     _processCorrectionCtrl = TextEditingController(text: widget.node.processCorrection);
     final runState = widget.workflowState.activeRun?.stateOf(widget.node.id);
-    final initialDraft =
-        runState?.pausedPromptDraft ?? runState?.artifact?.text ?? widget.node.manualPromptOverride;
+    final override = widget.node.manualPromptOverride;
+    final initialDraft = override.isNotEmpty
+        ? override
+        : (runState?.pausedPromptDraft ?? runState?.artifact?.text ?? '');
     _lastSyncedDraft = initialDraft;
     _reviewDraftCtrl = TextEditingController(text: initialDraft);
   }
@@ -130,12 +160,22 @@ class _NodeInspectorState extends State<_NodeInspector> {
   @override
   void didUpdateWidget(_NodeInspector oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _syncController(_titleCtrl, widget.node.title);
+    _syncController(_textCtrl, widget.node.text);
+    _syncController(_systemPromptCtrl, widget.node.systemPrompt);
+    _syncController(_roleCtrl, widget.node.roleLabel);
+    _syncController(_aliasCtrl, widget.node.alias);
+    _syncController(_processSubjectCtrl, widget.node.processSubject);
+    _syncController(_processSubjectsCtrl, widget.node.processSubjects.join('\n'));
+    _syncController(_processCorrectionCtrl, widget.node.processCorrection);
     final runState = widget.workflowState.activeRun?.stateOf(widget.node.id);
-    final latestDraft =
-        runState?.pausedPromptDraft ?? runState?.artifact?.text ?? widget.node.manualPromptOverride;
-    if (latestDraft != _lastSyncedDraft && latestDraft.isNotEmpty) {
+    final override = widget.node.manualPromptOverride;
+    final latestDraft = override.isNotEmpty
+        ? override
+        : (runState?.pausedPromptDraft ?? runState?.artifact?.text ?? '');
+    if (latestDraft != _lastSyncedDraft) {
       _lastSyncedDraft = latestDraft;
-      _reviewDraftCtrl.text = latestDraft;
+      _syncController(_reviewDraftCtrl, latestDraft);
     }
   }
 
@@ -180,7 +220,13 @@ class _NodeInspectorState extends State<_NodeInspector> {
               tooltip: l10n.close,
               constraints: const BoxConstraints.tightFor(width: 28, height: 28),
               padding: EdgeInsets.zero,
-              onPressed: widget.workflowState.clearSelection,
+              onPressed: () {
+                if (widget.onClose != null) {
+                  widget.onClose!();
+                } else {
+                  widget.workflowState.clearSelection();
+                }
+              },
             ),
           ],
         ),
@@ -198,12 +244,28 @@ class _NodeInspectorState extends State<_NodeInspector> {
             OutlinedButton.icon(
               icon: const Icon(Icons.play_arrow_outlined, size: AppSize.iconSm),
               label: Text(l10n.workflowRunNodeOnly),
-              onPressed: () => widget.workflowState.runNodeOnly(node.id),
+              onPressed: () async {
+                try {
+                  await widget.workflowState.runNodeOnly(node.id);
+                } catch (error) {
+                  if (context.mounted) {
+                    AppSnackBar.error(context, error.toString());
+                  }
+                }
+              },
             ),
             OutlinedButton.icon(
               icon: const Icon(Icons.double_arrow_outlined, size: AppSize.iconSm),
               label: Text(l10n.workflowRunDownstream),
-              onPressed: () => widget.workflowState.runFromNodeDownstream(node.id),
+              onPressed: () async {
+                try {
+                  await widget.workflowState.runFromNodeDownstream(node.id);
+                } catch (error) {
+                  if (context.mounted) {
+                    AppSnackBar.error(context, error.toString());
+                  }
+                }
+              },
             ),
             TextButton.icon(
               icon: Icon(Icons.delete_outline, size: AppSize.iconSm, color: scheme.error),
@@ -262,9 +324,12 @@ class _NodeInspectorState extends State<_NodeInspector> {
             icon: const Icon(Icons.folder_open_outlined, size: AppSize.iconMd),
             label: Text(l10n.workflowPickImage),
             onPressed: () async {
+              final capturedWorkflowId = widget.workflow.id;
               final result = await FilePicker.pickFiles(type: FileType.image);
               final path = result.firstOrNull?.path;
-              if (path != null && path.isNotEmpty) {
+              if (path != null &&
+                  path.isNotEmpty &&
+                  widget.workflowState.activeWorkflow?.id == capturedWorkflowId) {
                 widget.workflowState.updateNodeConfig(node.id, {'imagePath': path});
               }
             },
@@ -774,6 +839,12 @@ class _MuxRoleRowState extends State<_MuxRoleRow> {
   }
 
   @override
+  void didUpdateWidget(_MuxRoleRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncController(_ctrl, widget.note);
+  }
+
+  @override
   void dispose() {
     _ctrl.dispose();
     super.dispose();
@@ -781,6 +852,7 @@ class _MuxRoleRowState extends State<_MuxRoleRow> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     return Container(
@@ -809,7 +881,7 @@ class _MuxRoleRowState extends State<_MuxRoleRow> {
               if (widget.total > 1) ...[
                 IconButton(
                   icon: const Icon(Icons.arrow_upward, size: AppSize.iconSm),
-                  tooltip: 'Up',
+                  tooltip: l10n.moveUp,
                   visualDensity: VisualDensity.compact,
                   constraints: const BoxConstraints.tightFor(width: 22, height: 22),
                   padding: EdgeInsets.zero,
@@ -817,7 +889,7 @@ class _MuxRoleRowState extends State<_MuxRoleRow> {
                 ),
                 IconButton(
                   icon: const Icon(Icons.arrow_downward, size: AppSize.iconSm),
-                  tooltip: 'Down',
+                  tooltip: l10n.moveDown,
                   visualDensity: VisualDensity.compact,
                   constraints: const BoxConstraints.tightFor(width: 22, height: 22),
                   padding: EdgeInsets.zero,
@@ -881,7 +953,7 @@ class _OutputItemCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  modelLabel.isNotEmpty ? modelLabel : path.split('/').last,
+                  modelLabel.isNotEmpty ? modelLabel : p.basename(path),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w500),
@@ -1030,9 +1102,7 @@ class _WorkflowOverviewInspectorState extends State<_WorkflowOverviewInspector> 
   @override
   void didUpdateWidget(_WorkflowOverviewInspector oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.workflow.id != widget.workflow.id) {
-      _nameCtrl.text = widget.workflow.name;
-    }
+    _syncController(_nameCtrl, widget.workflow.name);
   }
 
   @override
@@ -1043,6 +1113,7 @@ class _WorkflowOverviewInspectorState extends State<_WorkflowOverviewInspector> 
 
   String _issueText(AppLocalizations l10n, WorkflowValidationCode code) => switch (code) {
     WorkflowValidationCode.emptyWorkflow => l10n.workflowIssueEmpty,
+    WorkflowValidationCode.duplicateNodeId => l10n.workflowIssueDuplicateNodeId,
     WorkflowValidationCode.cycleDetected => l10n.workflowIssueCycle,
     WorkflowValidationCode.danglingEdge => l10n.workflowIssueDangling,
     WorkflowValidationCode.incompatiblePort => l10n.workflowIssueIncompatible,
@@ -1203,7 +1274,7 @@ class _WorkflowOverviewInspectorState extends State<_WorkflowOverviewInspector> 
                     children: [
                       Expanded(
                         child: Text(
-                          run.status.name,
+                          workflowRunStatusLabel(l10n, run.status),
                           style: textTheme.labelSmall?.copyWith(fontWeight: FontWeight.w600),
                         ),
                       ),

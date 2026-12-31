@@ -68,9 +68,11 @@ class WorkflowNodeCard extends StatelessWidget {
     required this.onHeaderPanStart,
     required this.onHeaderPanUpdate,
     required this.onHeaderPanEnd,
+    this.onHeaderPanCancel,
     required this.onOutputPortPanStart,
     required this.onOutputPortPanUpdate,
     required this.onOutputPortPanEnd,
+    this.onOutputPortPanCancel,
     this.highlightedInputPortId,
     this.invalidInputPortId,
     this.onApprovePaused,
@@ -87,9 +89,11 @@ class WorkflowNodeCard extends StatelessWidget {
   final GestureDragStartCallback onHeaderPanStart;
   final GestureDragUpdateCallback onHeaderPanUpdate;
   final GestureDragEndCallback onHeaderPanEnd;
+  final VoidCallback? onHeaderPanCancel;
   final void Function(WorkflowPortSpec port, DragStartDetails details) onOutputPortPanStart;
   final void Function(WorkflowPortSpec port, DragUpdateDetails details) onOutputPortPanUpdate;
   final void Function(WorkflowPortSpec port, DragEndDetails details) onOutputPortPanEnd;
+  final void Function(WorkflowPortSpec port)? onOutputPortPanCancel;
   final String? highlightedInputPortId;
   final String? invalidInputPortId;
   final VoidCallback? onApprovePaused;
@@ -112,59 +116,64 @@ class WorkflowNodeCard extends StatelessWidget {
         : scheme.outlineVariant;
     final borderWidth = selected || isPaused || hasError ? 1.8 : 1.0;
 
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: WorkflowNodeMetrics.nodeWidth,
-        height: WorkflowNodeMetrics.totalHeightFor(node.type),
-        decoration: BoxDecoration(
-          color: scheme.surface,
-          borderRadius: BorderRadius.circular(AppRadius.control),
-          border: Border.all(color: borderColor, width: borderWidth),
-          boxShadow: selected
-              ? [BoxShadow(color: scheme.accentRing, blurRadius: 10, spreadRadius: 1)]
-              : scheme.shadowResting,
-        ),
-        clipBehavior: Clip.none,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _NodeHeader(
-              node: node,
-              runState: runState,
-              dirty: dirty,
-              onPanStart: onHeaderPanStart,
-              onPanUpdate: onHeaderPanUpdate,
-              onPanEnd: onHeaderPanEnd,
-            ),
-            if (node.inputPorts.isNotEmpty || node.outputPorts.isNotEmpty)
-              _PortsStrip(
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: WorkflowNodeMetrics.portHitPadding),
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          width: WorkflowNodeMetrics.nodeWidth,
+          height: WorkflowNodeMetrics.totalHeightFor(node.type),
+          decoration: BoxDecoration(
+            color: scheme.surface,
+            borderRadius: BorderRadius.circular(AppRadius.control),
+            border: Border.all(color: borderColor, width: borderWidth),
+            boxShadow: selected
+                ? [BoxShadow(color: scheme.accentRing, blurRadius: 10, spreadRadius: 1)]
+                : scheme.shadowResting,
+          ),
+          clipBehavior: Clip.none,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _NodeHeader(
                 node: node,
-                highlightedInputPortId: highlightedInputPortId,
-                invalidInputPortId: invalidInputPortId,
-                onOutputPortPanStart: onOutputPortPanStart,
-                onOutputPortPanUpdate: onOutputPortPanUpdate,
-                onOutputPortPanEnd: onOutputPortPanEnd,
+                runState: runState,
+                dirty: dirty,
+                onPanStart: onHeaderPanStart,
+                onPanUpdate: onHeaderPanUpdate,
+                onPanEnd: onHeaderPanEnd,
+                onPanCancel: onHeaderPanCancel,
               ),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpace.s10,
-                  AppSpace.s4,
-                  AppSpace.s10,
-                  AppSpace.s6,
-                ),
-                child: _NodeBody(
+              if (node.inputPorts.isNotEmpty || node.outputPorts.isNotEmpty)
+                _PortsStrip(
                   node: node,
-                  runState: runState,
-                  modelLabel: modelLabel,
-                  l10n: l10n,
-                  onApprovePaused: onApprovePaused,
-                  onRetryNode: onRetryNode,
+                  highlightedInputPortId: highlightedInputPortId,
+                  invalidInputPortId: invalidInputPortId,
+                  onOutputPortPanStart: onOutputPortPanStart,
+                  onOutputPortPanUpdate: onOutputPortPanUpdate,
+                  onOutputPortPanEnd: onOutputPortPanEnd,
+                  onOutputPortPanCancel: onOutputPortPanCancel,
+                ),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpace.s10,
+                    AppSpace.s4,
+                    AppSpace.s10,
+                    AppSpace.s6,
+                  ),
+                  child: _NodeBody(
+                    node: node,
+                    runState: runState,
+                    modelLabel: modelLabel,
+                    l10n: l10n,
+                    onApprovePaused: onApprovePaused,
+                    onRetryNode: onRetryNode,
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -179,6 +188,7 @@ class _NodeHeader extends StatelessWidget {
     required this.onPanStart,
     required this.onPanUpdate,
     required this.onPanEnd,
+    this.onPanCancel,
   });
 
   final WorkflowNode node;
@@ -187,6 +197,7 @@ class _NodeHeader extends StatelessWidget {
   final GestureDragStartCallback onPanStart;
   final GestureDragUpdateCallback onPanUpdate;
   final GestureDragEndCallback onPanEnd;
+  final VoidCallback? onPanCancel;
 
   @override
   Widget build(BuildContext context) {
@@ -209,6 +220,12 @@ class _NodeHeader extends StatelessWidget {
         bg: semantic.warningContainer,
         fg: semantic.onWarningContainer,
       );
+    } else if (dirty && runState.succeeded) {
+      badge = _StatusPill(
+        label: l10n.workflowDirtyBadge,
+        bg: semantic.warningContainer,
+        fg: semantic.onWarningContainer,
+      );
     } else if (status == WorkflowNodeStatus.cached) {
       badge = _StatusPill(
         label: l10n.workflowStatusCached,
@@ -227,12 +244,6 @@ class _NodeHeader extends StatelessWidget {
         bg: scheme.errorContainer,
         fg: scheme.onErrorContainer,
       );
-    } else if (dirty && status != WorkflowNodeStatus.idle) {
-      badge = _StatusPill(
-        label: l10n.workflowDirtyBadge,
-        bg: scheme.surfaceContainerHighest,
-        fg: scheme.onSurfaceVariant,
-      );
     }
 
     return GestureDetector(
@@ -240,6 +251,7 @@ class _NodeHeader extends StatelessWidget {
       onPanStart: onPanStart,
       onPanUpdate: onPanUpdate,
       onPanEnd: onPanEnd,
+      onPanCancel: onPanCancel,
       child: Container(
         height: WorkflowNodeMetrics.headerHeight,
         padding: const EdgeInsets.symmetric(horizontal: AppSpace.s10),
@@ -307,6 +319,7 @@ class _PortsStrip extends StatelessWidget {
     required this.onOutputPortPanStart,
     required this.onOutputPortPanUpdate,
     required this.onOutputPortPanEnd,
+    this.onOutputPortPanCancel,
   });
 
   final WorkflowNode node;
@@ -315,6 +328,7 @@ class _PortsStrip extends StatelessWidget {
   final void Function(WorkflowPortSpec port, DragStartDetails details) onOutputPortPanStart;
   final void Function(WorkflowPortSpec port, DragUpdateDetails details) onOutputPortPanUpdate;
   final void Function(WorkflowPortSpec port, DragEndDetails details) onOutputPortPanEnd;
+  final void Function(WorkflowPortSpec port)? onOutputPortPanCancel;
 
   @override
   Widget build(BuildContext context) {
@@ -376,6 +390,9 @@ class _PortsStrip extends StatelessWidget {
                             onPanStart: (d) => onOutputPortPanStart(outputs[i], d),
                             onPanUpdate: (d) => onOutputPortPanUpdate(outputs[i], d),
                             onPanEnd: (d) => onOutputPortPanEnd(outputs[i], d),
+                            onPanCancel: onOutputPortPanCancel == null
+                                ? null
+                                : () => onOutputPortPanCancel!(outputs[i]),
                             child: WorkflowPortAnchor(portType: outputs[i].type),
                           ),
                         ),

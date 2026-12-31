@@ -16,7 +16,6 @@ import '../../core/video_magic.dart';
 import '../../models/image_decomposition_task_data.dart';
 import '../../models/image_layer.dart';
 import '../../models/image_processing.dart';
-import '../../models/llm_channel.dart';
 import '../../models/llm_model.dart';
 import '../../models/prompt.dart';
 import '../../models/task_item.dart';
@@ -235,7 +234,8 @@ class TaskQueueService extends ChangeNotifier {
             task.operationName != null ||
             task.parameters['_privateMediaVersion'] == 1 ||
             task.type == TaskType.aiRename ||
-            task.type == TaskType.imageDownload) {
+            task.type == TaskType.imageDownload ||
+            task.type == TaskType.workflowRun) {
           continue;
         }
         try {
@@ -461,6 +461,10 @@ class TaskQueueService extends ChangeNotifier {
       await _cancelPausedWorkflowTask(task);
       return;
     }
+    if (task.type == TaskType.workflowRun && task.status == TaskStatus.pending) {
+      await _cancelPausedWorkflowTask(task);
+      return;
+    }
     final run = _taskRuns[taskId];
     if (run?.finishing == true ||
         (task.status != TaskStatus.pending && task.status != TaskStatus.processing)) {
@@ -537,6 +541,10 @@ class TaskQueueService extends ChangeNotifier {
           // its job (see TaskRepository.cleanupStuckTasks), or the user asking for
           // exactly that ([resumeVideoJob]).
           await _requeue(task, (pending) {
+            if (pending.type == TaskType.workflowRun) {
+              _resetWorkflowRunForRetry(pending);
+              return;
+            }
             if (pending.operationName == null && pending.type != TaskType.videoGenerate) return;
             pending.parameters.remove(_videoJobOriginKey);
             pending.parameters.remove('video_usage_row_id');
@@ -561,6 +569,9 @@ class TaskQueueService extends ChangeNotifier {
     prepare(pending);
     _prepareRequeue(pending);
     await _db.saveTask(pending);
+    if (pending.type == TaskType.workflowRun && pending.workflowRun != null) {
+      await _db.saveWorkflowRun(pending.workflowRun!);
+    }
     task
       ..status = pending.status
       ..logs = pending.logs
@@ -574,6 +585,9 @@ class TaskQueueService extends ChangeNotifier {
     task.parameters
       ..clear()
       ..addAll(pending.parameters);
+    if (task.type == TaskType.workflowRun && task.workflowRun != null) {
+      _emit(task.id, TaskEventType.workflowNodeUpdated, task.workflowRun!.toJson());
+    }
     _notify();
     _attemptNextExecution();
   }
@@ -636,7 +650,9 @@ class TaskQueueService extends ChangeNotifier {
       final run = _TaskRun();
       _taskRuns[nextTask.id] = run;
       _runningCount++;
-      if (nextTask.type != TaskType.imageDecomposition) _startProgressTimer();
+      if (nextTask.type != TaskType.imageDecomposition && nextTask.type != TaskType.workflowRun) {
+        _startProgressTimer();
+      }
       unawaited(_executeTask(nextTask, run));
     }
   }

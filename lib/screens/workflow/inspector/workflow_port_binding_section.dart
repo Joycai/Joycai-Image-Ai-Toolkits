@@ -107,18 +107,7 @@ class _InputPortBindingCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              WorkflowPortChip(portType: port.type),
-              const SizedBox(width: AppSpace.s6),
-              Expanded(
-                child: Text(
-                  port.id,
-                  style: textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
-                ),
-              ),
-            ],
-          ),
+          Row(children: [WorkflowPortChip(portType: port.type)]),
           if (incoming.isNotEmpty) ...[
             const SizedBox(height: AppSpace.s6),
             for (final (index, edge) in incoming.indexed)
@@ -154,7 +143,7 @@ class _InputPortBindingCard extends StatelessWidget {
                     if (port.multiInput && incoming.length > 1) ...[
                       IconButton(
                         icon: const Icon(Icons.arrow_upward, size: AppSize.iconSm),
-                        tooltip: 'Up',
+                        tooltip: l10n.moveUp,
                         visualDensity: VisualDensity.compact,
                         constraints: const BoxConstraints.tightFor(width: 22, height: 22),
                         padding: EdgeInsets.zero,
@@ -169,7 +158,7 @@ class _InputPortBindingCard extends StatelessWidget {
                       ),
                       IconButton(
                         icon: const Icon(Icons.arrow_downward, size: AppSize.iconSm),
-                        tooltip: 'Down',
+                        tooltip: l10n.moveDown,
                         visualDensity: VisualDensity.compact,
                         constraints: const BoxConstraints.tightFor(width: 22, height: 22),
                         padding: EdgeInsets.zero,

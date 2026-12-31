@@ -10,7 +10,7 @@ Future<({List<String> images, Map<String, dynamic> parameters})> snapshotTaskMed
   TaskType type, {
   PersistentMediaService? storage,
 }) async {
-  if (type == TaskType.aiRename || type == TaskType.imageDownload) {
+  if (type == TaskType.aiRename || type == TaskType.imageDownload || type == TaskType.workflowRun) {
     return (images: List.of(images), parameters: Map.of(parameters));
   }
   const singles = ['sourceVideoPath', 'firstFramePath', 'lastFramePath'];

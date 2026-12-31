@@ -184,7 +184,11 @@ class WorkflowCanvasToolbar extends StatelessWidget {
                 }
               },
               itemBuilder: (_) => [
-                PopupMenuItem(value: 'force', child: Text(l10n.workflowForceRerun)),
+                PopupMenuItem(
+                  value: 'force',
+                  enabled: workflow != null && issueCount == 0 && !isRunning && !isPaused,
+                  child: Text(l10n.workflowForceRerun),
+                ),
                 PopupMenuItem(value: 'export', child: Text(l10n.workflowExportJson)),
                 PopupMenuItem(value: 'import', child: Text(l10n.workflowImportJson)),
               ],
@@ -230,7 +234,7 @@ class WorkflowZoomBar extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          AppIconButton(icon: Icons.remove, tooltip: '-', onPressed: onZoomOut),
+          AppIconButton(icon: Icons.remove, tooltip: l10n.workflowZoomOut, onPressed: onZoomOut),
           ValueListenableBuilder<double>(
             valueListenable: controller.scale,
             builder: (context, scale, _) => SizedBox(
@@ -242,7 +246,7 @@ class WorkflowZoomBar extends StatelessWidget {
               ),
             ),
           ),
-          AppIconButton(icon: Icons.add, tooltip: '+', onPressed: onZoomIn),
+          AppIconButton(icon: Icons.add, tooltip: l10n.workflowZoomIn, onPressed: onZoomIn),
           const SizedBox(width: AppSpace.s4),
           AppIconButton(
             icon: Icons.fit_screen_outlined,
