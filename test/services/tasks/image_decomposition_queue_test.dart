@@ -904,6 +904,17 @@ void main() {
 
     final slot1Entered = Completer<void>();
     final releaseSlot1 = Completer<void>();
+    final failureSaved = Completer<void>();
+    void observeFailure() {
+      if (!failureSaved.isCompleted &&
+          queue.queue.singleOrNull?.decomposition?.steps.first.status ==
+              DecompositionStepStatus.failed) {
+        failureSaved.complete();
+      }
+    }
+
+    queue.addListener(observeFailure);
+    addTearDown(() => queue.removeListener(observeFailure));
     var failSlot0 = true;
 
     fixture.service.onProcess = (target) async {
@@ -934,7 +945,7 @@ void main() {
     );
 
     await slot1Entered.future;
-    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await failureSaved.future.timeout(const Duration(seconds: 10));
     releaseSlot1.complete();
     await waitForDecomposition(queue, id, TaskStatus.failed);
 
@@ -944,10 +955,26 @@ void main() {
     expect(failedData.steps[2].status, DecompositionStepStatus.waiting);
     expect(fixture.service.slots, unorderedEquals([0, 1]));
 
+    final repository = TaskRepository(db: fixture.db);
+    final persisted = (await repository.getTask(id))!.readDecomposition();
+    expect(persisted.steps.map((s) => s.toJson()), failedData.steps.map((s) => s.toJson()));
+
     failSlot0 = false;
     await queue.retryTask(id);
     await waitForDecomposition(queue, id, TaskStatus.completed);
     expect(fixture.service.slots.skip(2), unorderedEquals([0, 2]));
+    expect(
+      fixture.service.calls.map((call) => call.execution!.usageRowId),
+      unorderedEquals([
+        'decomposition:$id:0:1',
+        'decomposition:$id:1:1',
+        'decomposition:$id:0:2',
+        'decomposition:$id:2:1',
+      ]),
+    );
+    final recovered = (await repository.getTask(id))!.readDecomposition();
+    expect(recovered.steps[1].toJson(), persisted.steps[1].toJson());
+    expect(recovered.steps.map((step) => step.attempt), [2, 1, 1]);
   });
 
   test('optional failure under concurrency skips while sibling workers complete', () async {

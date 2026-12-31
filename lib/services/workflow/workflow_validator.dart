@@ -89,10 +89,8 @@ class WorkflowValidator {
     }
 
     final nodeById = <String, WorkflowNode>{};
-    final duplicateIds = <String>{};
     for (final n in doc.nodes) {
       if (nodeById.containsKey(n.id)) {
-        duplicateIds.add(n.id);
         issues.add(
           WorkflowValidationIssue(code: WorkflowValidationCode.duplicateNodeId, nodeId: n.id),
         );
@@ -101,9 +99,53 @@ class WorkflowValidator {
       }
     }
 
-    // Validate edges first.
-    final adjacency = <String, Set<String>>{for (final n in nodeById.values) n.id: <String>{}};
-    final inDegree = <String, int>{for (final n in nodeById.values) n.id: 0};
+    final waves = _validateGraph(doc, nodeById, issues);
+    final topoOrder = waves.expand((wave) => wave).toList();
+    final skippedNodeIds = computeSkippedNodeIds(doc, topologicalOrder: topoOrder);
+    if (skippedNodeIds.length == nodeById.length) {
+      issues.add(const WorkflowValidationIssue(code: WorkflowValidationCode.allNodesDisabled));
+    }
+
+    // Preserve document order, including duplicate nodes. For each node report
+    // inputs before model binding, then process-specific settings.
+    for (final node in doc.nodes) {
+      if (skippedNodeIds.contains(node.id)) continue;
+      bool connected(String portId) => doc
+          .incomingEdges(node.id, portId: portId)
+          .any((edge) => !skippedNodeIds.contains(edge.sourceNodeId));
+
+      _validateInputs(node, connected, issues);
+      if (node.type == WorkflowNodeType.llmPrompt ||
+          node.type == WorkflowNodeType.imageGenerate ||
+          node.type == WorkflowNodeType.imageProcess) {
+        _validateModelBinding(
+          node,
+          models,
+          channels,
+          issues,
+          generationProfiles: generationProfiles,
+        );
+      }
+      if (node.type == WorkflowNodeType.imageProcess && !connected('instruction')) {
+        _validateProcessSubjects(node, models, channels, generationProfiles, issues);
+      }
+    }
+
+    return WorkflowValidationResult(
+      issues: issues,
+      waves: waves,
+      topologicalOrder: topoOrder,
+      skippedNodeIds: skippedNodeIds,
+    );
+  }
+
+  static List<List<String>> _validateGraph(
+    WorkflowDocument doc,
+    Map<String, WorkflowNode> nodeById,
+    List<WorkflowValidationIssue> issues,
+  ) {
+    final adjacency = <String, Set<String>>{for (final id in nodeById.keys) id: <String>{}};
+    final inDegree = <String, int>{for (final id in nodeById.keys) id: 0};
 
     for (final edge in doc.edges) {
       final src = nodeById[edge.sourceNodeId];
@@ -143,213 +185,128 @@ class WorkflowValidator {
         continue;
       }
       if (adjacency[src.id]!.add(dst.id)) {
-        inDegree[dst.id] = (inDegree[dst.id] ?? 0) + 1;
+        inDegree[dst.id] = inDegree[dst.id]! + 1;
       }
     }
 
-    // Kahn topological wave sort.
-    final uniqueNodes = nodeById.values.toList();
+    // Kahn waves start in document order and traverse neighbors in edge order.
     final waves = <List<String>>[];
-    final topoOrder = <String>[];
     var currentWave = [
-      for (final node in uniqueNodes)
-        if ((inDegree[node.id] ?? 0) == 0) node.id,
+      for (final id in nodeById.keys)
+        if (inDegree[id] == 0) id,
     ];
     while (currentWave.isNotEmpty) {
-      waves.add(List.of(currentWave));
-      topoOrder.addAll(currentWave);
+      waves.add(currentWave);
       final nextWave = <String>[];
       for (final id in currentWave) {
-        for (final target in adjacency[id] ?? const <String>{}) {
-          final deg = (inDegree[target] ?? 1) - 1;
-          inDegree[target] = deg;
-          if (deg == 0) nextWave.add(target);
+        for (final target in adjacency[id]!) {
+          final degree = inDegree[target]! - 1;
+          inDegree[target] = degree;
+          if (degree == 0) nextWave.add(target);
         }
       }
       currentWave = nextWave;
     }
 
-    if (topoOrder.length != uniqueNodes.length) {
-      final cycleNodes = uniqueNodes.map((n) => n.id).where((id) => !topoOrder.contains(id));
-      for (final id in cycleNodes) {
+    // As before, diagnostics cover every blocked node, including descendants.
+    for (final id in nodeById.keys) {
+      if (inDegree[id]! > 0) {
         issues.add(WorkflowValidationIssue(code: WorkflowValidationCode.cycleDetected, nodeId: id));
       }
     }
+    return waves;
+  }
 
-    // Compute disabled / downstream-skipped nodes before per-node checks.
-    final skippedNodeIds = computeSkippedNodeIds(doc, topologicalOrder: topoOrder);
-    if (doc.nodes.isNotEmpty && skippedNodeIds.length == nodeById.length) {
-      issues.add(const WorkflowValidationIssue(code: WorkflowValidationCode.allNodesDisabled));
+  static void _validateInputs(
+    WorkflowNode node,
+    bool Function(String) connected,
+    List<WorkflowValidationIssue> issues,
+  ) {
+    void missing(String portId) {
+      issues.add(
+        WorkflowValidationIssue(
+          code: WorkflowValidationCode.missingRequiredPort,
+          nodeId: node.id,
+          portId: portId,
+        ),
+      );
     }
 
-    bool hasActiveEdge(String nodeId, String portId) => doc
-        .incomingEdges(nodeId, portId: portId)
-        .any((e) => !skippedNodeIds.contains(e.sourceNodeId));
-
-    // Per-node required inputs & optional model route check.
-    for (final node in doc.nodes) {
-      if (skippedNodeIds.contains(node.id)) continue;
-      switch (node.type) {
-        case WorkflowNodeType.imageInput:
-          if (node.imagePath.trim().isEmpty) {
-            issues.add(
-              WorkflowValidationIssue(
-                code: WorkflowValidationCode.missingImageInput,
-                nodeId: node.id,
-                isError: false,
-              ),
-            );
-          }
-        case WorkflowNodeType.textInput:
-          if (node.text.trim().isEmpty) {
-            issues.add(
-              WorkflowValidationIssue(
-                code: WorkflowValidationCode.missingTextInput,
-                nodeId: node.id,
-                isError: false,
-              ),
-            );
-          }
-        case WorkflowNodeType.promptMerge:
-          final hasA = hasActiveEdge(node.id, 'promptA') || node.inlinePromptA.trim().isNotEmpty;
-          final hasB = hasActiveEdge(node.id, 'promptB') || node.inlinePromptB.trim().isNotEmpty;
-          if (!hasA && !hasB) {
-            issues.add(
-              WorkflowValidationIssue(
-                code: WorkflowValidationCode.missingRequiredPort,
-                nodeId: node.id,
-                portId: 'promptA',
-              ),
-            );
-          }
-        case WorkflowNodeType.imageMux:
-          final hasImagesEdge = hasActiveEdge(node.id, 'images');
-          if (!hasImagesEdge) {
-            issues.add(
-              WorkflowValidationIssue(
-                code: WorkflowValidationCode.missingRequiredPort,
-                nodeId: node.id,
-                portId: 'images',
-              ),
-            );
-          }
-        case WorkflowNodeType.llmPrompt:
-          final hasInstructionEdge = hasActiveEdge(node.id, 'instruction');
-          if (!hasInstructionEdge && node.inlineInstruction.trim().isEmpty) {
-            issues.add(
-              WorkflowValidationIssue(
-                code: WorkflowValidationCode.missingRequiredPort,
-                nodeId: node.id,
-                portId: 'instruction',
-              ),
-            );
-          }
-          _validateModelBinding(
-            node,
-            models,
-            channels,
-            issues,
-            generationProfiles: generationProfiles,
+    switch (node.type) {
+      case WorkflowNodeType.imageInput:
+        if (node.imagePath.trim().isEmpty) {
+          issues.add(
+            WorkflowValidationIssue(
+              code: WorkflowValidationCode.missingImageInput,
+              nodeId: node.id,
+              isError: false,
+            ),
           );
-        case WorkflowNodeType.imageGenerate:
-          final hasPromptEdge = hasActiveEdge(node.id, 'prompt');
-          final hasRefEdge = hasActiveEdge(node.id, 'references');
-          if (!hasPromptEdge && node.inlinePrompt.trim().isEmpty && !hasRefEdge) {
-            issues.add(
-              WorkflowValidationIssue(
-                code: WorkflowValidationCode.missingRequiredPort,
-                nodeId: node.id,
-                portId: 'prompt',
-              ),
-            );
-          }
-          _validateModelBinding(
-            node,
-            models,
-            channels,
-            issues,
-            generationProfiles: generationProfiles,
+        }
+      case WorkflowNodeType.textInput:
+        if (node.text.trim().isEmpty) {
+          issues.add(
+            WorkflowValidationIssue(
+              code: WorkflowValidationCode.missingTextInput,
+              nodeId: node.id,
+              isError: false,
+            ),
           );
-        case WorkflowNodeType.imageProcess:
-          final hasImageEdge = hasActiveEdge(node.id, 'image');
-          if (!hasImageEdge) {
-            issues.add(
-              WorkflowValidationIssue(
-                code: WorkflowValidationCode.missingRequiredPort,
-                nodeId: node.id,
-                portId: 'image',
-              ),
-            );
-          }
-          _validateModelBinding(
-            node,
-            models,
-            channels,
-            issues,
-            generationProfiles: generationProfiles,
-          );
-          final hasInstructionEdge = hasActiveEdge(node.id, 'instruction');
-          if (!hasInstructionEdge) {
-            final op = node.processOperation;
-            final subjects = node.processSubjects;
-            if (op == WorkflowImageProcessOperation.segment &&
-                (subjects.length < 2 || subjects.length > 8)) {
-              issues.add(
-                WorkflowValidationIssue(
-                  code: WorkflowValidationCode.invalidProcessSubjects,
-                  nodeId: node.id,
-                ),
-              );
-            } else if (op == WorkflowImageProcessOperation.layers) {
-              var requiresSubjects = subjects.isNotEmpty;
-              if (models != null && channels != null) {
-                final model = resolveWorkflowModel(node, models);
-                final channel = model == null
-                    ? null
-                    : channels.cast<LLMChannel?>().firstWhere(
-                        (c) => c?.id == model.channelId,
-                        orElse: () => null,
-                      );
-                if (model != null && channel != null) {
-                  requiresSubjects = imageProcessUsesNb3Workspace(
-                    model: model,
-                    channel: channel,
-                    operation: op,
-                    generationProfile: model.id != null ? generationProfiles[model.id!] : null,
-                  );
-                }
-              }
-              if (requiresSubjects && (subjects.length < 3 || subjects.length > 6)) {
-                issues.add(
-                  WorkflowValidationIssue(
-                    code: WorkflowValidationCode.invalidProcessSubjects,
-                    nodeId: node.id,
-                  ),
-                );
-              }
-            }
-          }
-        case WorkflowNodeType.outputPreview:
-          final hasImagesEdge = hasActiveEdge(node.id, 'images');
-          if (!hasImagesEdge) {
-            issues.add(
-              WorkflowValidationIssue(
-                code: WorkflowValidationCode.missingRequiredPort,
-                nodeId: node.id,
-                portId: 'images',
-              ),
-            );
-          }
-      }
+        }
+      case WorkflowNodeType.promptMerge:
+        final hasA = connected('promptA') || node.inlinePromptA.trim().isNotEmpty;
+        final hasB = connected('promptB') || node.inlinePromptB.trim().isNotEmpty;
+        if (!hasA && !hasB) missing('promptA');
+      case WorkflowNodeType.imageMux:
+      case WorkflowNodeType.outputPreview:
+        if (!connected('images')) missing('images');
+      case WorkflowNodeType.llmPrompt:
+        if (!connected('instruction') && node.inlineInstruction.trim().isEmpty) {
+          missing('instruction');
+        }
+      case WorkflowNodeType.imageGenerate:
+        if (!connected('prompt') && node.inlinePrompt.trim().isEmpty && !connected('references')) {
+          missing('prompt');
+        }
+      case WorkflowNodeType.imageProcess:
+        if (!connected('image')) missing('image');
     }
+  }
 
-    return WorkflowValidationResult(
-      issues: issues,
-      waves: waves,
-      topologicalOrder: topoOrder,
-      skippedNodeIds: skippedNodeIds,
+  static void _validateProcessSubjects(
+    WorkflowNode node,
+    List<LLMModel>? models,
+    List<LLMChannel>? channels,
+    Map<int, String> generationProfiles,
+    List<WorkflowValidationIssue> issues,
+  ) {
+    final op = node.processOperation;
+    final count = node.processSubjects.length;
+    if (op == WorkflowImageProcessOperation.segment) {
+      if (count >= 2 && count <= 8) return;
+    } else if (op == WorkflowImageProcessOperation.layers) {
+      if (count >= 3 && count <= 6) return;
+      final model = models == null ? null : resolveWorkflowModel(node, models);
+      final channel = model == null ? null : _channelFor(model, channels);
+      final requiresSubjects = model != null && channel != null
+          ? imageProcessUsesNb3Workspace(
+              model: model,
+              channel: channel,
+              operation: op,
+              generationProfile: model.id != null ? generationProfiles[model.id!] : null,
+            )
+          : count != 0;
+      if (!requiresSubjects) return;
+    } else {
+      return;
+    }
+    issues.add(
+      WorkflowValidationIssue(code: WorkflowValidationCode.invalidProcessSubjects, nodeId: node.id),
     );
   }
+
+  static LLMChannel? _channelFor(LLMModel model, List<LLMChannel>? channels) =>
+      channels?.where((channel) => channel.id == model.channelId).firstOrNull;
 
   static void _validateModelBinding(
     WorkflowNode node,
@@ -374,10 +331,7 @@ class WorkflowValidator {
       return;
     }
     if (channels == null) return;
-    final channel = channels.cast<LLMChannel?>().firstWhere(
-      (c) => c?.id == model.channelId,
-      orElse: () => null,
-    );
+    final channel = _channelFor(model, channels);
     if (channel == null) {
       issues.add(
         WorkflowValidationIssue(code: WorkflowValidationCode.missingChannel, nodeId: node.id),
