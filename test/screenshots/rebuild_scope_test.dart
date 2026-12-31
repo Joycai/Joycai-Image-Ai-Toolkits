@@ -13,6 +13,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:joycai_image_ai_toolkits/models/task_item.dart';
+import 'package:joycai_image_ai_toolkits/screens/browser/widgets/browser_file_area.dart';
 import 'package:joycai_image_ai_toolkits/state/app_state.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -307,6 +308,7 @@ void main() {
     expect(pulse, isNot(rebuilt('FolderList')));
     expect(pulse, isNot(rebuilt('FileCard')));
 
+    expect(find.byType(BrowserFileArea), findsOneWidget);
     // And a selection change, which the column has no part in either.
     final files = browser.filteredFiles;
     expect(files.length, greaterThan(4), reason: 'need a grid, not one row');
@@ -329,7 +331,7 @@ void main() {
     );
     expect(
       pick,
-      isNot(rebuilt('_FileArea')),
+      isNot(rebuilt('$BrowserFileArea')),
       reason: 'the area draws the file list, not what is picked',
     );
     expect(pick, isNot(rebuilt('BrowserFilterBar')));

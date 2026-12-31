@@ -1,6 +1,4 @@
 import 'dart:async';
-import 'dart:io';
-import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
@@ -9,94 +7,13 @@ import '../models/image_layer.dart';
 import '../models/image_processing.dart';
 import '../services/db/database_service.dart';
 import '../services/media/character_analysis_service.dart';
-import '../services/media/character_part_presets.dart';
 import '../services/media/decomposition_export_service.dart';
 import '../services/tasks/task_queue_service.dart';
+import 'image_processing/image_processing_draft.dart';
+import 'image_processing/image_processing_task_binding.dart';
+import 'image_processing/image_processing_view_loader.dart';
 
-class ImageProcessingDraft {
-  ImageProcessingDraft({
-    Iterable<String> names = const [],
-    Iterable<ImageProcessingPin> pins = const [],
-    this.marking = false,
-    Iterable<ImageProcessingResult> results = const [],
-    this.selected = 0,
-    this.composite = false,
-    this.characterPreset = CharacterPartPreset.detailed,
-    this.imageSize = ImageProcessingSize.s2k,
-    this.removeBgFirst = false,
-    this.characterConcurrency = 2,
-    this.includeTwinTails = true,
-    this.includeExpressions = true,
-    this.landmarks,
-    this.landmarksDetected = false,
-    this.hasLongBackHair = true,
-    Iterable<CharacterPartDraft> characterParts = const [],
-    Iterable<int> hiddenSlots = const [],
-  }) : names = List.unmodifiable(names),
-       pins = List.unmodifiable(pins),
-       results = List.unmodifiable(results),
-       characterParts = List.unmodifiable(characterParts),
-       hiddenSlots = Set.unmodifiable(hiddenSlots);
-
-  final List<String> names;
-  final List<ImageProcessingPin> pins;
-  final bool marking;
-  final List<ImageProcessingResult> results;
-  final int selected;
-  final bool composite;
-  final CharacterPartPreset characterPreset;
-  final ImageProcessingSize imageSize;
-  final bool removeBgFirst;
-  final int characterConcurrency;
-  final bool includeTwinTails;
-  final bool includeExpressions;
-  final CharacterLandmarks? landmarks;
-  final bool landmarksDetected;
-  final bool hasLongBackHair;
-  final List<CharacterPartDraft> characterParts;
-  final Set<int> hiddenSlots;
-
-  int get enabledPartCount => characterParts.where((part) => part.enabled).length;
-  bool get canEnablePart => enabledPartCount < maxEnabledCharacterParts;
-
-  ImageProcessingDraft copyWith({
-    List<String>? names,
-    List<ImageProcessingPin>? pins,
-    bool? marking,
-    List<ImageProcessingResult>? results,
-    int? selected,
-    bool? composite,
-    CharacterPartPreset? characterPreset,
-    ImageProcessingSize? imageSize,
-    bool? removeBgFirst,
-    int? characterConcurrency,
-    bool? includeTwinTails,
-    bool? includeExpressions,
-    CharacterLandmarks? landmarks,
-    bool? landmarksDetected,
-    bool? hasLongBackHair,
-    List<CharacterPartDraft>? characterParts,
-    Set<int>? hiddenSlots,
-  }) => ImageProcessingDraft(
-    names: names ?? this.names,
-    pins: pins ?? this.pins,
-    marking: marking ?? this.marking,
-    results: results ?? this.results,
-    selected: selected ?? this.selected,
-    composite: composite ?? this.composite,
-    characterPreset: characterPreset ?? this.characterPreset,
-    imageSize: imageSize ?? this.imageSize,
-    removeBgFirst: removeBgFirst ?? this.removeBgFirst,
-    characterConcurrency: characterConcurrency ?? this.characterConcurrency,
-    includeTwinTails: includeTwinTails ?? this.includeTwinTails,
-    includeExpressions: includeExpressions ?? this.includeExpressions,
-    landmarks: landmarks ?? this.landmarks,
-    landmarksDetected: landmarksDetected ?? this.landmarksDetected,
-    hasLongBackHair: hasLongBackHair ?? this.hasLongBackHair,
-    characterParts: characterParts ?? this.characterParts,
-    hiddenSlots: hiddenSlots ?? this.hiddenSlots,
-  );
-}
+export 'image_processing/image_processing_draft.dart';
 
 typedef _WorkspaceKey = (String?, ImageProcessingMode);
 
@@ -143,35 +60,10 @@ class ImageProcessingState extends ChangeNotifier {
   final _taskIds = <_WorkspaceKey, String>{};
   _WorkspaceKey get _key => (_workspaces[source], mode);
   ImageProcessingDraft get draft =>
-      _drafts[_key] ?? _newDraft(mode, sourceHasTransparency: source?.hasTransparency ?? false);
-  static ImageProcessingDraft _newDraft(
-    ImageProcessingMode mode, {
-    bool sourceHasTransparency = false,
-  }) => switch (mode) {
-    ImageProcessingMode.characterParts => ImageProcessingDraft(
-      characterPreset: CharacterPartPreset.detailed,
-      imageSize: ImageProcessingSize.s2k,
-      removeBgFirst: !sourceHasTransparency,
-      characterConcurrency: 2,
-      includeTwinTails: true,
-      includeExpressions: true,
-      characterParts: buildCharacterPartDrafts(
-        CharacterPartPreset.detailed,
-        hasTwinTails: true,
-        includeExpressions: true,
-      ),
-    ),
-    _ => ImageProcessingDraft(
-      names: List.filled(switch (mode) {
-        ImageProcessingMode.cutout => 1,
-        ImageProcessingMode.segment => 2,
-        ImageProcessingMode.layers => 3,
-        ImageProcessingMode.characterParts => 0,
-      }, ''),
-    ),
-  };
+      _drafts[_key] ??
+      ImageProcessingDraft.initial(mode, sourceHasTransparency: source?.hasTransparency ?? false);
 
-  Map<(String, int, int, int), ImageProcessingResult> _previewCache = {};
+  PreviewCache _previewCache = {};
   List<ImageProcessingResult> _candidates = const [];
   List<ImageProcessingResult> get candidates => _candidates;
   List<ImageProcessingResult> _partial = const [];
@@ -205,15 +97,11 @@ class ImageProcessingState extends ChangeNotifier {
   String _correction = '';
   String get correction => _correction;
   void setCorrection(String value) => _correction = value;
-  bool get busy => _submitting || _isActive(task) || _isActive(_recoveryTask);
 
-  bool _isActive(TaskItem? item) =>
-      item != null &&
-      (item.status == TaskStatus.pending ||
-          item.status == TaskStatus.processing ||
-          _queue.isDecompositionExecuting(item.id));
+  late final _binding = ImageProcessingTaskBinding(_queue, () => task, () => _missingOwner);
 
-  bool get queued => _progressTask?.status == TaskStatus.pending;
+  bool get busy => _submitting || _binding.busy;
+  bool get queued => _binding.queued;
   bool get submitting => _submitting;
   bool _submitting = false;
   bool _loading = false;
@@ -223,89 +111,23 @@ class ImageProcessingState extends ChangeNotifier {
   int _customPartSeq = 0;
   bool _restored = false;
   TaskItem? _missingOwner;
-  bool get _outputMissing => _missingOwner != null;
-  TaskItem? get _recoveryTask {
-    final owner = _missingOwner;
-    if (owner == null) return task;
-    return _queue.queue.where((row) => row.id == owner.id).firstOrNull ?? owner;
-  }
 
-  TaskItem? get _progressTask => _isActive(_recoveryTask) ? _recoveryTask : task;
-  String? get retryTaskId => _recoveryTask?.id;
-  bool get canRetry =>
-      task != null &&
-      taskData?.disposition != DecompositionDisposition.discarded &&
-      (task!.status == TaskStatus.cancelled || task!.status == TaskStatus.failed || _outputMissing);
-  int get completed => _progressTask?.decomposition?.finished ?? 0;
-  int get total => _progressTask?.decomposition?.steps.length ?? 0;
-  ImageProcessingTarget? get currentTarget {
-    final data = _progressTask?.decomposition;
-    if (data == null) return null;
-    final index = data.steps.indexWhere(
-      (s) =>
-          s.status != DecompositionStepStatus.saved && s.status != DecompositionStepStatus.skipped,
-    );
-    return index < 0 ? null : data.targets[index];
-  }
-
-  List<ImageProcessingTarget> get activeTargets {
-    final data = _progressTask?.decomposition;
-    if (data == null) return const [];
-    final sending = [
-      for (final (index, step) in data.steps.indexed)
-        if (step.status == DecompositionStepStatus.sending) data.targets[index],
-    ];
-    if (sending.isNotEmpty) return List.unmodifiable(sending);
-    final next = currentTarget;
-    return next == null ? const [] : List.unmodifiable([next]);
-  }
+  String? get retryTaskId => _binding.retryTaskId;
+  bool get canRetry => _binding.canRetry;
+  int get completed => _binding.completed;
+  int get total => _binding.total;
+  ImageProcessingTarget? get currentTarget => _binding.currentTarget;
+  List<ImageProcessingTarget> get activeTargets => _binding.activeTargets;
 
   Object? _error;
-  Object? get error {
-    if (_error != null) return _error;
-    if (_outputMissing) {
-      final recovery = _recoveryTask;
-      if (_isActive(recovery)) return null;
-      return switch (recovery?.error?['code']) {
-        final String code when code == 'inputChanged' || code == 'inputUnavailable' =>
-          DecompositionFailure(code),
-        _ => const DecompositionFailure('outputMissing'),
-      };
-    }
-    if (task?.status != TaskStatus.failed) return null;
-    return DecompositionFailure(
-      taskData?.steps
-              .where((step) => step.status != DecompositionStepStatus.skipped && step.error != null)
-              .firstOrNull
-              ?.error ??
-          task?.error?['code'] as String? ??
-          'generationFailed',
-    );
-  }
+  Object? get error => _error ?? _binding.error;
 
   Future<void> _refreshing = Future.value();
   @visibleForTesting
   Future<void> get viewReady => _refreshing;
-  Object? _seenTaskData;
-  TaskStatus? _seenStatus;
-  TaskItem? _seenTask;
-  bool _seenExecuting = false;
 
   void _queueChanged() {
-    if (_loading) return;
-    final current = _recoveryTask;
-    final data = current?.parameters[ImageDecompositionTaskData.key];
-    final executing = current != null && _queue.isDecompositionExecuting(current.id);
-    if (identical(_seenTask, current) &&
-        identical(_seenTaskData, data) &&
-        _seenStatus == current?.status &&
-        _seenExecuting == executing) {
-      return;
-    }
-    _seenTask = current;
-    _seenTaskData = data;
-    _seenStatus = current?.status;
-    _seenExecuting = executing;
+    if (_loading || !_binding.changed()) return;
     _scheduleRefresh();
     _notify();
   }
@@ -326,191 +148,45 @@ class ImageProcessingState extends ChangeNotifier {
     try {
       final rows = await _queue.decompositionHistory(workspaceId: key.$1);
       if (!current()) return;
-      final approved = ImageDecompositionQueue.approvedDecomposition(rows, key.$2);
-      final pinnedId = _taskIds[key];
-      final focused =
-          rows.where((row) => row.id == pinnedId).firstOrNull ??
-          rows.where((row) {
-            final data = row.decomposition;
-            return data?.mode == key.$2 &&
-                data?.disposition == DecompositionDisposition.open &&
-                data?.baseId == approved?.id;
-          }).firstOrNull ??
-          approved;
-      final active = focused?.decomposition;
-      final formal = active?.disposition == DecompositionDisposition.adopted ? focused : approved;
-      final cache = <(String, int, int, int), ImageProcessingResult>{};
-      TaskItem? missingOwner;
-      Future<ImageProcessingResult?> load(TaskItem owner, int index, int version) async {
-        final data = owner.readDecomposition();
-        final step = data.steps[index];
-        final key = (owner.id, step.slot, step.attempt, version);
-        final cached = _previewCache[key];
-        if (cached != null && await _queue.decompositionOutputAvailable(owner, step)) {
-          return cache[key] = cached;
-        }
-        final bytes = cached == null ? await _queue.decompositionOutput(owner, step) : null;
-        if (bytes == null) {
-          missingOwner ??= owner;
-          return null;
-        }
-        return cache[key] = ImageProcessingResult(
-          target: data.targets[index],
-          png: bytes,
-          version: version,
-          quality: step.quality,
-        );
-      }
 
-      // Resolve the newest reference for each slot before reading any bytes.
-      // History can contain many older revisions of the same image.
-      final byId = {for (final row in rows) row.id: row};
-      final lineage = <TaskItem>[];
-      final visited = <String>{};
-      for (
-        var row = formal;
-        row != null && visited.add(row.id);
-        row = byId[row.decomposition?.baseId]
-      ) {
-        lineage.add(row);
-      }
-      var refs = <int, (TaskItem, int, int)>{};
-      for (final row in lineage.reversed) {
-        final data = row.readDecomposition();
-        final next = data.single ? Map.of(refs) : <int, (TaskItem, int, int)>{};
-        for (final (index, target) in data.targets.indexed) {
-          if (target.isPreprocess) continue;
-          if (data.steps[index].status == DecompositionStepStatus.skipped) continue;
-          next[target.slot] = (row, index, (refs[target.slot]?.$3 ?? 0) + 1);
-        }
-        refs = next;
-      }
-      final results = <ImageProcessingResult>[];
-      final resultFiles = <int, String>{};
-      for (final (owner, index, version) in refs.values) {
-        if (!current()) return;
-        if (await load(owner, index, version) case final result?) {
-          results.add(result);
-          final step = owner.readDecomposition().steps[index];
-          final filePath = await _queue.decompositionOutputPath(owner, step);
-          if (filePath != null) resultFiles[result.target.slot] = filePath;
-        }
-      }
-      if (key.$2 == ImageProcessingMode.characterParts) {
-        results.sort(
-          (a, b) => (a.target.zIndex ?? a.target.slot).compareTo(b.target.zIndex ?? b.target.slot),
-        );
-      }
-      final previews = <ImageProcessingResult>[];
-      if (focused != null && active?.disposition == DecompositionDisposition.open) {
-        for (final (index, step) in active!.steps.indexed) {
-          if (!current()) return;
-          if (step.status != DecompositionStepStatus.saved || active.targets[index].isPreprocess) {
-            continue;
-          }
-          if (await load(focused, index, (refs[step.slot]?.$3 ?? 0) + 1) case final result?) {
-            previews.add(result);
-          }
-        }
-        if (key.$2 == ImageProcessingMode.characterParts) {
-          previews.sort(
-            (a, b) =>
-                (a.target.zIndex ?? a.target.slot).compareTo(b.target.zIndex ?? b.target.slot),
-          );
-        }
-      }
-      if (!current()) return;
+      final view = await loadProcessingView(
+        queue: _queue,
+        rows: rows,
+        mode: key.$2,
+        pinnedId: _taskIds[key],
+        previewCache: _previewCache,
+        current: current,
+      );
+      if (view == null || !current()) return;
+      final focused = view.focused;
+      final prefill = !_drafts.containsKey(key) ? view.active : null;
+      // Read the latest draft after all file I/O. User edits made while loading
+      // belong to this workspace and must survive the refresh.
+      final next = draft.withResults(
+        mode: key.$2,
+        results: view.results,
+        prefill: prefill,
+        fullAncestor: view.fullAncestor,
+        newId: _newCustomPartId,
+      );
       _task = focused;
-      _approved = approved;
+      _approved = view.approved;
       if (focused != null) {
         _taskIds[key] = focused.id;
       } else {
         _taskIds.remove(key);
       }
-      final previous =
-          _drafts[key] ??
-          _newDraft(key.$2, sourceHasTransparency: source?.hasTransparency ?? false);
-      final prefill = !_drafts.containsKey(key) ? active : null;
-      final fullPrefillData = prefill == null
-          ? null
-          : !prefill.single
-          ? prefill
-          : key.$2 == ImageProcessingMode.characterParts
-          ? lineage.map((row) => row.decomposition).where((d) => d != null && !d.single).firstOrNull
-          : null;
-      final names =
-          prefill == null || prefill.single || key.$2 == ImageProcessingMode.characterParts
-          ? null
-          : [
-              for (final target in prefill.targets)
-                if (!target.isBackground) target.subject,
-            ];
-      final characterParts = fullPrefillData != null && key.$2 == ImageProcessingMode.characterParts
-          ? [
-              for (final target in fullPrefillData.targets)
-                if (!target.isPreprocess)
-                  CharacterPartDraft(
-                    id:
-                        (target.role == 'custom' ||
-                            characterPartSpecForRole(target.role ?? '') == null)
-                        ? 'custom_${++_customPartSeq}'
-                        : null,
-                    role: target.role ?? 'custom',
-                    name: target.subject,
-                    zIndex: target.zIndex ?? (target.slot * 10),
-                    partKind: target.partKind ?? CharacterPartKind.amodal,
-                    optional: target.optional,
-                    isCustom:
-                        target.role == 'custom' ||
-                        characterPartSpecForRole(target.role ?? '') == null,
-                    depth: target.depth ?? 0,
-                    followHead: target.followHead ?? 1,
-                    physicsWeight: target.physicsWeight ?? 0,
-                    meshCols: target.meshCols ?? 12,
-                    meshRows: target.meshRows ?? 12,
-                  ),
-            ]
-          : null;
       if (prefill != null && focused?.modelDbId != null) {
         _choices.putIfAbsent(key.$2, () => focused!.modelDbId!);
       }
-      final resultSlots = {for (final r in results) r.target.slot};
-      final hiddenSlots = {
-        for (final slot in previous.hiddenSlots)
-          if (resultSlots.contains(slot)) slot,
-      };
-      _drafts[key] = previous.copyWith(
-        names: names,
-        pins: prefill?.targets.first.pins,
-        marking: prefill?.targets.first.pins.isNotEmpty,
-        characterPreset: fullPrefillData?.characterPreset,
-        imageSize: fullPrefillData?.imageSize,
-        removeBgFirst: fullPrefillData != null && key.$2 == ImageProcessingMode.characterParts
-            ? fullPrefillData.removeBgFirst
-            : null,
-        characterConcurrency:
-            fullPrefillData != null && key.$2 == ImageProcessingMode.characterParts
-            ? fullPrefillData.concurrency
-            : null,
-        includeTwinTails: characterParts?.any(
-          (p) => p.role == 'twin_tail_l' || p.role == 'twin_tail_r',
-        ),
-        includeExpressions: characterParts?.any(
-          (p) => p.partKind == CharacterPartKind.generatedDiff,
-        ),
-        landmarks: fullPrefillData?.landmarks,
-        landmarksDetected: fullPrefillData?.landmarksDetected,
-        characterParts: characterParts,
-        hiddenSlots: hiddenSlots,
-        results: results,
-        selected: results.isEmpty ? 0 : previous.selected.clamp(0, results.length - 1),
-      );
-      _previewCache = cache;
-      _resultFiles = Map.unmodifiable(resultFiles);
-      _compositeCoverage = formal?.decomposition?.compositeCoverage;
-      _candidates = active?.initial == false ? List.unmodifiable(previews) : const [];
-      _partial = List.unmodifiable(previews);
-      _missingOwner = missingOwner;
+
+      _drafts[key] = next;
+      _previewCache = view.cache;
+      _resultFiles = view.resultFiles;
+      _compositeCoverage = view.compositeCoverage;
+      _candidates = view.active?.initial == false ? view.previews : const [];
+      _partial = view.previews;
+      _missingOwner = view.missingOwner;
       _notify();
     } on Object catch (error) {
       if (current()) {
@@ -546,16 +222,8 @@ class ImageProcessingState extends ChangeNotifier {
 
   bool get navigationLocked => submitting || loading || reviewing || analyzing || exporting;
   bool get _locked => busy || navigationLocked;
-  bool get valid {
-    if (!sourceAvailable) return false;
-    if (mode == ImageProcessingMode.characterParts) {
-      final enabled = draft.characterParts.where((p) => p.enabled).toList();
-      return enabled.isNotEmpty &&
-          enabled.length <= maxEnabledCharacterParts &&
-          enabled.every((p) => p.name.trim().isNotEmpty);
-    }
-    return draft.names.every((name) => name.trim().isNotEmpty);
-  }
+
+  bool get valid => sourceAvailable && draft.validFor(mode);
 
   Future<void> restore() async {
     if (_restored || source != null || navigationLocked) return;
@@ -618,7 +286,7 @@ class ImageProcessingState extends ChangeNotifier {
 
   Future<void> addSource(String path, {bool relink = false}) async {
     if (navigationLocked) return;
-    final previousTask = _recoveryTask;
+    final previousTask = _binding.recoveryTask;
     _revision++;
     _loading = true;
     _error = null;
@@ -711,74 +379,23 @@ class ImageProcessingState extends ChangeNotifier {
     _change(draft.copyWith(names: [...draft.names]..[index] = value));
   }
 
-  void setCount(int count) {
-    if (_locked || count == draft.names.length) return;
-    final allowed = switch (mode) {
-      ImageProcessingMode.cutout || ImageProcessingMode.characterParts => false,
-      ImageProcessingMode.segment => count >= 2 && count <= 8,
-      ImageProcessingMode.layers => count >= 3 && count <= 6,
-    };
-    if (!allowed) return;
-    final names = draft.names;
-    _change(draft.copyWith(names: List.generate(count, (i) => i < names.length ? names[i] : '')));
+  void _edit(ImageProcessingDraft Function(ImageProcessingDraft) edit) {
+    if (_locked) return;
+    final previous = draft;
+    final next = edit(previous);
+    if (!identical(previous, next)) _change(next);
   }
 
-  List<CharacterPartDraft> _rebuildCharacterParts({
-    required CharacterPartPreset preset,
-    required bool includeTwinTails,
-    required bool includeExpressions,
-  }) {
-    final existingByRole = {
-      for (final p in draft.characterParts)
-        if (!p.isCustom) p.role: p,
-    };
-    final built = buildCharacterPartDrafts(
-      preset,
-      hasTwinTails: includeTwinTails,
-      includeExpressions: includeExpressions,
-    );
-    final merged = [
-      for (final part in built)
-        existingByRole[part.role] == null
-            ? part
-            : part.copyWith(
-                enabled: existingByRole[part.role]!.enabled,
-                customInstruction: existingByRole[part.role]!.customInstruction,
-              ),
-      for (final part in draft.characterParts)
-        if (part.isCustom) part,
-    ]..sort((a, b) => a.zIndex.compareTo(b.zIndex));
-    // Keep custom parts and retained choices. A larger preset can introduce
-    // more defaults than there are available slots; leave those unchecked.
-    var available =
-        maxEnabledCharacterParts -
-        merged.where((p) => p.enabled && (p.isCustom || existingByRole.containsKey(p.role))).length;
-    for (final (index, part) in merged.indexed) {
-      if (part.isCustom || existingByRole.containsKey(part.role) || !part.enabled) continue;
-      if (available > 0) {
-        available--;
-      } else {
-        merged[index] = part.copyWith(enabled: false);
-      }
-    }
-    return merged;
+  String _newCustomPartId() => 'custom_${++_customPartSeq}';
+
+  void setCount(int count) => _edit((value) => value.resize(mode, count));
+
+  void _editCharacter(ImageProcessingDraft Function(ImageProcessingDraft) edit) {
+    if (mode == ImageProcessingMode.characterParts) _edit(edit);
   }
 
-  void setCharacterPreset(CharacterPartPreset preset) {
-    if (_locked || mode != ImageProcessingMode.characterParts || draft.characterPreset == preset) {
-      return;
-    }
-    _change(
-      draft.copyWith(
-        characterPreset: preset,
-        characterParts: _rebuildCharacterParts(
-          preset: preset,
-          includeTwinTails: draft.includeTwinTails,
-          includeExpressions: draft.includeExpressions,
-        ),
-      ),
-    );
-  }
+  void setCharacterPreset(CharacterPartPreset preset) =>
+      _editCharacter((d) => d.configureCharacter(preset: preset));
 
   void setImageSize(ImageProcessingSize size) {
     if (_locked || mode != ImageProcessingMode.characterParts || draft.imageSize == size) return;
@@ -803,108 +420,30 @@ class ImageProcessingState extends ChangeNotifier {
     _change(draft.copyWith(characterConcurrency: value));
   }
 
-  void setIncludeTwinTails(bool value) {
-    if (_locked || mode != ImageProcessingMode.characterParts || draft.includeTwinTails == value) {
-      return;
-    }
-    _change(
-      draft.copyWith(
-        includeTwinTails: value,
-        characterParts: _rebuildCharacterParts(
-          preset: draft.characterPreset,
-          includeTwinTails: value,
-          includeExpressions: draft.includeExpressions,
-        ),
-      ),
-    );
-  }
+  void setIncludeTwinTails(bool value) =>
+      _editCharacter((d) => d.configureCharacter(twinTails: value));
 
-  void setIncludeExpressions(bool value) {
-    if (_locked ||
-        mode != ImageProcessingMode.characterParts ||
-        draft.includeExpressions == value) {
-      return;
-    }
-    _change(
-      draft.copyWith(
-        includeExpressions: value,
-        characterParts: _rebuildCharacterParts(
-          preset: draft.characterPreset,
-          includeTwinTails: draft.includeTwinTails,
-          includeExpressions: value,
-        ),
-      ),
-    );
-  }
+  void setIncludeExpressions(bool value) =>
+      _editCharacter((d) => d.configureCharacter(expressions: value));
 
-  void toggleCharacterPart(int index) {
-    if (_locked ||
-        mode != ImageProcessingMode.characterParts ||
-        index < 0 ||
-        index >= draft.characterParts.length) {
-      return;
-    }
-    final next = [...draft.characterParts];
-    if (!next[index].enabled && !draft.canEnablePart) return;
-    next[index] = next[index].copyWith(enabled: !next[index].enabled);
-    _change(draft.copyWith(characterParts: next));
-  }
+  void toggleCharacterPart(int index) =>
+      _editCharacter((d) => d.updatePart(index, (part) => part.copyWith(enabled: !part.enabled)));
 
-  void setCharacterPartName(int index, String value) {
-    if (_locked ||
-        mode != ImageProcessingMode.characterParts ||
-        index < 0 ||
-        index >= draft.characterParts.length ||
-        draft.characterParts[index].name == value) {
-      return;
-    }
-    final next = [...draft.characterParts];
-    next[index] = next[index].copyWith(name: value);
-    _change(draft.copyWith(characterParts: next));
-  }
+  void setCharacterPartName(int index, String value) => _editCharacter(
+    (d) => d.updatePart(index, (part) => part.name == value ? part : part.copyWith(name: value)),
+  );
 
-  void setCharacterPartInstruction(int index, String value) {
-    if (_locked ||
-        mode != ImageProcessingMode.characterParts ||
-        index < 0 ||
-        index >= draft.characterParts.length ||
-        draft.characterParts[index].customInstruction == value) {
-      return;
-    }
-    final next = [...draft.characterParts];
-    next[index] = next[index].copyWith(customInstruction: value);
-    _change(draft.copyWith(characterParts: next));
-  }
+  void setCharacterPartInstruction(int index, String value) => _editCharacter(
+    (d) => d.updatePart(
+      index,
+      (part) => part.customInstruction == value ? part : part.copyWith(customInstruction: value),
+    ),
+  );
 
-  void addCustomCharacterPart(String defaultName) {
-    if (_locked || mode != ImageProcessingMode.characterParts || !draft.canEnablePart) {
-      return;
-    }
-    final next = [
-      ...draft.characterParts,
-      CharacterPartDraft(
-        id: 'custom_${++_customPartSeq}',
-        role: 'custom',
-        name: defaultName,
-        zIndex: 65,
-        partKind: CharacterPartKind.amodal,
-        isCustom: true,
-      ),
-    ]..sort((a, b) => a.zIndex.compareTo(b.zIndex));
-    _change(draft.copyWith(characterParts: next));
-  }
+  void addCustomCharacterPart(String defaultName) =>
+      _editCharacter((d) => d.addCustomPart(defaultName, _newCustomPartId));
 
-  void removeCustomCharacterPart(int index) {
-    if (_locked ||
-        mode != ImageProcessingMode.characterParts ||
-        index < 0 ||
-        index >= draft.characterParts.length ||
-        !draft.characterParts[index].isCustom) {
-      return;
-    }
-    final next = [...draft.characterParts]..removeAt(index);
-    _change(draft.copyWith(characterParts: next));
-  }
+  void removeCustomCharacterPart(int index) => _editCharacter((d) => d.removeCustomPart(index));
 
   void toggleResultVisibility(int slot) {
     if (draft.results.isEmpty) return;
@@ -939,54 +478,6 @@ class ImageProcessingState extends ChangeNotifier {
     }
   }
 
-  List<ImageProcessingTarget> _targets() {
-    if (mode == ImageProcessingMode.characterParts) {
-      final enabled = [
-        for (final part in draft.characterParts)
-          if (part.enabled) part,
-      ]..sort((a, b) => a.zIndex.compareTo(b.zIndex));
-      var slot = 0;
-      return [
-        if (draft.removeBgFirst)
-          ImageProcessingTarget(
-            slot: slot++,
-            subject: 'clean_source',
-            role: 'clean_source',
-            zIndex: 0,
-            partKind: CharacterPartKind.cleanSource,
-            promptOverride: kRemoveBgPrompt,
-            isPreprocess: true,
-          ),
-        for (final part in enabled)
-          ImageProcessingTarget(
-            slot: slot++,
-            subject: part.name.trim(),
-            role: part.role,
-            zIndex: part.zIndex,
-            partKind: part.partKind,
-            promptOverride: buildCharacterPartPrompt(part, preset: draft.characterPreset),
-            optional: part.optional,
-            depth: part.depth,
-            followHead: part.followHead,
-            physicsWeight: part.physicsWeight,
-            meshCols: part.meshCols,
-            meshRows: part.meshRows,
-          ),
-      ];
-    }
-    final names = draft.names.map((name) => name.trim()).toList();
-    return [
-      if (mode == ImageProcessingMode.layers)
-        ImageProcessingTarget(slot: 0, subject: '', isBackground: true, removeSubjects: names),
-      for (final (index, name) in names.indexed)
-        ImageProcessingTarget(
-          slot: mode == ImageProcessingMode.layers ? index + 1 : index,
-          subject: name,
-          pins: draft.marking && mode == ImageProcessingMode.cutout ? draft.pins : const [],
-        ),
-    ];
-  }
-
   bool openReview({int? slot, String? initialCorrection}) {
     if (navigationLocked) return false;
     final candidate = taskData;
@@ -1011,7 +502,7 @@ class ImageProcessingState extends ChangeNotifier {
     if (slot != null && current == null) return false;
     _reviewing = true;
     _reviewSlot = slot;
-    _reviewTargets = current == null ? _targets() : [current.target];
+    _reviewTargets = current == null ? draft.targets(mode) : [current.target];
     _correction = initialCorrection?.trim() ?? '';
     _error = null;
     _notify();
@@ -1020,7 +511,7 @@ class ImageProcessingState extends ChangeNotifier {
 
   Future<void> run(int modelId, {String? correction, bool restart = false}) async {
     final original = source;
-    final targets = _reviewTargets ?? _targets();
+    final targets = _reviewTargets ?? draft.targets(mode);
     final prior = task;
     if (viewingHistorical ||
         busy ||
@@ -1098,7 +589,7 @@ class ImageProcessingState extends ChangeNotifier {
     (id) => _queue.retryTask(id, confirmDecompositionResend: confirmResend),
     targetId: retryTaskId,
   );
-  Future<void> cancelRun() => _taskAction(_queue.cancelTask, targetId: _progressTask?.id);
+  Future<void> cancelRun() => _taskAction(_queue.cancelTask, targetId: _binding.progressTask?.id);
 
   Future<void> adopt() async {
     if (!canAdopt) return;
@@ -1145,23 +636,10 @@ class ImageProcessingState extends ChangeNotifier {
     try {
       final result = await _characterAnalysis.analyze(source: original, modelId: modelId);
       if (_disposed || _key != key) return null;
-      if (result.detected) {
-        _change(
-          draft.copyWith(
-            landmarks: result.landmarks,
-            landmarksDetected: true,
-            hasLongBackHair: result.hasLongBackHair,
-            includeTwinTails: result.hasTwinTails,
-            characterParts: _rebuildCharacterParts(
-              preset: draft.characterPreset,
-              includeTwinTails: result.hasTwinTails,
-              includeExpressions: draft.includeExpressions,
-            ),
-          ),
-        );
-      } else if (draft.landmarks == null) {
-        _change(draft.copyWith(landmarks: result.landmarks, landmarksDetected: false));
-      }
+
+      final previous = draft;
+      final next = previous.withAnalysis(result);
+      if (!identical(previous, next)) _change(next);
       return result;
     } finally {
       _analyzing = false;
@@ -1174,28 +652,13 @@ class ImageProcessingState extends ChangeNotifier {
     if (results.isEmpty) return null;
     final owner = viewingHistorical ? task : (_approved ?? task);
     final ownerId = owner?.id ?? taskId ?? 'preview';
-    final layers = <ImageLayer>[];
-    for (var i = 0; i < results.length; i++) {
-      final r = results[i];
-      final path = _resultFiles[r.target.slot];
-      if (path == null || !await File(path).exists()) continue;
-      final isBase = mode == ImageProcessingMode.layers && r.target.isBackground;
-      layers.add(
-        ImageLayer(
-          path: path,
-          setId: 'workspace:$ownerId',
-          zIndex: isBase
-              ? 0
-              : mode == ImageProcessingMode.characterParts
-              ? math.max(1, r.target.zIndex ?? (i + 1))
-              : r.target.slot + 1,
-          name: r.target.subject,
-          description: r.target.role,
-        ),
-      );
-    }
-    final set = ImageLayerSet('workspace:$ownerId', layers);
-    return set.overlays.isEmpty ? null : set;
+
+    return processingLayers(
+      results: results,
+      resultFiles: _resultFiles,
+      ownerId: ownerId,
+      mode: mode,
+    );
   }
 
   Future<CharacterBundleExportResult?> exportCharacterBundle(String targetDirectory) async {

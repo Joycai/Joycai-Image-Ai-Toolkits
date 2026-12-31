@@ -4,20 +4,20 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../core/app_semantic_colors.dart';
 import '../../../../core/app_theme.dart';
 import '../../../../core/design_tokens.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../../models/spec_rate.dart';
-import '../../../../services/billing/spec_billing.dart';
 import '../../../../services/llm/image_size_rules.dart';
 import '../../../../services/llm/image_size_vocabulary.dart';
 import '../../../../services/llm/model_capabilities.dart';
 import '../../../../widgets/ui/app_button.dart';
 import '../../../../widgets/ui/app_icon_button.dart';
 import '../../../../widgets/ui/app_segmented_control.dart';
+import 'size_picker_feedback.dart';
 import 'size_picker_parts.dart';
 import 'size_picker_texts.dart';
+import 'size_recommendation_table.dart';
 
 /// Geometry that changes with the host (`A1c · 30h`): desktop popover,
 /// tablet drawer popover, phone inline section.
@@ -509,7 +509,13 @@ class _SizePickerPanelState extends State<SizePickerPanel> {
       if (showTable) ...[
         _tableToggle(l10n, scheme, text),
         gap,
-        _recommendTable(l10n, scheme, text),
+        SizeRecommendationTable(
+          vocabulary: _vocab,
+          rules: _rules,
+          selectedRatio: _ratio,
+          currentTier: _currentTier,
+          onSelected: _chooseRecommendation,
+        ),
       ] else ...[
         _ratioSection(l10n, scheme),
         gap,
@@ -528,9 +534,18 @@ class _SizePickerPanelState extends State<SizePickerPanel> {
       ],
       gap,
       if (blocked)
-        _blockedBox(l10n, scheme, text)
+        _blockedBox(l10n)
       else
-        _summary(l10n, scheme, text, dimmed: typing),
+        SizePickerSummary(
+          width: _w,
+          height: _h,
+          ratio: _ratioChip ?? _customRatioLabel,
+          followsReference: _followsReference,
+          modelDecides: _isSentinel && _vocab.sentinel == SizeSentinelMeaning.modelDecides,
+          tierKind: _vocab.tierKind,
+          rates: widget.rates,
+          dimmed: typing,
+        ),
       gap,
       if (!_followsReference) _dimsRow(l10n, scheme, blocked: blocked),
       gap,
@@ -717,7 +732,7 @@ class _SizePickerPanelState extends State<SizePickerPanel> {
           Text(
             '16:9 · 16x9 · 16/9 · 1.78',
             style: Theme.of(context).textTheme.labelSmall?.mono
-                .copyWith(color: scheme.outline, fontSize: 10.5),
+                .copyWith(color: scheme.outline, fontSize: sizePickerDetailFontSize),
           ),
         ],
       ],
@@ -808,107 +823,7 @@ class _SizePickerPanelState extends State<SizePickerPanel> {
     );
   }
 
-  Widget _summary(
-    AppLocalizations l10n,
-    ColorScheme scheme,
-    TextTheme text, {
-    required bool dimmed,
-  }) {
-    final billing = _billing(l10n);
-    final label = _followsReference
-        ? l10n.imageSizeFollowReferenceHint
-        : _isSentinel && _vocab.sentinel == SizeSentinelMeaning.modelDecides
-        ? l10n.imageSizeHintGpt
-        : '$_w × $_h · ${_ratioChip ?? _customRatioLabel ?? ratioLabel(_w, _h)} · ${megapixels(_w * _h)} MP';
-    final mono = text.bodySmall?.mono.copyWith(color: scheme.onSurface);
-    return Opacity(
-      opacity: dimmed ? 0.55 : 1,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            height: 30,
-            padding: const EdgeInsets.symmetric(horizontal: AppSpace.s10),
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainer,
-              borderRadius: BorderRadius.circular(AppRadius.control),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  dimmed ? Icons.edit : Icons.check,
-                  size: AppSize.iconSm,
-                  color: dimmed ? scheme.outline : context.semantic.success,
-                ),
-                const SizedBox(width: AppSpace.s6),
-                Expanded(
-                  child: Text(
-                    dimmed ? l10n.imageSizeTypingHint : label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: dimmed ? text.labelSmall?.copyWith(color: scheme.outline) : mono,
-                  ),
-                ),
-                if (billing != null && !dimmed)
-                  _BillingTag(
-                    label: l10n.imageSizeBillingTier(billing.tier),
-                    crossed: billing.crossed != null,
-                  ),
-              ],
-            ),
-          ),
-          if (billing?.crossed != null && !dimmed) ...[
-            const SizedBox(height: AppSpace.s6),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(Icons.sell_outlined, size: AppSize.iconSm, color: scheme.onSurfaceVariant),
-                const SizedBox(width: AppSpace.s6),
-                Expanded(
-                  child: Text(
-                    billing!.crossed!,
-                    style: text.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  /// The tier the current size will be billed at, and — on an area-billed
-  /// model past its smallest tier — the sentence saying why (`30c` 越线).
-  /// Null without a spec-billed group that names tiers.
-  ({String tier, String? crossed})? _billing(AppLocalizations l10n) {
-    final rates = widget.rates;
-    if (rates == null || _isSentinel && _vocab.sentinel == SizeSentinelMeaning.modelDecides) {
-      return null;
-    }
-    final tier = specRateTierOf('${_w}x$_h', rates);
-    if (tier == null) return null;
-    String? crossed;
-    if (_vocab.tierKind == SizeTierKind.areaTier) {
-      final tiers = [
-        for (final r in rates)
-          if (r.size != null && tierEdge(r.size!) != null) r.size!,
-      ]..sort((a, b) => tierEdge(a)!.compareTo(tierEdge(b)!));
-      final lowest = tiers.firstOrNull;
-      if (lowest != null && lowest != tier) {
-        final edge = tierEdge(lowest)!;
-        crossed = l10n.imageSizeBillingCrossed(
-          lowest,
-          '$edge² = ${megapixels(edge * edge)} MP',
-          tier,
-        );
-      }
-    }
-    return (tier: tier, crossed: crossed);
-  }
-
-  Widget _blockedBox(AppLocalizations l10n, ColorScheme scheme, TextTheme text) {
+  Widget _blockedBox(AppLocalizations l10n) {
     final String message;
     final SizeFix fix;
     if (_ratioImpossible) {
@@ -926,50 +841,7 @@ class _SizePickerPanelState extends State<SizePickerPanel> {
     final kept = _written == _sentinel
         ? sentinelTexts(l10n, _vocab.sentinel).$1
         : sizeValueText(_written);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpace.s10, vertical: AppSpace.s6),
-          decoration: BoxDecoration(
-            color: scheme.errorContainer,
-            borderRadius: BorderRadius.circular(AppRadius.control),
-          ),
-          child: Row(
-            children: [
-              Icon(Icons.error_outline, size: AppSize.iconSm, color: scheme.onErrorContainer),
-              const SizedBox(width: AppSpace.s6),
-              Expanded(
-                child: Text(
-                  message,
-                  style: text.labelSmall?.copyWith(color: scheme.onErrorContainer),
-                ),
-              ),
-              const SizedBox(width: AppSpace.s6),
-              AppButton(
-                label: l10n.imageSizeFixTo(fix.label),
-                size: AppButtonSize.compact,
-                onPressed: () => _applyFix(fix),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: AppSpace.s6),
-        Row(
-          children: [
-            Icon(Icons.block, size: AppSize.iconSm, color: scheme.outline),
-            const SizedBox(width: AppSpace.s6),
-            Expanded(
-              child: Text(
-                l10n.imageSizeNotWrittenBack(kept),
-                style: text.labelSmall?.copyWith(color: scheme.outline),
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
+    return SizePickerWarning(message: message, fix: fix, kept: kept, onFix: _applyFix);
   }
 
   Widget _dimsRow(AppLocalizations l10n, ColorScheme scheme, {required bool blocked}) {
@@ -1054,122 +926,14 @@ class _SizePickerPanelState extends State<SizePickerPanel> {
     );
   }
 
-  Widget _recommendTable(AppLocalizations l10n, ColorScheme scheme, TextTheme text) {
-    final rows = <(String label, AspectRatioSpec ratio)>[
-      ('1:1', const AspectRatioSpec(1, false)),
-      for (final r in _vocab.officialTable.values.first.keys)
-        if (parseAspectRatio(r) case final spec?)
-          (
-            '$r / ${r.split(':').reversed.join(':')}',
-            AspectRatioSpec(spec.longOverShort, _ratio.portrait),
-          ),
-    ];
-    final mono = text.labelSmall?.mono.copyWith(fontSize: 10.5);
-    final current = _currentTier;
-    Widget cell(String label, {required bool selected, VoidCallback? onTap}) => Padding(
-      padding: const EdgeInsets.all(2),
-      child: Material(
-        color: selected ? scheme.accentTint : scheme.surfaceContainerLow,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.sm),
-          side: BorderSide(color: selected ? scheme.primary : scheme.outlineVariant),
-        ),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(AppRadius.sm),
-          child: SizedBox(
-            height: 30,
-            child: Center(
-              child: Text(
-                label,
-                style: mono?.copyWith(
-                  color: selected ? scheme.accentText : scheme.onSurface,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Table(
-          columnWidths: const {0: FlexColumnWidth(1.3)},
-          children: [
-            TableRow(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.all(AppSpace.s4),
-                  child: Text(
-                    l10n.imageSizeRecommendCorner,
-                    style: text.labelSmall?.copyWith(color: scheme.outline),
-                  ),
-                ),
-                for (final t in _vocab.tiers)
-                  Padding(
-                    padding: const EdgeInsets.all(AppSpace.s4),
-                    child: Text(
-                      t,
-                      textAlign: TextAlign.center,
-                      style: mono?.copyWith(color: scheme.outline),
-                    ),
-                  ),
-              ],
-            ),
-            for (final (label, ratio) in rows)
-              TableRow(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.all(AppSpace.s4),
-                    child: Text(label, style: mono?.copyWith(color: scheme.onSurfaceVariant)),
-                  ),
-                  for (final t in _vocab.tiers)
-                    Builder(
-                      builder: (context) {
-                        final (w, h) = tierSize(ratio, t, _rules, _vocab);
-                        final isSquare = (ratio.longOverShort - 1).abs() < 1e-9;
-                        final selected =
-                            !_isSentinel &&
-                            current == t &&
-                            (ratio.longOverShort - _ratio.longOverShort).abs() < 1e-6;
-                        return cell(
-                          isSquare ? t : '$w×$h',
-                          selected: selected,
-                          onTap: () {
-                            setState(() {
-                              _ratio = ratio;
-                              _ratioChip = _chipFor(ratio);
-                              _customRatioLabel = null;
-                              _ratioDerived = false;
-                            });
-                            _chooseTier(t);
-                          },
-                        );
-                      },
-                    ),
-                ],
-              ),
-          ],
-        ),
-        const SizedBox(height: AppSpace.s6),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(Icons.info_outline, size: AppSize.iconSm, color: scheme.outline),
-            const SizedBox(width: AppSpace.s6),
-            Expanded(
-              child: Text(
-                l10n.imageSizeRecommendHint,
-                style: text.labelSmall?.copyWith(color: scheme.outline),
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
+  void _chooseRecommendation(AspectRatioSpec ratio, String tier) {
+    setState(() {
+      _ratio = ratio;
+      _ratioChip = _chipFor(ratio);
+      _customRatioLabel = null;
+      _ratioDerived = false;
+    });
+    _chooseTier(tier);
   }
 
   Widget _footer(
@@ -1195,38 +959,6 @@ class _SizePickerPanelState extends State<SizePickerPanel> {
           onPressed: blocked ? null : _done,
         ),
       ],
-    );
-  }
-}
-
-/// `A1c` 计价标签: the tier's name in a small hairline tag — never a price.
-class _BillingTag extends StatelessWidget {
-  const _BillingTag({required this.label, required this.crossed});
-
-  final String label;
-
-  /// Past the smallest tier: the edge takes the accent (`30c`: 描主色边).
-  final bool crossed;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return AnimatedContainer(
-      duration: AppMotion.durationOf(context, AppMotion.state),
-      height: 19,
-      padding: const EdgeInsets.symmetric(horizontal: AppSpace.s6),
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(5),
-        border: Border.all(color: crossed ? scheme.primary : scheme.outlineVariant),
-      ),
-      child: Text(
-        label,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: crossed ? scheme.accentText : scheme.onSurfaceVariant,
-          fontSize: 10.5,
-        ),
-      ),
     );
   }
 }

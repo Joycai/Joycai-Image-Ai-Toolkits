@@ -9,6 +9,9 @@ import '../../../../services/llm/image_size_rules.dart';
 import '../../../../widgets/ui/app_field_size.dart';
 import '../../../../widgets/ui/dashed_border.dart';
 
+/// A1c uses the same compact type for ratio hints, preview, rules, rates and table cells.
+const double sizePickerDetailFontSize = 10.5;
+
 /// `A1c` `.sec`: an 11/500 tracked caption in the deep ink, with an optional
 /// mono note pushed to the end (`1K / 2K / 4K`, `派生 · 跟着宽高走`).
 class SizeSectionTitle extends StatelessWidget {
@@ -321,7 +324,10 @@ class SizePreview extends StatelessWidget {
                   bottom: AppSpace.s6,
                   child: Text(
                     referenceLabel,
-                    style: text.labelSmall?.copyWith(color: scheme.outline, fontSize: 10.5),
+                    style: text.labelSmall?.copyWith(
+                      color: scheme.outline,
+                      fontSize: sizePickerDetailFontSize,
+                    ),
                   ),
                 ),
                 Positioned(
@@ -331,7 +337,7 @@ class SizePreview extends StatelessWidget {
                     '$width×$height',
                     style: text.labelSmall?.mono.copyWith(
                       color: invalid ? scheme.error : scheme.onSurfaceVariant,
-                      fontSize: 10.5,
+                      fontSize: sizePickerDetailFontSize,
                     ),
                   ),
                 ),
@@ -373,7 +379,7 @@ class SizeRuleLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final ui = Theme.of(context).textTheme.labelSmall!
-        .copyWith(color: scheme.outline, fontSize: 10.5);
+        .copyWith(color: scheme.outline, fontSize: sizePickerDetailFontSize);
     final base = ui.mono;
     final spans = <InlineSpan>[];
     for (final (i, p) in parts.indexed) {
@@ -418,4 +424,36 @@ List<SizeRulePart> sizeRuleParts(
     SizeRulePart('≤ $ratioLimit', passes: ok('sizeRuleAspect')),
     SizeRulePart('${range.min}–${range.max} MP', passes: ok('sizeRulePixels')),
   ];
+}
+
+/// `A1c` 计价标签: the tier's name in a small hairline tag — never a price.
+class SizeBillingTag extends StatelessWidget {
+  const SizeBillingTag({super.key, required this.label, required this.crossed});
+
+  final String label;
+
+  /// Past the smallest tier: the edge takes the accent (`30c`: 描主色边).
+  final bool crossed;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return AnimatedContainer(
+      duration: AppMotion.durationOf(context, AppMotion.state),
+      height: 19,
+      padding: const EdgeInsets.symmetric(horizontal: AppSpace.s6),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(5),
+        border: Border.all(color: crossed ? scheme.primary : scheme.outlineVariant),
+      ),
+      child: Text(
+        label,
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+          color: crossed ? scheme.accentText : scheme.onSurfaceVariant,
+          fontSize: sizePickerDetailFontSize,
+        ),
+      ),
+    );
+  }
 }
