@@ -96,8 +96,7 @@ jobs:
 
   golden:
     name: Component Goldens
-    if: ${{ false }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -120,8 +119,14 @@ jobs:
       - name: 'Generate Localization'
         run: flutter gen-l10n
 
+      - name: 'Verify bundled test fonts'
+        run: |
+          for font in NotoSansSC-{Regular,Bold} CascadiaMono-{Regular,SemiBold}; do
+            test -s "test/screenshots/fonts/$font.ttf"
+          done
+
       - name: 'Run Component Golden Tests'
-        run: flutter test -t golden test/golden
+        run: flutter test --no-pub -t golden test/golden
 
       - name: 'Upload Golden Failures'
         if: failure()
