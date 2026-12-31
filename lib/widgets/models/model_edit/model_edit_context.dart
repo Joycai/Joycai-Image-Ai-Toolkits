@@ -16,7 +16,7 @@ extension _ContextSection on _ModelEditDialogState {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _contextContent(context),
-              if (_hasOutputCap) ...[
+              if (_isChatGroup) ...[
                 const SizedBox(height: AppSpace.s10),
                 const Divider(height: 1),
                 const SizedBox(height: AppSpace.s10),
@@ -33,12 +33,12 @@ extension _ContextSection on _ModelEditDialogState {
   Widget _contextContent(BuildContext context) {
     final l10n = widget.l10n;
     final theme = Theme.of(context);
-    final tokens = _contextTokens;
-    final specified = contextMode == ContextWindowMode.specified;
+    final tokens = _tokens.contextTokens;
+    final specified = _tokens.contextMode == ContextWindowMode.specified;
     final hasValue = tokens != null && tokens > 0;
-    final invalid = _contextTouched && !_contextValid;
+    final invalid = _tokens.contextTouched && !_tokens.contextValid;
 
-    final description = switch (contextMode) {
+    final description = switch (_tokens.contextMode) {
       ContextWindowMode.unset => l10n.contextUnsetDesc,
       ContextWindowMode.specified => l10n.contextWindowHint,
       ContextWindowMode.unlimited => l10n.contextUnlimitedDesc,
@@ -83,8 +83,8 @@ extension _ContextSection on _ModelEditDialogState {
             ModelEditChoice(value: ContextWindowMode.specified, label: l10n.contextSpecify),
             ModelEditChoice(value: ContextWindowMode.unlimited, label: l10n.contextUnlimited),
           ],
-          value: contextMode,
-          onChanged: (v) => _rebuild(() => contextMode = v),
+          value: _tokens.contextMode,
+          onChanged: (v) => _rebuild(() => _tokens.contextMode = v),
         ),
         AnimatedSize(
           duration: AppMotion.durationOf(context, AppMotion.reveal),
@@ -123,7 +123,7 @@ extension _ContextSection on _ModelEditDialogState {
                       // Shown whenever Specify holds nothing savable — the
                       // user chose Specify, and this is why Save is off. The
                       // stroke waits for typing.
-                      if (!_contextValid)
+                      if (!_tokens.contextValid)
                         Padding(
                           padding: const EdgeInsets.only(top: AppSpace.s6),
                           child: ModelEditValidationNote(title: l10n.contextSpecifyInvalid),
@@ -144,7 +144,7 @@ extension _ContextSection on _ModelEditDialogState {
   /// only the major ones (`1a` path ③).
   Widget _contextField(BuildContext context, {required bool invalid}) {
     final l10n = widget.l10n;
-    final tokens = _contextTokens;
+    final tokens = _tokens.contextTokens;
     final metrics = ModelEditMetrics.of(context);
 
     return CallbackShortcuts(
@@ -157,8 +157,8 @@ extension _ContextSection on _ModelEditDialogState {
             _stepContext(-1, majorOnly: true),
       },
       child: ModelEditTextField(
-        controller: contextCtrl,
-        focusNode: _contextFocus,
+        controller: _tokens.contextCtrl,
+        focusNode: _tokens.contextFocus,
         mono: true,
         hint: '${ContextBudget.defaultWindowTokens}',
         keyboardType: TextInputType.text,
@@ -171,7 +171,7 @@ extension _ContextSection on _ModelEditDialogState {
           height: metrics.fieldHeight,
         ),
         error: invalid,
-        onChanged: (_) => _rebuild(() => _contextTouched = true),
+        onChanged: (_) => _rebuild(() => _tokens.contextTouched = true),
       ),
     );
   }
@@ -192,20 +192,20 @@ extension _ContextSection on _ModelEditDialogState {
   }
 
   void _setContextTokens(int tokens) {
-    if (tokens == _contextTokens && contextCtrl.text == '$tokens') return;
+    if (tokens == _tokens.contextTokens && _tokens.contextCtrl.text == '$tokens') return;
     _rebuild(() {
-      contextCtrl.value = TextEditingValue(
+      _tokens.contextCtrl.value = TextEditingValue(
         text: '$tokens',
         selection: TextSelection.collapsed(offset: '$tokens'.length),
       );
-      _contextTouched = true;
+      _tokens.contextTouched = true;
     });
   }
 
   /// An arrow in the field: the next preset in [direction]; from an empty
   /// field, the first one.
   void _stepContext(int direction, {bool majorOnly = false}) {
-    final current = _contextTokens;
+    final current = _tokens.contextTokens;
     final next = current == null || current <= 0
         ? ContextWindowScale.stops.first
         : ContextWindowScale.stepFrom(current, direction, majorOnly: majorOnly);

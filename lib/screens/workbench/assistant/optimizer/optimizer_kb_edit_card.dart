@@ -185,7 +185,7 @@ extension _KbEditCard on _PromptOptimizerChatViewState {
                           children: [
                             Expanded(
                               child: SizedBox(
-                                height: _PromptOptimizerChatViewState._phoneActionHeight,
+                                height: OptimizerLayout.phoneActionHeight,
                                 child: AppButton(
                                   label: l10n.kbEditReject,
                                   variant: AppButtonVariant.secondary,
@@ -197,7 +197,7 @@ extension _KbEditCard on _PromptOptimizerChatViewState {
                             const SizedBox(width: 8),
                             Expanded(
                               child: SizedBox(
-                                height: _PromptOptimizerChatViewState._phoneActionHeight,
+                                height: OptimizerLayout.phoneActionHeight,
                                 child: AppButton(
                                   label: l10n.kbEditApply,
                                   variant: AppButtonVariant.tonal,

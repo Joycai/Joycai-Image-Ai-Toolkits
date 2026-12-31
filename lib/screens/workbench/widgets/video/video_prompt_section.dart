@@ -39,7 +39,7 @@ extension _VideoPromptSection on _VideoConfigPanelState {
     // The prompt card. `fill: true` lets it take whatever height the column
     // leaves; only the desktop column passes it — the bottom sheet is scrolled
     // from above, where a flex child throws.
-    return _PanelCard(
+    return VideoPanelCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: fill ? MainAxisSize.max : MainAxisSize.min,
@@ -80,7 +80,7 @@ extension _VideoPromptSection on _VideoConfigPanelState {
               ],
             ),
           ),
-          const SizedBox(height: _kCardInnerGap),
+          const SizedBox(height: videoCardInnerGap),
           if (transforming &&
               schema != null &&
               ((operation == GenerationOperation.editVideo
@@ -159,7 +159,7 @@ extension _VideoPromptSection on _VideoConfigPanelState {
               // A floor for the bottom sheet; under the desktop
               // [Expanded] the height is already tight.
               constraints: const BoxConstraints(minHeight: _kMinPromptEditorHeight),
-              child: _EditorWell(
+              child: VideoEditorWell(
                 child: MarkdownEditor(
                   controller: _promptController,
                   label: l10n.prompt,

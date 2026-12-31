@@ -1,16 +1,25 @@
-part of 'video_config_panel.dart';
+import 'dart:math' as math;
+
+import 'package:flutter/rendering.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../../core/constants.dart';
+import '../../../../core/design_tokens.dart';
+import '../../../../models/app_image.dart';
+import '../../../../widgets/drag/app_drop_zone.dart';
+import '../../../../widgets/ui/app_action_target.dart';
 
 /// How long a drop's confirmation note stays (`00d` 确认 「一条 ok 说明条」).
 /// Not a motion token: nothing moves for this long, it is read.
-const Duration _kDropNoteHold = Duration(seconds: 2);
+const Duration videoDropNoteHold = Duration(seconds: 2);
 
 /// Whether an in-app drag carries a picture a slot takes. Gallery cards drag
 /// videos too, and those are refused with a reason rather than ignored.
-bool _isDroppableImage(Object? payload) =>
+bool isDroppableVideoImage(Object? payload) =>
     payload is AppImage && AppConstants.isImageFile(payload.path);
 
 /// Reads a drop's result out, as its note says it (`00d` 无障碍).
-void _announceDrop(BuildContext context, String message) {
+void announceVideoDrop(BuildContext context, String message) {
   SemanticsService.sendAnnouncement(View.of(context), message, Directionality.of(context));
 }
 
@@ -21,8 +30,15 @@ void _announceDrop(BuildContext context, String message) {
 /// first, then the glyph; a name that would not fit its two lines is left out
 /// rather than cut mid-word, so a narrow cell keeps its glyph alone. What was
 /// left out is still read to screen readers.
-class _DropSlot extends StatelessWidget {
-  const _DropSlot({required this.state, required this.icon, this.title, this.hint, this.onTap});
+class VideoDropSlot extends StatelessWidget {
+  const VideoDropSlot({
+    super.key,
+    required this.state,
+    required this.icon,
+    this.title,
+    this.hint,
+    this.onTap,
+  });
 
   final AppDropZoneState state;
 
@@ -180,8 +196,8 @@ double? _fittedTextHeight(
 /// Drop copy laid over a picture: on the fixed image plate, since the design
 /// never lays `--tint` over an image (`00d` 颜色角色). The [hint] line joins
 /// only where it fits the room the plate is given.
-class _PlateLabel extends StatelessWidget {
-  const _PlateLabel(this.text, {this.hint});
+class VideoPlateLabel extends StatelessWidget {
+  const VideoPlateLabel(this.text, {super.key, this.hint});
 
   final String text;
   final String? hint;
@@ -256,8 +272,13 @@ class _PlateLabel extends StatelessWidget {
 
 /// A round close button on the fixed image plate, for a control laid over the
 /// user's own picture.
-class _PlateCloseButton extends StatelessWidget {
-  const _PlateCloseButton({required this.size, required this.tooltip, required this.onPressed});
+class VideoPlateCloseButton extends StatelessWidget {
+  const VideoPlateCloseButton({
+    super.key,
+    required this.size,
+    required this.tooltip,
+    required this.onPressed,
+  });
 
   final double size;
   final String tooltip;

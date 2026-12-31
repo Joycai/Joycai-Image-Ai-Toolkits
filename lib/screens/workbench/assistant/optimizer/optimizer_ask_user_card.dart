@@ -1,4 +1,13 @@
-part of '../prompt_optimizer_view.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../../core/app_semantic_colors.dart';
+import '../../../../core/design_tokens.dart';
+import '../../../../core/responsive.dart';
+import '../../../../l10n/app_localizations.dart';
+import '../../../../services/assistant/prompt_optimizer_agent.dart';
+import '../../../../widgets/ui/app_button.dart';
+import '../../../../widgets/ui/dashed_border.dart';
+import 'optimizer_layout.dart';
 
 /// Structured-question card for a pending `ask_user` tool call.
 ///
@@ -6,7 +15,7 @@ part of '../prompt_optimizer_view.dart';
 /// id in the parent) instead of bloating the chat view's state. Once the
 /// entry's state flips to answered/dismissed the card renders collapsed and
 /// the draft state is simply never read again.
-class _AskUserCard extends StatefulWidget {
+class OptimizerAskUserCard extends StatefulWidget {
   final OptimizerChatEntry entry;
 
   /// False while an agent turn is queued or running — answering then would
@@ -14,7 +23,7 @@ class _AskUserCard extends StatefulWidget {
   final bool enabled;
   final void Function(List<AskUserAnswer> answers) onSubmit;
 
-  const _AskUserCard({
+  const OptimizerAskUserCard({
     super.key,
     required this.entry,
     required this.enabled,
@@ -22,10 +31,10 @@ class _AskUserCard extends StatefulWidget {
   });
 
   @override
-  State<_AskUserCard> createState() => _AskUserCardState();
+  State<OptimizerAskUserCard> createState() => _AskUserCardState();
 }
 
-class _AskUserCardState extends State<_AskUserCard> {
+class _AskUserCardState extends State<OptimizerAskUserCard> {
   /// Selected option indices per question index.
   final Map<int, Set<int>> _selections = {};
   late final List<TextEditingController> _otherCtrls;
@@ -127,7 +136,7 @@ class _AskUserCardState extends State<_AskUserCard> {
             const SizedBox(height: 12),
             if (phone)
               SizedBox(
-                height: _PromptOptimizerChatViewState._phoneActionHeight,
+                height: OptimizerLayout.phoneActionHeight,
                 child: AppButton(
                   label: l10n.optAskUserConfirm,
                   fullWidth: true,

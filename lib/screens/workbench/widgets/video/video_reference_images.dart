@@ -1,9 +1,29 @@
-part of 'video_config_panel.dart';
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:desktop_drop/desktop_drop.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../../core/app_theme.dart';
+import '../../../../core/constants.dart';
+import '../../../../core/design_tokens.dart';
+import '../../../../l10n/app_localizations.dart';
+import '../../../../models/app_image.dart';
+import '../../../../services/files/persistent_media_service.dart';
+import '../../../../widgets/drag/app_drag_session.dart';
+import '../../../../widgets/drag/app_drop_zone.dart';
+import '../../../../widgets/files/file_visuals.dart';
+import '../../../../widgets/ui/app_snackbar.dart';
+import 'video_drop_parts.dart';
+import 'video_panel_chrome.dart';
+
+/// The empty reference-image drop zone (`A2 · 1b`: `height:76`).
+const double _kReferenceZoneHeight = 76;
 
 /// A reference cell (`00d` 尺寸 「参考图格 72」), and the gap between cells.
 const double _kReferenceCell = 72;
 
-const double _kReferenceGap = _kCardInnerGap;
+const double _kReferenceGap = videoCardInnerGap;
 
 /// How far outside a full grid its drop verdict's edge sits, so the dashed
 /// line runs beside the thumbnails rather than over their corners. Inside the
@@ -14,8 +34,9 @@ const double _kVerdictOutset = AppSpace.s4;
 /// the "n / max" count, then 72 thumbnails and a drop cell taking the rest of
 /// the last row — or, with nothing added yet, one dashed drop zone. The whole
 /// card accepts a drop; at the model's ceiling it refuses more and says why.
-class _ReferenceImagesSection extends StatefulWidget {
-  const _ReferenceImagesSection({
+class VideoReferenceImagesSection extends StatefulWidget {
+  const VideoReferenceImagesSection({
+    super.key,
     required this.images,
     required this.onDrop,
     required this.onRemove,
@@ -33,10 +54,10 @@ class _ReferenceImagesSection extends StatefulWidget {
   final TextStyle? captionStyle;
 
   @override
-  State<_ReferenceImagesSection> createState() => _ReferenceImagesSectionState();
+  State<VideoReferenceImagesSection> createState() => _ReferenceImagesSectionState();
 }
 
-class _ReferenceImagesSectionState extends State<_ReferenceImagesSection> {
+class _ReferenceImagesSectionState extends State<VideoReferenceImagesSection> {
   bool _osDragging = false;
 
   /// The pictures the last drop landed (added, or already there), and the
@@ -64,7 +85,7 @@ class _ReferenceImagesSectionState extends State<_ReferenceImagesSection> {
     return max != null && widget.images.length >= max;
   }
 
-  bool _takes(Object? payload) => _isDroppableImage(payload) && !_isFull;
+  bool _takes(Object? payload) => isDroppableVideoImage(payload) && !_isFull;
 
   /// Adds what fits under the ceiling, then confirms it (`00d` 确认): a ring
   /// on each thumbnail that landed and a note with the new count.
@@ -101,7 +122,7 @@ class _ReferenceImagesSectionState extends State<_ReferenceImagesSection> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) setState(() => _confirmToken = Object());
     });
-    _noteTimer = Timer(_kDropNoteHold, () {
+    _noteTimer = Timer(videoDropNoteHold, () {
       if (!mounted) return;
       setState(() {
         _confirmedPaths = const {};
@@ -110,7 +131,7 @@ class _ReferenceImagesSectionState extends State<_ReferenceImagesSection> {
       });
     });
     if (noteCount != null) {
-      _announceDrop(context, _addedMessage(AppLocalizations.of(context)!, noteCount, max));
+      announceVideoDrop(context, _addedMessage(AppLocalizations.of(context)!, noteCount, max));
     }
   }
 
@@ -169,7 +190,7 @@ class _ReferenceImagesSectionState extends State<_ReferenceImagesSection> {
               state = AppDropZoneState.hover;
             } else if (rejectedData.isNotEmpty) {
               // A picture turned away can only have met the ceiling.
-              state = _isDroppableImage(rejectedData.first)
+              state = isDroppableVideoImage(rejectedData.first)
                   ? AppDropZoneState.full
                   : AppDropZoneState.reject;
             } else if (_osDragging) {
@@ -239,11 +260,11 @@ class _ReferenceImagesSectionState extends State<_ReferenceImagesSection> {
                       ),
                   ],
                 ),
-                const SizedBox(height: _kCardInnerGap),
+                const SizedBox(height: videoCardInnerGap),
                 if (images.isEmpty)
                   SizedBox(
                     height: _kReferenceZoneHeight,
-                    child: _DropSlot(state: state, icon: zoneIcon, title: zoneTitle),
+                    child: VideoDropSlot(state: state, icon: zoneIcon, title: zoneTitle),
                   )
                 else
                   LayoutBuilder(
@@ -279,7 +300,7 @@ class _ReferenceImagesSectionState extends State<_ReferenceImagesSection> {
                             SizedBox(
                               width: zoneWidth,
                               height: _kReferenceCell,
-                              child: _DropSlot(state: state, icon: zoneIcon, title: zoneTitle),
+                              child: VideoDropSlot(state: state, icon: zoneIcon, title: zoneTitle),
                             ),
                         ],
                       );
@@ -308,7 +329,7 @@ class _ReferenceImagesSectionState extends State<_ReferenceImagesSection> {
                                   child: Center(
                                     child: Padding(
                                       padding: const EdgeInsets.all(AppSpace.s6),
-                                      child: _PlateLabel(zoneTitle),
+                                      child: VideoPlateLabel(zoneTitle),
                                     ),
                                   ),
                                 ),
@@ -324,14 +345,14 @@ class _ReferenceImagesSectionState extends State<_ReferenceImagesSection> {
                   alignment: AlignmentDirectional.topStart,
                   child: noteCount != null
                       ? Padding(
-                          padding: const EdgeInsets.only(top: _kCardInnerGap),
+                          padding: const EdgeInsets.only(top: videoCardInnerGap),
                           child: AppDropNote(_addedMessage(l10n, noteCount, max)),
                         )
                       : const SizedBox(width: double.infinity),
                 ),
                 if (notice != null) ...[
-                  const SizedBox(height: _kCardInnerGap),
-                  _WarningNotice(message: notice),
+                  const SizedBox(height: videoCardInnerGap),
+                  VideoWarningNotice(message: notice),
                 ],
               ],
             );
@@ -376,7 +397,7 @@ class _ReferenceThumbnail extends StatelessWidget {
             Positioned(
               top: AppSpace.s4,
               right: AppSpace.s4,
-              child: _PlateCloseButton(size: 20, tooltip: l10n.remove, onPressed: onRemove),
+              child: VideoPlateCloseButton(size: 20, tooltip: l10n.remove, onPressed: onRemove),
             ),
           ],
         ),

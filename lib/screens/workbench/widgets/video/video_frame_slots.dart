@@ -1,10 +1,30 @@
-part of 'video_config_panel.dart';
+import 'dart:async';
+
+import 'package:desktop_drop/desktop_drop.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../../../../core/app_theme.dart';
+import '../../../../core/constants.dart';
+import '../../../../core/design_tokens.dart';
+import '../../../../core/responsive.dart';
+import '../../../../core/workbench_tab.dart';
+import '../../../../l10n/app_localizations.dart';
+import '../../../../models/app_image.dart';
+import '../../../../services/files/persistent_media_service.dart';
+import '../../../../state/app_state.dart';
+import '../../../../widgets/drag/app_drag_session.dart';
+import '../../../../widgets/drag/app_drop_zone.dart';
+import '../../../../widgets/files/file_visuals.dart';
+import '../../../../widgets/ui/app_snackbar.dart';
+import 'video_drop_parts.dart';
 
 /// A first- or last-frame slot (`A2 · 1a`; drop states `00d · 1c`): the
 /// caption, a 92px place (96 on a tablet, 104 on a phone), and the file's
 /// name — or that the frame is optional — under it. A drop rings the slot and
 /// the name line gives way to the confirmation for a moment.
-class _FrameDropTarget extends StatefulWidget {
+class VideoFrameDropTarget extends StatefulWidget {
   final String label;
   final AppImage? image;
   final ValueChanged<AppImage> onDrop;
@@ -17,7 +37,8 @@ class _FrameDropTarget extends StatefulWidget {
   /// What the note under the slot says after a drop (「已放入首帧」).
   final String confirmMessage;
 
-  const _FrameDropTarget({
+  const VideoFrameDropTarget({
+    super.key,
     required this.label,
     required this.image,
     required this.onDrop,
@@ -28,10 +49,10 @@ class _FrameDropTarget extends StatefulWidget {
   });
 
   @override
-  State<_FrameDropTarget> createState() => _FrameDropTargetState();
+  State<VideoFrameDropTarget> createState() => _FrameDropTargetState();
 }
 
-class _FrameDropTargetState extends State<_FrameDropTarget> {
+class _FrameDropTargetState extends State<VideoFrameDropTarget> {
   /// A file dragged in from the OS is over the slot. In-app drags report
   /// themselves through the [DragTarget] instead.
   bool _osDragging = false;
@@ -86,10 +107,10 @@ class _FrameDropTargetState extends State<_FrameDropTarget> {
       _confirmToken = Object();
       _showNote = true;
     });
-    _noteTimer = Timer(_kDropNoteHold, () {
+    _noteTimer = Timer(videoDropNoteHold, () {
       if (mounted) setState(() => _showNote = false);
     });
-    _announceDrop(context, widget.confirmMessage);
+    announceVideoDrop(context, widget.confirmMessage);
   }
 
   @override
@@ -134,14 +155,14 @@ class _FrameDropTargetState extends State<_FrameDropTarget> {
           child: ValueListenableBuilder<Object?>(
             valueListenable: AppDragSession.current,
             builder: (context, payload, _) => DragTarget<AppImage>(
-              onWillAcceptWithDetails: (details) => _isDroppableImage(details.data),
+              onWillAcceptWithDetails: (details) => isDroppableVideoImage(details.data),
               onAcceptWithDetails: (details) => _accept(details.data),
               builder: (context, candidateData, rejectedData) {
                 final AppDropZoneState state = rejectedData.isNotEmpty
                     ? AppDropZoneState.reject
                     : (candidateData.isNotEmpty || _osDragging)
                     ? AppDropZoneState.hover
-                    : _isDroppableImage(payload)
+                    : isDroppableVideoImage(payload)
                     ? AppDropZoneState.armed
                     : AppDropZoneState.rest;
 
@@ -161,7 +182,7 @@ class _FrameDropTargetState extends State<_FrameDropTarget> {
                   child: SizedBox(
                     height: slotHeight,
                     child: image == null
-                        ? _DropSlot(
+                        ? VideoDropSlot(
                             state: state,
                             icon: widget.emptyIcon,
                             title: switch (state) {
@@ -264,7 +285,7 @@ class _FilledFrameSlot extends StatelessWidget {
                       : Center(
                           child: Padding(
                             padding: const EdgeInsets.all(AppSpace.s6),
-                            child: _PlateLabel(
+                            child: VideoPlateLabel(
                               message,
                               // What a release does to the picture under it,
                               // where the slot has the room.
@@ -277,7 +298,11 @@ class _FilledFrameSlot extends StatelessWidget {
             Positioned(
               top: inset,
               right: inset,
-              child: _PlateCloseButton(size: clearSize, tooltip: l10n.clear, onPressed: onClear),
+              child: VideoPlateCloseButton(
+                size: clearSize,
+                tooltip: l10n.clear,
+                onPressed: onClear,
+              ),
             ),
           ],
         ),

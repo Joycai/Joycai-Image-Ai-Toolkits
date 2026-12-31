@@ -2,186 +2,26 @@ part of '../model_edit_dialog.dart';
 
 /// Behavior toggles, collapsible transport options and the reasoning ladder.
 extension _CapabilitySections on _ModelEditDialogState {
-  /// Low-frequency streaming and standard request compatibility toggles,
-  /// collapsed by default to keep the form focused.
-  Widget _transportSection(BuildContext context) {
-    final l10n = widget.l10n;
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final ignoredBy = _streamIgnoredBy;
-    final asyncPinned = _asyncImagePinned;
-    final streamState = ignoredBy != null
-        ? l10n.transportStreamIgnoredShort
-        : (supportsStream ? l10n.reasoningEffortOn : l10n.reasoningEffortOff);
-    final standardState = supportsStandard ? l10n.reasoningEffortOn : l10n.reasoningEffortOff;
+  Widget _transportSection() => ModelTransportSection(
+    l10n: widget.l10n,
+    ignoredBy: _streamIgnoredBy,
+    asyncPinned: _asyncImagePinned,
+    supportsStream: supportsStream,
+    supportsStandard: supportsStandard,
+    expanded: _transportExpanded,
+    onToggle: () => _rebuild(() => _transportExpanded = !_transportExpanded),
+    onStreamChanged: (v) => _rebuild(() => supportsStream = v),
+    onStandardChanged: (v) => _rebuild(() => supportsStandard = v),
+  );
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        ModelEditCard(
-          padding: EdgeInsets.zero,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Semantics(
-                button: true,
-                expanded: _transportExpanded,
-                label: l10n.transportCompatibility,
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(AppRadius.control),
-                    onTap: () => _rebuild(() => _transportExpanded = !_transportExpanded),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpace.s10,
-                        vertical: AppSpace.s10,
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              l10n.transportCompatibility,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: AppSpace.s6),
-                          Flexible(
-                            child: Text(
-                              l10n.transportSummary(streamState, standardState),
-                              textAlign: TextAlign.end,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.labelSmall?.mono.copyWith(
-                                color: scheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: AppSpace.s6),
-                          AppDisclosureChevron(
-                            open: _transportExpanded,
-                            size: AppSize.iconMd,
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              AnimatedSize(
-                duration: AppMotion.durationOf(context, AppMotion.reveal),
-                curve: AppMotion.enter,
-                alignment: Alignment.topCenter,
-                child: !_transportExpanded
-                    ? const SizedBox(width: double.infinity)
-                    : Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Divider(height: 1),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpace.s10,
-                              vertical: AppSpace.s4,
-                            ),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                // With a non-streaming route pinned the toggle
-                                // is inert: the value is preserved, not
-                                // rewritten — switch back to auto and it comes
-                                // back untouched.
-                                ModelEditToggleRow(
-                                  title: l10n.supportsStreaming,
-                                  tooltip: l10n.supportsStreamingDesc,
-                                  value: supportsStream,
-                                  dimmed: ignoredBy != null,
-                                  onChanged: ignoredBy != null
-                                      ? null
-                                      : (v) => _rebuild(() => supportsStream = v),
-                                ),
-                                const Divider(height: 1),
-                                ModelEditToggleRow(
-                                  title: l10n.supportsStandardRequest,
-                                  tooltip: l10n.supportsStandardRequestDesc,
-                                  value: supportsStandard,
-                                  onChanged: (v) => _rebuild(() => supportsStandard = v),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-              ),
-            ],
-          ),
-        ),
-        AnimatedSize(
-          duration: AppMotion.durationOf(context, AppMotion.reveal),
-          curve: AppMotion.enter,
-          alignment: Alignment.topCenter,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // `1d`: a statement of fact, not an error.
-              if (ignoredBy != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: AppSpace.s6),
-                  child: ModelEditNotice(
-                    tone: ModelEditTone.info,
-                    text: l10n.protocolStreamIgnored(wireProtocolLabel(l10n, ignoredBy)),
-                  ),
-                ),
-              if (asyncPinned)
-                Padding(
-                  padding: const EdgeInsets.only(top: AppSpace.s6),
-                  child: ModelEditNotice(
-                    tone: ModelEditTone.info,
-                    text: l10n.protocolAsyncQueueNote,
-                  ),
-                ),
-              const SizedBox(width: double.infinity),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  /// The model as it would be saved right now, for route/protocol queries.
-  LLMModel get _draftModel {
-    final id = idCtrl.text.trim();
-    final name = nameCtrl.text.trim();
-    return LLMModel(
-      id: widget.model?.id,
-      modelId: id,
-      modelName: name.isEmpty ? id : name,
-      tag: tag,
-      supportsStream: supportsStream,
-      supportsStandard: supportsStandard,
-      channelId: channelId,
-      feeGroupId: feeGroupId,
-      contextWindow: _isChatGroup
-          ? (_contextValid ? ContextBudget.store(contextMode, _contextTokens ?? 0) : null)
-          : widget.model?.contextWindow,
-      maxOutputTokens: _outputCapValid ? _storedOutputCap : null,
-      forceViewAllImages: forceViewAllImages,
-      enableThinking: reasoningEffort != null && reasoningEffort != 'off',
-      reasoningEffort: reasoningEffort,
-      enableWebSearch: enableWebSearch,
-      serverSession: serverSession,
-      responsesSessionGrants: _responsesSessionGrants,
-      wireProtocol: wireProtocol,
-      activeRoute: activeRoute,
-      routeParams: ModelRoutes.encodeParked(_parked),
-    );
-  }
+  Widget _reasoningSection() => ModelReasoningSection(
+    l10n: widget.l10n,
+    caption: _caption(widget.l10n.reasoningEffort, scope: _scope(route: true)),
+    ladder: _reasoningLadder,
+    reasoningEffort: reasoningEffort,
+    onResponses: _onResponsesFace,
+    onChanged: (v) => _rebuild(() => reasoningEffort = v),
+  );
 
   // --- Behavior & Extensions ------------------------------------------------
 
@@ -336,118 +176,6 @@ extension _CapabilitySections on _ModelEditDialogState {
         ModelEditCard(
           padding: const EdgeInsets.symmetric(horizontal: AppSpace.s10, vertical: AppSpace.s6),
           child: _sessionToggleRow(context),
-        ),
-      ],
-    );
-  }
-
-  /// A rung's name. On a ladder with no intensity the one rung above Default
-  /// is simply on, whatever level it is stored as.
-  String _rungLabel(ReasoningEffort? rung, {required bool short, required bool onOff}) {
-    final l10n = widget.l10n;
-    return switch (rung) {
-      null => short ? l10n.reasoningEffortDefaultShort : l10n.reasoningEffortDefault,
-      ReasoningEffort.off => l10n.reasoningEffortOff,
-      ReasoningEffort.low => l10n.reasoningEffortLow,
-      ReasoningEffort.medium => onOff ? l10n.reasoningEffortOn : l10n.reasoningEffortMedium,
-      ReasoningEffort.high => l10n.reasoningEffortHigh,
-      ReasoningEffort.max => l10n.reasoningEffortMax,
-    };
-  }
-
-  /// Where the stored level sits on [ladder]. A level this wire does not tell
-  /// apart shows as the rung that sends the same request: Off where Off is
-  /// withheld like Default, any intensity where thinking is only on or off.
-  /// The stored value itself is left alone until the slider is moved.
-  int _rungIndex(List<ReasoningEffort?> ladder) {
-    final current = ReasoningEffort.tryParse(reasoningEffort);
-    final exact = ladder.indexOf(current);
-    if (exact >= 0) return exact;
-    if (current == ReasoningEffort.off) return 0;
-    final on = ladder.indexOf(ReasoningEffort.medium);
-    return on >= 0 ? on : 0;
-  }
-
-  /// Reasoning effort slider when supported; collapses to a quiet 1-line row
-  /// when the current model/protocol does not accept reasoning parameters.
-  Widget _reasoningSection(BuildContext context) {
-    final l10n = widget.l10n;
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final ladder = _reasoningLadder;
-    final supported = ladder.isNotEmpty;
-
-    if (!supported) {
-      return ModelEditCard(
-        padding: const EdgeInsets.symmetric(horizontal: AppSpace.s10, vertical: 9),
-        child: Row(
-          children: [
-            Text(
-              l10n.reasoningEffort,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w500,
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(width: AppSpace.s10),
-            Expanded(
-              child: Text(
-                l10n.reasoningEffortNotSupportedShort,
-                textAlign: TextAlign.end,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelSmall?.copyWith(color: scheme.outline),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    final onOff = !ladder.contains(ReasoningEffort.low);
-    final index = _rungIndex(ladder);
-    final current = _rungLabel(ladder[index], short: false, onOff: onOff);
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Expanded(child: _caption(l10n.reasoningEffort, scope: _scope(route: true))),
-            const SizedBox(width: AppSpace.s10),
-            Text(
-              current,
-              style: theme.textTheme.labelSmall?.mono.copyWith(color: scheme.onSurface),
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpace.s6),
-        ModelEditCard(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ModelEditTrackSlider(
-                stopCount: ladder.length,
-                value: index.toDouble(),
-                snap: true,
-                highlight: index,
-                labels: [for (final rung in ladder) _rungLabel(rung, short: true, onOff: onOff)],
-                semanticLabel: l10n.reasoningEffort,
-                semanticValueOf: (v) => _rungLabel(ladder[v.round()], short: false, onOff: onOff),
-                onChanged: (v) => _rebuild(() => reasoningEffort = ladder[v.round()]?.name),
-              ),
-              const SizedBox(height: AppSpace.s6),
-              ModelEditHelperText(l10n.reasoningEffortDesc),
-              // The Responses ladder is not trimmed per model, so the one
-              // known guaranteed 400 is said here instead (reasoning 03 §7.1).
-              if (_onResponsesFace) ...[
-                const SizedBox(height: AppSpace.s6),
-                ModelEditHelperText(l10n.reasoningEffortResponsesHint),
-              ],
-            ],
-          ),
         ),
       ],
     );

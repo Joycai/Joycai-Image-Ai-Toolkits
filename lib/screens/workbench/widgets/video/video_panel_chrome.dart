@@ -1,9 +1,26 @@
-part of 'video_config_panel.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../../core/app_semantic_colors.dart';
+import '../../../../core/design_tokens.dart';
+import '../../../../widgets/ui/app_switch.dart';
+
+/// A card's inset (「右面板卡 r16 pad 10」).
+const double videoCardPadding = AppSpace.s10;
+
+/// Rhythm between the rows inside a card (`gap:8`).
+const double videoCardInnerGap = 8;
+
+/// A request toggle's row (`A2 · 1a`: `height:36`).
+const double _kToggleRowHeight = 36;
 
 /// A card in the right column (`A2 · 1a`): the panel's ground, a hairline,
 /// r16, inset 10 — the image column's card, restated.
-class _PanelCard extends StatelessWidget {
-  const _PanelCard({required this.child, this.padding = const EdgeInsets.all(_kCardPadding)});
+class VideoPanelCard extends StatelessWidget {
+  const VideoPanelCard({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(videoCardPadding),
+  });
 
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -29,8 +46,8 @@ class _PanelCard extends StatelessWidget {
 }
 
 /// The prompt editor's frame (`1a`): the column's ground, r10, a hairline.
-class _EditorWell extends StatelessWidget {
-  const _EditorWell({required this.child});
+class VideoEditorWell extends StatelessWidget {
+  const VideoEditorWell({super.key, required this.child});
 
   final Widget child;
 
@@ -51,8 +68,9 @@ class _EditorWell extends StatelessWidget {
 
 /// A request toggle (`A2 · 1a` 「开关卡」): the label, its hint inline in the
 /// secondary ink, and the switch at the end of a 36px row.
-class _ToggleRow extends StatelessWidget {
-  const _ToggleRow({
+class VideoToggleRow extends StatelessWidget {
+  const VideoToggleRow({
+    super.key,
     required this.title,
     required this.hint,
     required this.value,
@@ -107,8 +125,8 @@ class _ToggleRow extends StatelessWidget {
 
 /// `1b` 「琥珀提示条」: 11px warning ink on the warning container, r6, with a
 /// 14px warning glyph.
-class _WarningNotice extends StatelessWidget {
-  const _WarningNotice({required this.message});
+class VideoWarningNotice extends StatelessWidget {
+  const VideoWarningNotice({super.key, required this.message});
 
   final String message;
 
@@ -139,36 +157,5 @@ class _WarningNotice extends StatelessWidget {
         ],
       ),
     );
-  }
-}
-
-/// Reports its child's laid-out height after the frame, whenever it changes.
-class _ExtentReporter extends SingleChildRenderObjectWidget {
-  const _ExtentReporter({required this.onExtent, required super.child});
-
-  final ValueChanged<double> onExtent;
-
-  @override
-  RenderObject createRenderObject(BuildContext context) => _RenderExtentReporter(onExtent);
-
-  @override
-  void updateRenderObject(BuildContext context, _RenderExtentReporter renderObject) {
-    renderObject.onExtent = onExtent;
-  }
-}
-
-class _RenderExtentReporter extends RenderProxyBox {
-  _RenderExtentReporter(this.onExtent);
-
-  ValueChanged<double> onExtent;
-  double? _reported;
-
-  @override
-  void performLayout() {
-    super.performLayout();
-    final double extent = size.height;
-    if (extent == _reported) return;
-    _reported = extent;
-    WidgetsBinding.instance.addPostFrameCallback((_) => onExtent(extent));
   }
 }

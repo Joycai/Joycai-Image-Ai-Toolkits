@@ -15,11 +15,11 @@ extension _OutputCapSection on _ModelEditDialogState {
   Widget _outputCapContent(BuildContext context) {
     final l10n = widget.l10n;
     final theme = Theme.of(context);
-    final tokens = _outputCapTokens;
-    final specified = outputCapSpecified;
+    final tokens = _tokens.outputCapTokens;
+    final specified = _tokens.outputCapSpecified;
     final hasValue = tokens != null && tokens > 0;
-    final invalid = _outputCapTouched && !_outputCapValid;
-    final window = _contextTokens;
+    final invalid = _tokens.outputCapTouched && !_tokens.outputCapValid;
+    final window = _tokens.contextTokens;
     // The cap only means anything below the window: a hosted endpoint
     // refuses the request past it, a local runtime truncates on its own.
     // Said here rather than clamped in the request, where a rewrite would be
@@ -27,7 +27,7 @@ extension _OutputCapSection on _ModelEditDialogState {
     final exceedsWindow =
         specified &&
         hasValue &&
-        contextMode == ContextWindowMode.specified &&
+        _tokens.contextMode == ContextWindowMode.specified &&
         window != null &&
         window > 0 &&
         tokens >= window;
@@ -106,7 +106,7 @@ extension _OutputCapSection on _ModelEditDialogState {
             ModelEditChoice(value: true, label: l10n.outputCapSpecify),
           ],
           value: specified,
-          onChanged: (v) => _rebuild(() => outputCapSpecified = v),
+          onChanged: (v) => _rebuild(() => _tokens.outputCapSpecified = v),
         ),
         AnimatedSize(
           duration: AppMotion.durationOf(context, AppMotion.reveal),
@@ -121,8 +121,8 @@ extension _OutputCapSection on _ModelEditDialogState {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       ModelEditTextField(
-                        controller: outputCapCtrl,
-                        focusNode: _outputCapFocus,
+                        controller: _tokens.outputCapCtrl,
+                        focusNode: _tokens.outputCapFocus,
                         mono: true,
                         hint: '${OutputCapScale.stops[4]}',
                         keyboardType: TextInputType.text,
@@ -131,7 +131,7 @@ extension _OutputCapSection on _ModelEditDialogState {
                         ],
                         suffixText: l10n.contextTokensUnit,
                         error: invalid,
-                        onChanged: (_) => _rebuild(() => _outputCapTouched = true),
+                        onChanged: (_) => _rebuild(() => _tokens.outputCapTouched = true),
                       ),
                       const SizedBox(height: AppSpace.s6),
                       Padding(
@@ -152,7 +152,7 @@ extension _OutputCapSection on _ModelEditDialogState {
                       ),
                       const SizedBox(height: AppSpace.s4),
                       ModelEditHelperText(l10n.outputCapSliderHint),
-                      if (!_outputCapValid)
+                      if (!_tokens.outputCapValid)
                         Padding(
                           padding: const EdgeInsets.only(top: AppSpace.s6),
                           child: ModelEditValidationNote(title: l10n.outputCapSpecifyInvalid),
@@ -188,13 +188,13 @@ extension _OutputCapSection on _ModelEditDialogState {
   }
 
   void _setOutputCapTokens(int tokens) {
-    if (tokens == _outputCapTokens && outputCapCtrl.text == '$tokens') return;
+    if (tokens == _tokens.outputCapTokens && _tokens.outputCapCtrl.text == '$tokens') return;
     _rebuild(() {
-      outputCapCtrl.value = TextEditingValue(
+      _tokens.outputCapCtrl.value = TextEditingValue(
         text: '$tokens',
         selection: TextSelection.collapsed(offset: '$tokens'.length),
       );
-      _outputCapTouched = true;
+      _tokens.outputCapTouched = true;
     });
   }
 }

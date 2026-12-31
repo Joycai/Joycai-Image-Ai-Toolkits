@@ -1,4 +1,13 @@
-part of '../prompt_optimizer_view.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../../core/design_tokens.dart';
+import '../../../../core/responsive.dart';
+import '../../../../l10n/app_localizations.dart';
+import '../../../../models/prompt.dart';
+import '../../../../services/assistant/prompt_optimizer_agent.dart';
+import '../../../../widgets/ui/app_button.dart';
+import '../../../../widgets/ui/app_neutral_marker.dart';
+import '../optimizer_config/preset_summary.dart';
 
 /// What the empty chat offers in task-preset mode (`A3d 4c`): the library's
 /// presets, which one is loaded, and the ways to change that. Handed in whole
@@ -34,21 +43,31 @@ class OptimizerPresetChoices {
 
 /// The three empty states (`A3d 4c`). One shared paragraph could only
 /// describe the mode the user was not in two times out of three.
-extension _EmptyState on _PromptOptimizerChatViewState {
+class OptimizerEmptyState extends StatelessWidget {
+  const OptimizerEmptyState({
+    super.key,
+    required this.mode,
+    required this.inputCtrl,
+    required this.presetChoices,
+    required this.analysis,
+    required this.gutter,
+  });
+
+  final AssistantMode mode;
+  final TextEditingController inputCtrl;
+  final OptimizerPresetChoices? presetChoices;
+  final bool analysis;
+  final double gutter;
+
   /// Tiles shown before "All N presets…" takes over.
   static const int _tileCount = 4;
 
-  Widget _buildEmptyState(
-    PromptOptimizerSession session,
-    AppLocalizations l10n,
-    ColorScheme colorScheme,
-  ) {
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    // `A3e 5d`: under an analysis preset the first sentence is not obvious
-    // — least of all that the images are named by their number — so the
-    // empty chat asks a different question and shows how to put it.
-    final analysis = _analysisPresetLoaded(session);
-    final (IconData icon, String title, String sub) = switch (session.mode) {
+    final (IconData icon, String title, String sub) = switch (mode) {
       AssistantMode.systemPrompt => (
         Icons.auto_awesome,
         analysis ? l10n.optEmptyAnalysisTitle : l10n.optEmptyPresetTitle,
@@ -65,7 +84,7 @@ extension _EmptyState on _PromptOptimizerChatViewState {
         l10n.optEmptyKbEditSub,
       ),
     };
-    final examples = switch (session.mode) {
+    final examples = switch (mode) {
       AssistantMode.systemPrompt =>
         analysis
             ? [
@@ -85,7 +104,7 @@ extension _EmptyState on _PromptOptimizerChatViewState {
         l10n.optEmptyKbEditExample3,
       ],
     };
-    final choices = widget.presetChoices;
+    final choices = presetChoices;
 
     // Scrollable, not just centred: the input bar grows to six lines as the
     // user types, and the console below can be dragged up, so the space left
@@ -93,7 +112,7 @@ extension _EmptyState on _PromptOptimizerChatViewState {
     // shrink past its children and would overflow instead.
     return Center(
       child: SingleChildScrollView(
-        padding: EdgeInsets.symmetric(horizontal: _gutter, vertical: 12),
+        padding: EdgeInsets.symmetric(horizontal: gutter, vertical: 12),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 460),
           child: Column(
@@ -124,7 +143,7 @@ extension _EmptyState on _PromptOptimizerChatViewState {
                   height: AppType.looseHeight,
                 ),
               ),
-              if (session.mode == AssistantMode.systemPrompt && choices != null) ...[
+              if (mode == AssistantMode.systemPrompt && choices != null) ...[
                 const SizedBox(height: AppSpace.s16),
                 _buildPresetTiles(choices, l10n, colorScheme, textTheme),
               ],
@@ -141,11 +160,6 @@ extension _EmptyState on _PromptOptimizerChatViewState {
       ),
     );
   }
-
-  /// Whether what is loaded answers in the chat rather than with a prompt.
-  bool _analysisPresetLoaded(PromptOptimizerSession session) =>
-      session.mode == AssistantMode.systemPrompt &&
-      widget.presetChoices?.selectedKind == PresetOutputKind.analysis;
 
   /// 2×2 on a wide column, one column on a phone. Picking loads the preset;
   /// it never sends — the user has not said anything yet.
@@ -184,7 +198,7 @@ extension _EmptyState on _PromptOptimizerChatViewState {
       children: [
         LayoutBuilder(
           builder: (context, constraints) {
-            final columns = _phone || tiles.length == 1 ? 1 : 2;
+            final columns = Responsive.isMobile(context) || tiles.length == 1 ? 1 : 2;
             const gap = AppSpace.s10;
             final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
             return Wrap(
@@ -229,10 +243,10 @@ extension _EmptyState on _PromptOptimizerChatViewState {
           // Ahead of a draft, never over it: the empty state stays up while
           // the user types, and most examples end on a colon precisely so
           // that their text can follow.
-          final draft = widget.inputCtrl.text;
+          final draft = inputCtrl.text;
           final joint = draft.isEmpty || example.endsWith(' ') || example.endsWith('：') ? '' : '\n';
           final text = '$example$joint$draft';
-          widget.inputCtrl.value = TextEditingValue(
+          inputCtrl.value = TextEditingValue(
             text: text,
             selection: TextSelection.collapsed(offset: text.length),
           );

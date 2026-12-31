@@ -1,76 +1,42 @@
-import 'dart:async';
-import 'dart:io';
-import 'dart:math' as math;
-
-import 'package:desktop_drop/desktop_drop.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/rendering.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 
-import '../../../../core/app_semantic_colors.dart';
-import '../../../../core/app_theme.dart';
-import '../../../../core/constants.dart';
 import '../../../../core/design_tokens.dart';
-import '../../../../core/responsive.dart';
-import '../../../../core/workbench_tab.dart';
 import '../../../../l10n/app_localizations.dart';
-import '../../../../models/app_image.dart';
 import '../../../../models/llm_channel.dart';
-import '../../../../models/llm_model.dart';
 import '../../../../models/prompt.dart';
 import '../../../../models/prompt_history_entry.dart';
 import '../../../../models/tag.dart';
-import '../../../../services/files/persistent_media_service.dart';
 import '../../../../services/llm/generation/generation_schema.dart';
 import '../../../../services/llm/model_capabilities.dart';
 import '../../../../services/llm/protocols/dashscope_payload.dart';
 import '../../../../services/llm/protocols/generation_contract.dart';
-import '../../../../services/media/video_thumbnail_service.dart';
 import '../../../../state/app_state.dart';
 import '../../../../state/workbench_ui_state.dart';
-import '../../../../widgets/drag/app_drag_session.dart';
-import '../../../../widgets/drag/app_drop_zone.dart';
-import '../../../../widgets/files/file_visuals.dart';
-import '../../../../widgets/media/media_preview_dialog.dart';
-import '../../../../widgets/models/model_picker_options.dart';
-import '../../../../widgets/ui/app_action_target.dart';
 import '../../../../widgets/ui/app_button.dart';
-import '../../../../widgets/ui/app_field_size.dart';
 import '../../../../widgets/ui/app_icon_button.dart';
 import '../../../../widgets/ui/app_segmented_control.dart';
 import '../../../../widgets/ui/app_snackbar.dart';
-import '../../../../widgets/ui/app_switch.dart';
 import '../../../../widgets/ui/markdown_editor.dart';
 import '../../../../widgets/ui/scroll_edge_fade.dart';
-import '../../../../widgets/ui/searchable_picker.dart';
 import '../config/config_action_bar.dart';
 import '../config/generation_settings_dialog.dart';
 import '../config/prompt_history_sheet.dart';
 import '../config/prompt_library_sheet.dart';
-import '../generation_params/generation_param_panel.dart';
 import '../generation_params/generation_param_texts.dart';
+import 'video_frame_slots.dart';
+import 'video_model_section.dart';
+import 'video_panel_chrome.dart';
+import 'video_reference_files.dart';
+import 'video_reference_images.dart';
+import 'video_source_slot.dart';
 
-part 'video_drop_parts.dart';
-part 'video_frame_slots.dart';
-part 'video_model_section.dart';
-part 'video_panel_chrome.dart';
 part 'video_prompt_section.dart';
-part 'video_reference_files.dart';
-part 'video_reference_images.dart';
-part 'video_source_slot.dart';
 
 /// Space between two cards in the column, and the column's own inset
 /// (`A2 · 1a`: `padding:10; gap:10`, the same column as `A1`).
 const double _kCardGap = AppSpace.s10;
-
-/// A card's inset (「右面板卡 r16 pad 10」).
-const double _kCardPadding = AppSpace.s10;
-
-/// Rhythm between the rows inside a card (`gap:8`).
-const double _kCardInnerGap = 8;
 
 /// The prompt card's header row: its caption and the two 28px icon actions.
 const double _kPromptHeaderRow = AppSize.compact;
@@ -82,17 +48,11 @@ const double _kPromptHeaderRow = AppSize.compact;
 const double _kMinPromptEditorHeight = 160;
 
 /// Everything the prompt card spends around [_kMinPromptEditorHeight].
-const double _kPromptCardChrome = _kCardPadding * 2 + _kPromptHeaderRow + _kCardInnerGap;
+const double _kPromptCardChrome = videoCardPadding * 2 + _kPromptHeaderRow + videoCardInnerGap;
 
 /// The least the head is worth pinning for; under it the column scrolls as
 /// one.
 const double _kMinHeadHeight = 120;
-
-/// A request toggle's row (`A2 · 1a`: `height:36`).
-const double _kToggleRowHeight = 36;
-
-/// The empty reference-image drop zone (`A2 · 1b`: `height:76`).
-const double _kReferenceZoneHeight = 76;
 
 class VideoConfigPanel extends StatefulWidget {
   final ScrollController? scrollController;
@@ -114,10 +74,6 @@ class _VideoConfigPanelState extends State<VideoConfigPanel> {
   /// Null until the first layout.
   double? _headExtent;
   final GlobalKey _headKey = GlobalKey();
-
-  /// [setState] for the builders in the parts. They are extensions on this
-  /// class, and an extension may not call a protected member itself.
-  void _rebuild(VoidCallback fn) => setState(fn);
 
   @override
   void initState() {
@@ -246,8 +202,8 @@ class _VideoConfigPanelState extends State<VideoConfigPanel> {
     final references = <Widget>[
       if (caps.supportsReferenceImages || uiState.videoReferenceImages.isNotEmpty) ...[
         const SizedBox(height: _kCardGap),
-        _PanelCard(
-          child: _ReferenceImagesSection(
+        VideoPanelCard(
+          child: VideoReferenceImagesSection(
             images: uiState.videoReferenceImages,
             onDrop: uiState.addVideoReferenceImage,
             onRemove: uiState.removeVideoReferenceImage,
@@ -260,8 +216,8 @@ class _VideoConfigPanelState extends State<VideoConfigPanel> {
           uiState.videoReferenceVideos.isNotEmpty ||
           uiState.videoReferenceAudios.isNotEmpty) ...[
         const SizedBox(height: _kCardGap),
-        _PanelCard(
-          child: _ReferenceFilesSection(
+        VideoPanelCard(
+          child: VideoReferenceFilesSection(
             contract: schema?.contract ?? GenerationProtocolContract.standard,
             maxImages: caps.maxReferenceImages ?? 0,
             captionStyle: captionStyle,
@@ -276,9 +232,10 @@ class _VideoConfigPanelState extends State<VideoConfigPanel> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        _PanelCard(
-          child: _buildModelSection(
-            l10n: l10n,
+        VideoPanelCard(
+          child: VideoModelSection(
+            expanded: _isModelSettingsExpanded,
+            onToggle: () => setState(() => _isModelSettingsExpanded = !_isModelSettingsExpanded),
             videoModels: videoModels,
             videoChannels: videoChannels,
             selectedChannel: selectedChannel,
@@ -307,8 +264,8 @@ class _VideoConfigPanelState extends State<VideoConfigPanel> {
           const SizedBox(height: _kCardGap),
         ],
         if (transforming && modelInChannel != null)
-          _PanelCard(
-            child: _SourceVideoSlot(
+          VideoPanelCard(
+            child: SourceVideoSlot(
               model: modelInChannel,
               operation: operation,
               captionStyle: captionStyle,
@@ -317,7 +274,7 @@ class _VideoConfigPanelState extends State<VideoConfigPanel> {
         if (!transforming)
           // `A2 · 1a` 「帧」: two slots side by side at every width — the phone
           // sheet (`1d`) keeps the pair too, only taller.
-          _PanelCard(
+          VideoPanelCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
@@ -328,12 +285,12 @@ class _VideoConfigPanelState extends State<VideoConfigPanel> {
                   overflow: TextOverflow.ellipsis,
                   style: captionStyle,
                 ),
-                const SizedBox(height: _kCardInnerGap),
+                const SizedBox(height: videoCardInnerGap),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
-                      child: _FrameDropTarget(
+                      child: VideoFrameDropTarget(
                         label: l10n.firstFrame,
                         image: uiState.videoFirstFrame,
                         onDrop: uiState.setVideoFirstFrame,
@@ -344,9 +301,9 @@ class _VideoConfigPanelState extends State<VideoConfigPanel> {
                       ),
                     ),
                     if (schema?.supportsLastFrame == true || uiState.videoLastFrame != null) ...[
-                      const SizedBox(width: _kCardInnerGap),
+                      const SizedBox(width: videoCardInnerGap),
                       Expanded(
-                        child: _FrameDropTarget(
+                        child: VideoFrameDropTarget(
                           label: l10n.lastFrame,
                           image: uiState.videoLastFrame,
                           onDrop: uiState.setVideoLastFrame,
@@ -380,9 +337,9 @@ class _VideoConfigPanelState extends State<VideoConfigPanel> {
         ],
         const SizedBox(height: _kCardGap),
         // `1a` 「开关卡」: a tighter card around one 36px row.
-        _PanelCard(
-          padding: const EdgeInsets.symmetric(horizontal: _kCardPadding, vertical: AppSpace.s4),
-          child: _ToggleRow(
+        VideoPanelCard(
+          padding: const EdgeInsets.symmetric(horizontal: videoCardPadding, vertical: AppSpace.s4),
+          child: VideoToggleRow(
             title: l10n.compressReferenceImages,
             hint: l10n.compressReferenceImagesDesc,
             value: appState.compressReferenceImages,
@@ -489,8 +446,8 @@ class _VideoConfigPanelState extends State<VideoConfigPanel> {
       children: [
         // `1b`: with nothing to run, say so beside the button that cannot.
         if (!hasModels) ...[
-          _WarningNotice(message: l10n.noModelsConfigured),
-          const SizedBox(height: _kCardInnerGap),
+          VideoWarningNotice(message: l10n.noModelsConfigured),
+          const SizedBox(height: videoCardInnerGap),
         ],
         Row(
           children: [
@@ -611,5 +568,36 @@ class _VideoConfigPanelState extends State<VideoConfigPanel> {
         ConfigActionBar(child: actionArea),
       ],
     );
+  }
+}
+
+/// Reports its child's laid-out height after the frame, whenever it changes.
+class _ExtentReporter extends SingleChildRenderObjectWidget {
+  const _ExtentReporter({required this.onExtent, required super.child});
+
+  final ValueChanged<double> onExtent;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderExtentReporter(onExtent);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderExtentReporter renderObject) {
+    renderObject.onExtent = onExtent;
+  }
+}
+
+class _RenderExtentReporter extends RenderProxyBox {
+  _RenderExtentReporter(this.onExtent);
+
+  ValueChanged<double> onExtent;
+  double? _reported;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final double extent = size.height;
+    if (extent == _reported) return;
+    _reported = extent;
+    WidgetsBinding.instance.addPostFrameCallback((_) => onExtent(extent));
   }
 }

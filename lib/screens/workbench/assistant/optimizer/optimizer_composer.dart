@@ -1,7 +1,39 @@
-part of '../prompt_optimizer_view.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../../core/app_theme.dart';
+import '../../../../core/design_tokens.dart';
+import '../../../../core/responsive.dart';
+import '../../../../l10n/app_localizations.dart';
+import '../../../../services/assistant/prompt_optimizer_agent.dart';
+import 'optimizer_elapsed_label.dart';
+import 'optimizer_layout.dart';
 
 /// The composer pinned under the transcript: chips, field, send and stop.
-extension _Composer on _PromptOptimizerChatViewState {
+class OptimizerComposer extends StatelessWidget {
+  const OptimizerComposer({
+    super.key,
+    required this.session,
+    required this.maxLines,
+    required this.inputCtrl,
+    required this.attachedCount,
+    required this.analysis,
+    required this.busy,
+    required this.onSend,
+    required this.onAbort,
+    required this.onDistill,
+  });
+
+  final PromptOptimizerSession session;
+  final int maxLines;
+  final TextEditingController inputCtrl;
+  final int attachedCount;
+  final bool analysis;
+  final bool busy;
+  final VoidCallback onSend;
+  final VoidCallback? onAbort;
+  final VoidCallback? onDistill;
+
   /// Enter sends; Shift+Enter inserts a newline.
   ///
   /// This is a chat box, and every chat box works this way — the old
@@ -16,8 +48,39 @@ extension _Composer on _PromptOptimizerChatViewState {
     return isEnter && !HardwareKeyboard.instance.isShiftPressed;
   }
 
+  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
+    final value = inputCtrl.value;
+    final isEnter =
+        event.logicalKey == LogicalKeyboardKey.enter ||
+        event.logicalKey == LogicalKeyboardKey.numpadEnter;
+    if (isEnter && value.isComposingRangeValid && !value.composing.isCollapsed) {
+      // Enter confirms the IME's preedit (including raw Latin
+      // text). Bypass ancestor shortcuts as well, so Flutter
+      // does not turn that confirmation into a newline.
+      return KeyEventResult.skipRemainingHandlers;
+    }
+    if (!busy && _isSendKey(event)) {
+      onSend();
+      return KeyEventResult.handled;
+    }
+    // Esc stops the turn, which is what the hint under the
+    // field promises while one is running. Scoped to the
+    // composer rather than the screen: that is where the hint
+    // is, and a global Escape binding on the workbench would
+    // fight the dialogs and drawers that already use it.
+    if (busy &&
+        onAbort != null &&
+        event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.escape) {
+      onAbort!();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
   /// A composer chip: 11px, 2×8, r4, a hairline edge, a 14px glyph.
-  Widget _composerChip({
+  Widget _composerChip(
+    BuildContext context, {
     required IconData icon,
     required String label,
     required Color ink,
@@ -53,14 +116,16 @@ extension _Composer on _PromptOptimizerChatViewState {
   /// distill yet. A chip rather than a button — it must not outweigh the send
   /// control.
   Widget _buildDistillChip(
+    BuildContext context,
     AppLocalizations l10n,
     ColorScheme colorScheme, {
     required bool enabled,
   }) {
     final chip = InkWell(
       borderRadius: BorderRadius.circular(AppRadius.xs),
-      onTap: enabled ? widget.onDistill : null,
+      onTap: enabled ? onDistill : null,
       child: _composerChip(
+        context,
         icon: Icons.auto_stories_outlined,
         label: l10n.optDistillAction,
         ink: enabled ? colorScheme.accentText : colorScheme.outline,
@@ -97,7 +162,7 @@ extension _Composer on _PromptOptimizerChatViewState {
             borderRadius: BorderRadius.circular(phone ? AppRadius.lg : AppRadius.control),
           ),
         ),
-        onPressed: enabled ? widget.onSend : null,
+        onPressed: enabled ? onSend : null,
       ),
     );
   }
@@ -122,7 +187,7 @@ extension _Composer on _PromptOptimizerChatViewState {
             borderRadius: BorderRadius.circular(phone ? AppRadius.lg : AppRadius.control),
           ),
         ),
-        onPressed: widget.onAbort,
+        onPressed: onAbort,
       ),
     );
   }
@@ -137,21 +202,17 @@ extension _Composer on _PromptOptimizerChatViewState {
   /// hand goes to the same corner whichever way the turn is going. The
   /// toolbar is a row of its own rather than a suffix, so the control does
   /// not drift down the field as the text grows to six lines.
-  Widget _buildInputBar(
-    PromptOptimizerSession session,
-    AppLocalizations l10n,
-    ColorScheme colorScheme,
-    int maxLines,
-  ) {
-    final busy = widget.isBusy;
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final colorScheme = Theme.of(context).colorScheme;
     final canSend = !busy;
-    final canStop = busy && widget.onAbort != null;
-    final phone = _phone;
+    final canStop = busy && onAbort != null;
+    final phone = Responsive.isMobile(context);
     final textTheme = Theme.of(context).textTheme;
-    final attachedCount = context.watch<WorkbenchUIState>().optimizerReferenceImages.length;
     // The distill chip (`20d` a/b) rides the composer in knowledge sessions:
     // it sends a turn, so it belongs with the other send control.
-    final showDistill = widget.onDistill != null && session.usesKnowledgeBase;
+    final showDistill = onDistill != null && session.usesKnowledgeBase;
     final canDistill = !busy && session.promptVersions > 0;
     final feedbackCount = session.transcript
         .where((e) => e.kind == OptimizerEntryKind.resultFeedback)
@@ -166,9 +227,7 @@ extension _Composer on _PromptOptimizerChatViewState {
       child: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            maxWidth: _PromptOptimizerChatViewState._transcriptMaxWidth,
-          ),
+          constraints: const BoxConstraints(maxWidth: OptimizerLayout.transcriptMaxWidth),
           child: Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
@@ -183,37 +242,9 @@ extension _Composer on _PromptOptimizerChatViewState {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Focus(
-                    onKeyEvent: (node, event) {
-                      final value = widget.inputCtrl.value;
-                      final isEnter =
-                          event.logicalKey == LogicalKeyboardKey.enter ||
-                          event.logicalKey == LogicalKeyboardKey.numpadEnter;
-                      if (isEnter && value.isComposingRangeValid && !value.composing.isCollapsed) {
-                        // Enter confirms the IME's preedit (including raw Latin
-                        // text). Bypass ancestor shortcuts as well, so Flutter
-                        // does not turn that confirmation into a newline.
-                        return KeyEventResult.skipRemainingHandlers;
-                      }
-                      if (canSend && _isSendKey(event)) {
-                        widget.onSend();
-                        return KeyEventResult.handled;
-                      }
-                      // Esc stops the turn, which is what the hint under the
-                      // field promises while one is running. Scoped to the
-                      // composer rather than the screen: that is where the hint
-                      // is, and a global Escape binding on the workbench would
-                      // fight the dialogs and drawers that already use it.
-                      if (busy &&
-                          widget.onAbort != null &&
-                          event is KeyDownEvent &&
-                          event.logicalKey == LogicalKeyboardKey.escape) {
-                        widget.onAbort!();
-                        return KeyEventResult.handled;
-                      }
-                      return KeyEventResult.ignored;
-                    },
+                    onKeyEvent: _handleKey,
                     child: TextField(
-                      controller: widget.inputCtrl,
+                      controller: inputCtrl,
                       minLines: 1,
                       maxLines: maxLines,
                       // Still focusable while busy — `enabled: false` would drop
@@ -230,7 +261,7 @@ extension _Composer on _PromptOptimizerChatViewState {
                         filled: false,
                         hintText: busy
                             ? l10n.optChatBusyHint
-                            : _analysisPresetLoaded(session)
+                            : analysis
                             ? l10n.optChatHintAnalysis
                             : l10n.optChatHint,
                         hintStyle: textTheme.bodyMedium?.copyWith(
@@ -270,6 +301,7 @@ extension _Composer on _PromptOptimizerChatViewState {
                               children: [
                                 if (attachedCount > 0)
                                   _composerChip(
+                                    context,
                                     icon: Icons.image_outlined,
                                     label: l10n.optAttachedImages(attachedCount),
                                     // Muted while a turn runs: nothing is
@@ -277,7 +309,12 @@ extension _Composer on _PromptOptimizerChatViewState {
                                     ink: busy ? colorScheme.outline : colorScheme.onSurfaceVariant,
                                   ),
                                 if (showDistill)
-                                  _buildDistillChip(l10n, colorScheme, enabled: canDistill),
+                                  _buildDistillChip(
+                                    context,
+                                    l10n,
+                                    colorScheme,
+                                    enabled: canDistill,
+                                  ),
                                 if (showDistillCounts)
                                   Text(
                                     l10n.optDistillCounts(session.promptVersions, feedbackCount),
@@ -349,7 +386,7 @@ class _RunStatus extends StatelessWidget {
           decoration: BoxDecoration(color: colorScheme.primary, shape: BoxShape.circle),
         ),
         const SizedBox(width: 6),
-        _ElapsedLabel(since: since),
+        OptimizerElapsedLabel(since: since),
         const SizedBox(width: 6),
         Text('·', style: hintStyle),
         const SizedBox(width: 6),
