@@ -53,6 +53,7 @@ class WorkflowSignature {
     required WorkflowNode node,
     required Map<String, String> upstreamHashesByNodeId,
     String? modelFingerprint,
+    Map<String, String> fileFingerprints = const {},
   }) {
     final incoming = workflow.incomingEdges(node.id)
       ..sort((a, b) {
@@ -62,15 +63,21 @@ class WorkflowSignature {
       });
 
     final sanitizedConfig = Map<String, dynamic>.of(node.config);
-    // `manualPromptOverride` only matters when locked or active; include it
-    // deterministically so locking/unlocking invalidates downstream.
-    if (node.type == WorkflowNodeType.imageInput && node.imagePath.isNotEmpty) {
-      sanitizedConfig['_fileFingerprint'] = fileFingerprint(node.imagePath);
+    // Unlocked `manualPromptOverride` is ignored at execution time; omit it so
+    // it never causes spurious dirty flags or cache misses.
+    if (node.type == WorkflowNodeType.llmPrompt && !node.lockOverride) {
+      sanitizedConfig.remove('manualPromptOverride');
+    }
+    final imagePath = node.imagePath.trim();
+    if (node.type == WorkflowNodeType.imageInput && imagePath.isNotEmpty) {
+      sanitizedConfig['_fileFingerprint'] =
+          fileFingerprints[imagePath] ?? fileFingerprint(imagePath);
     }
 
     final payload = {
       'schemaVersion': WorkflowDocument.currentSchemaVersion,
       'type': node.type.name,
+      'enabled': node.enabled,
       'config': sanitizedConfig,
       'model': ?modelFingerprint,
       'inputs': [
@@ -135,18 +142,30 @@ class WorkflowSignature {
     WorkflowRunDocument? lastRun, {
     Map<String, String> modelFingerprints = const {},
   }) {
-    if (lastRun == null) return {for (final n in workflow.nodes) n.id};
     final validation = WorkflowValidator.validate(workflow);
+    final skippedIds = validation.skippedNodeIds;
+    if (lastRun == null) {
+      return {
+        for (final n in workflow.nodes)
+          if (!skippedIds.contains(n.id)) n.id,
+      };
+    }
     final dirty = <String>{};
     final effectiveHashes = <String, String>{};
 
     for (final nodeId in validation.topologicalOrder) {
       final node = workflow.nodeById(nodeId);
       if (node == null) continue;
+      if (skippedIds.contains(nodeId)) {
+        effectiveHashes[nodeId] = 'skipped';
+        continue;
+      }
       final prev = lastRun.nodes[nodeId];
       final incomingDirty = workflow
           .incomingEdges(nodeId)
-          .any((edge) => dirty.contains(edge.sourceNodeId));
+          .any(
+            (edge) => !skippedIds.contains(edge.sourceNodeId) && dirty.contains(edge.sourceNodeId),
+          );
       final sig = computeNodeSignature(
         workflow: workflow,
         node: node,

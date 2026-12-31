@@ -38,6 +38,7 @@ class WorkflowCodec {
         'title': node.title,
         'x': node.x,
         'y': node.y,
+        'enabled': node.enabled,
         'config': config,
       });
     }
@@ -80,7 +81,11 @@ class WorkflowCodec {
       throw const FormatException('Workflow JSON must be an object.');
     }
     final map = Map<String, dynamic>.from(decoded);
-    final version = (map['schemaVersion'] as num?)?.toInt() ?? 1;
+    final rawVersion = map['schemaVersion'];
+    if (rawVersion != null && rawVersion is! num) {
+      throw const FormatException('Workflow "schemaVersion" must be a number.');
+    }
+    final version = rawVersion == null ? 1 : (rawVersion as num).toInt();
     if (version < 1) {
       throw FormatException('Workflow schema v$version is invalid.');
     }
@@ -96,6 +101,7 @@ class WorkflowCodec {
     final validTypes = {for (final t in WorkflowNodeType.values) t.name};
     final seenNodeIds = <String>{};
     final nonImageInputIds = <String>{};
+    final sanitizedNodes = <Map<String, dynamic>>[];
     for (final item in rawNodes) {
       if (item is! Map) {
         throw const FormatException('Workflow node entry must be an object.');
@@ -111,11 +117,18 @@ class WorkflowCodec {
       if (!validTypes.contains(typeName)) {
         throw FormatException('Unknown workflow node type "$typeName".');
       }
+      final x = item['x'];
+      final y = item['y'];
+      if ((x != null && x is! num) || (y != null && y is! num)) {
+        throw FormatException('Workflow node "$nodeId" coordinates must be numbers.');
+      }
       if (typeName != WorkflowNodeType.imageInput.name) {
         nonImageInputIds.add(nodeId);
       }
+      sanitizedNodes.add({...Map<String, dynamic>.from(item), 'id': nodeId});
     }
     final rawEdges = map['edges'];
+    final sanitizedEdges = <Map<String, dynamic>>[];
     if (rawEdges is List) {
       final seenEdgeIds = <String>{};
       for (final item in rawEdges) {
@@ -129,12 +142,35 @@ class WorkflowCodec {
         if (!seenEdgeIds.add(edgeId)) {
           throw FormatException('Duplicate workflow edge id "$edgeId".');
         }
+        final order = item['order'];
+        if (order != null && order is! num) {
+          throw FormatException('Workflow edge "$edgeId" order must be a number.');
+        }
+        final sourceNodeId = item['sourceNodeId']?.toString().trim();
+        final targetNodeId = item['targetNodeId']?.toString().trim();
+        sanitizedEdges.add({
+          ...Map<String, dynamic>.from(item),
+          'id': edgeId,
+          'sourceNodeId': ?sourceNodeId,
+          'targetNodeId': ?targetNodeId,
+        });
       }
     }
 
-    final sanitizedMap = Map<String, dynamic>.of(map);
+    final sanitizedMap = <String, dynamic>{
+      ...map,
+      'nodes': sanitizedNodes,
+      if (rawEdges is List) 'edges': sanitizedEdges,
+    };
     if (map['batch'] is Map) {
       final rawBatch = Map<String, dynamic>.from(map['batch'] as Map);
+      final rawVarIds = rawBatch['variableNodeIds'];
+      if (rawVarIds is List) {
+        rawBatch['variableNodeIds'] = [
+          for (final id in rawVarIds)
+            if (id != null && id.toString().trim().isNotEmpty) id.toString().trim(),
+        ];
+      }
       final rawRows = rawBatch['rows'];
       if (rawRows is List) {
         rawBatch['rows'] = [
@@ -145,8 +181,8 @@ class WorkflowCodec {
                 'values': item['values'] is Map
                     ? _stripSecrets({
                         for (final entry in (item['values'] as Map).entries)
-                          if (nonImageInputIds.contains(entry.key.toString()))
-                            entry.key.toString(): entry.value,
+                          if (nonImageInputIds.contains(entry.key.toString().trim()))
+                            entry.key.toString().trim(): entry.value,
                       })
                     : <String, dynamic>{},
               },

@@ -47,6 +47,7 @@ class _WorkflowScreenState extends State<WorkflowScreen> {
   bool _leftPanelExpanded = true;
   bool _rightPanelExpanded = true;
   bool _mobileCanvasMode = false;
+  bool _mobileSheetOpen = false;
   int _overviewTab = 0;
 
   @override
@@ -392,6 +393,8 @@ class _WorkflowScreenState extends State<WorkflowScreen> {
     );
 
     void openMobileInspectorSheet({required int initialTab}) {
+      if (_mobileSheetOpen) return;
+      _mobileSheetOpen = true;
       var sheetTab = initialTab;
       showModalBottomSheet<void>(
         context: context,
@@ -430,8 +433,10 @@ class _WorkflowScreenState extends State<WorkflowScreen> {
                             if (mounted) setState(() => _overviewTab = tab);
                           },
                           onFocusNode: (node) {
-                            Navigator.of(sheetContext).pop();
-                            _canvasController.centerOnNode(node, _canvasViewportSize(context));
+                            if (_mobileCanvasMode) {
+                              Navigator.of(sheetContext).pop();
+                              _canvasController.centerOnNode(node, _canvasViewportSize(context));
+                            }
                           },
                           onExportJson: () => _exportJson(ws),
                           onImportJson: () => _importJson(ws),
@@ -445,7 +450,9 @@ class _WorkflowScreenState extends State<WorkflowScreen> {
             ),
           ),
         ),
-      );
+      ).whenComplete(() {
+        _mobileSheetOpen = false;
+      });
     }
 
     final toolbar = WorkflowGlassToolbar(
@@ -464,7 +471,14 @@ class _WorkflowScreenState extends State<WorkflowScreen> {
       onSave: () => _saveWorkflow(workflowState),
       onRun: () => _runWorkflow(workflowState),
       onForceRerun: () => _runWorkflow(workflowState, forceFullRerun: true),
-      onCancel: workflowState.cancelActiveRun,
+      onCancel: () async {
+        try {
+          await workflowState.cancelActiveRun();
+        } catch (error) {
+          if (!context.mounted) return;
+          AppSnackBar.error(context, error.toString());
+        }
+      },
       onExportJson: () => _exportJson(workflowState),
       onImportJson: () => _importJson(workflowState),
       onRenameInline: (workflowId, name) => _handleInlineRename(workflowState, workflowId, name),
@@ -485,105 +499,112 @@ class _WorkflowScreenState extends State<WorkflowScreen> {
       onWorkflowSwitched: fitActiveWorkflow,
     );
 
-    if (isMobile) {
-      return Scaffold(
-        key: _scaffoldKey,
-        backgroundColor: scheme.surfaceContainer,
-        drawer: _mobileCanvasMode ? Drawer(width: 268, child: leftPalette) : null,
-        endDrawer: _mobileCanvasMode ? Drawer(width: 320, child: inspector) : null,
-        body: Column(
-          children: [
-            toolbar,
-            Expanded(
-              child: _mobileCanvasMode
-                  ? canvas
-                  : WorkflowPipelineView(
-                      workflowState: workflowState,
-                      onSelectNode: (nodeId) {
-                        workflowState.selectNode(nodeId);
-                        openMobileInspectorSheet(initialTab: 0);
-                      },
-                      onOpenBatch: () {
-                        workflowState.clearSelection();
-                        setState(() => _overviewTab = 1);
-                        openMobileInspectorSheet(initialTab: 1);
-                      },
-                    ),
-            ),
-          ],
-        ),
-      );
-    }
-
     return FocusScope(
+      autofocus: true,
       onKeyEvent: _handleScreenKey,
-      child: Scaffold(
-        key: _scaffoldKey,
-        backgroundColor: scheme.surfaceContainer,
-        drawer: isTablet ? Drawer(width: 268, child: leftPalette) : null,
-        endDrawer: isTablet ? Drawer(width: 320, child: inspector) : null,
-        body: Stack(
-          children: [
-            Positioned.fill(
-              child: isDesktop
-                  ? Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (_leftPanelExpanded) ...[
-                          PanelCard(
-                            width: _leftWidth,
-                            shape: PanelShape.column,
-                            child: Padding(
-                              padding: const EdgeInsets.only(top: WorkflowGlassToolbar.clearance),
-                              child: leftPalette,
-                            ),
-                          ),
-                          PanelResizer(
-                            shape: PanelShape.column,
-                            onDrag: (dx) {
-                              setState(() => _leftWidth = (_leftWidth + dx).clamp(200.0, 360.0));
+      child: isMobile
+          ? Scaffold(
+              key: _scaffoldKey,
+              backgroundColor: scheme.surfaceContainer,
+              drawer: _mobileCanvasMode ? Drawer(width: 268, child: leftPalette) : null,
+              endDrawer: _mobileCanvasMode ? Drawer(width: 320, child: inspector) : null,
+              body: Column(
+                children: [
+                  toolbar,
+                  Expanded(
+                    child: _mobileCanvasMode
+                        ? canvas
+                        : WorkflowPipelineView(
+                            workflowState: workflowState,
+                            onSelectNode: (nodeId) {
+                              workflowState.selectNode(nodeId);
+                              openMobileInspectorSheet(initialTab: 0);
                             },
-                            onDragEnd: () => context.read<AppState>().uiPrefs.savePanelWidth(
-                              UiPanel.workflowLeftPanel,
-                              _leftWidth,
-                            ),
-                          ),
-                        ],
-                        Expanded(child: canvas),
-                        if (_rightPanelExpanded) ...[
-                          PanelResizer(
-                            shape: PanelShape.column,
-                            ruleSide: PanelRuleSide.leading,
-                            onDrag: (dx) {
-                              setState(() => _rightWidth = (_rightWidth - dx).clamp(260.0, 440.0));
+                            onOpenBatch: () {
+                              workflowState.clearSelection();
+                              setState(() => _overviewTab = 1);
+                              openMobileInspectorSheet(initialTab: 1);
                             },
-                            onDragEnd: () => context.read<AppState>().uiPrefs.savePanelWidth(
-                              UiPanel.workflowRightPanel,
-                              _rightWidth,
-                            ),
                           ),
-                          PanelCard(
-                            width: _rightWidth,
-                            shape: PanelShape.column,
-                            child: Padding(
-                              padding: const EdgeInsets.only(top: WorkflowGlassToolbar.clearance),
-                              child: inspector,
-                            ),
-                          ),
-                        ],
-                      ],
-                    )
-                  : canvas,
+                  ),
+                ],
+              ),
+            )
+          : Scaffold(
+              key: _scaffoldKey,
+              backgroundColor: scheme.surfaceContainer,
+              drawer: isTablet ? Drawer(width: 268, child: leftPalette) : null,
+              endDrawer: isTablet ? Drawer(width: 320, child: inspector) : null,
+              body: Stack(
+                children: [
+                  Positioned.fill(
+                    child: isDesktop
+                        ? Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (_leftPanelExpanded) ...[
+                                PanelCard(
+                                  width: _leftWidth,
+                                  shape: PanelShape.column,
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(
+                                      top: WorkflowGlassToolbar.clearance,
+                                    ),
+                                    child: leftPalette,
+                                  ),
+                                ),
+                                PanelResizer(
+                                  shape: PanelShape.column,
+                                  onDrag: (dx) {
+                                    setState(
+                                      () => _leftWidth = (_leftWidth + dx).clamp(200.0, 360.0),
+                                    );
+                                  },
+                                  onDragEnd: () => context.read<AppState>().uiPrefs.savePanelWidth(
+                                    UiPanel.workflowLeftPanel,
+                                    _leftWidth,
+                                  ),
+                                ),
+                              ],
+                              Expanded(child: canvas),
+                              if (_rightPanelExpanded) ...[
+                                PanelResizer(
+                                  shape: PanelShape.column,
+                                  ruleSide: PanelRuleSide.leading,
+                                  onDrag: (dx) {
+                                    setState(
+                                      () => _rightWidth = (_rightWidth - dx).clamp(260.0, 440.0),
+                                    );
+                                  },
+                                  onDragEnd: () => context.read<AppState>().uiPrefs.savePanelWidth(
+                                    UiPanel.workflowRightPanel,
+                                    _rightWidth,
+                                  ),
+                                ),
+                                PanelCard(
+                                  width: _rightWidth,
+                                  shape: PanelShape.column,
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(
+                                      top: WorkflowGlassToolbar.clearance,
+                                    ),
+                                    child: inspector,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          )
+                        : canvas,
+                  ),
+                  Positioned(
+                    left: WorkflowGlassToolbar.inset,
+                    right: WorkflowGlassToolbar.inset,
+                    top: WorkflowGlassToolbar.inset,
+                    child: toolbar,
+                  ),
+                ],
+              ),
             ),
-            Positioned(
-              left: WorkflowGlassToolbar.inset,
-              right: WorkflowGlassToolbar.inset,
-              top: WorkflowGlassToolbar.inset,
-              child: toolbar,
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

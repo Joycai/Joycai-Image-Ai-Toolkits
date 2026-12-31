@@ -4,7 +4,10 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:joycai_image_ai_toolkits/models/llm_model.dart';
 import 'package:joycai_image_ai_toolkits/models/workflow/workflow_batch.dart';
+import 'package:joycai_image_ai_toolkits/models/workflow/workflow_edge.dart';
+import 'package:joycai_image_ai_toolkits/models/workflow/workflow_graph.dart';
 import 'package:joycai_image_ai_toolkits/models/workflow/workflow_node.dart';
+import 'package:joycai_image_ai_toolkits/models/workflow/workflow_port.dart';
 import 'package:joycai_image_ai_toolkits/models/workflow/workflow_run.dart';
 import 'package:joycai_image_ai_toolkits/services/db/database_service.dart';
 import 'package:joycai_image_ai_toolkits/services/tasks/task_queue_service.dart';
@@ -14,6 +17,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../../support/in_memory_database.dart';
+import '../../support/private_data_dir.dart';
 
 class _FakeWorkflowRunner extends WorkflowNodeRunner {
   _FakeWorkflowRunner({required this.tempDir, this.failNodeIds = const {}, super.database});
@@ -25,6 +29,7 @@ class _FakeWorkflowRunner extends WorkflowNodeRunner {
   final List<String> processCalls = [];
   final List<String> receivedPrompts = [];
   final List<String> receivedInstructions = [];
+  final List<List<String>> receivedImagePaths = [];
 
   @override
   Future<WorkflowLlmResult> runLlmPromptNode({
@@ -39,6 +44,7 @@ class _FakeWorkflowRunner extends WorkflowNodeRunner {
   }) async {
     llmCalls.add(node.id);
     receivedInstructions.add(instruction);
+    receivedImagePaths.add(List<String>.of(imagePaths));
     if (failNodeIds.contains(node.id)) {
       throw StateError('Simulated LLM error');
     }
@@ -114,6 +120,7 @@ Future<void> _waitUntil(
 }
 
 void main() {
+  usePrivateDataDir('joycai_workflow_tasks_test');
   setUpAll(() {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
@@ -544,6 +551,844 @@ void main() {
     expect(task.status, TaskStatus.failed);
     expect(run.stateOf('n_llm').succeeded, isTrue);
     expect(task.logs, isNot(contains('Task completed successfully.')));
+    queue.dispose();
+  });
+
+  test(
+    'disabling one imageGenerate branch skips it while sibling and outputPreview succeed',
+    () async {
+      final runner = _FakeWorkflowRunner(tempDir: tempDir, database: db);
+      final queue = TaskQueueService(
+        database: db,
+        preserveTaskInputs: false,
+        workflowRunner: runner,
+      );
+      await queue.ready;
+
+      final base = WorkflowTemplates.build(
+        WorkflowTemplateId.multiModelBenchmark,
+        chatModels: [LLMModel(id: 1, modelId: 'c1', modelName: 'Chat', tag: 'chat')],
+        imageModels: [
+          LLMModel(id: 2, modelId: 'i1', modelName: 'A', tag: 'image'),
+          LLMModel(id: 3, modelId: 'i2', modelName: 'B', tag: 'image'),
+        ],
+      );
+      final doc = base.copyWith(
+        nodes: [
+          for (final n in base.nodes)
+            if (n.id == 'n_llm')
+              n.withConfigPatch({'pauseForReview': false})
+            else if (n.id == 'n_gen_b')
+              n.copyWith(enabled: false)
+            else
+              n,
+        ],
+      );
+      await db.saveWorkflow(doc);
+
+      final taskId = await queue.submitWorkflowRun(workflow: doc, outputDirectory: tempDir.path);
+      await _waitUntil(() => queue.queue.firstWhere((t) => t.id == taskId).isTerminal);
+
+      final run = queue.queue.firstWhere((t) => t.id == taskId).workflowRun!;
+      expect(run.status, WorkflowRunStatus.completed);
+      expect(run.stateOf('n_gen_b').status, WorkflowNodeStatus.skipped);
+      expect(run.stateOf('n_gen_a').status, WorkflowNodeStatus.completed);
+      expect(run.stateOf('n_out').status, WorkflowNodeStatus.completed);
+      expect(run.stateOf('n_out').artifact?.imagePaths, hasLength(1));
+      expect(runner.imageCalls, ['n_gen_a']);
+      expect(run.progress, closeTo(1.0, 0.001));
+      queue.dispose();
+    },
+  );
+
+  test('disabling llmPrompt skips all downstream nodes without invoking runners', () async {
+    final runner = _FakeWorkflowRunner(tempDir: tempDir, database: db);
+    final queue = TaskQueueService(database: db, preserveTaskInputs: false, workflowRunner: runner);
+    await queue.ready;
+
+    final base = WorkflowTemplates.build(
+      WorkflowTemplateId.cosplayDualSynthesis,
+      chatModels: [LLMModel(id: 1, modelId: 'c1', modelName: 'Chat', tag: 'chat')],
+      imageModels: [
+        LLMModel(id: 2, modelId: 'i1', modelName: 'A', tag: 'image'),
+        LLMModel(id: 3, modelId: 'i2', modelName: 'B', tag: 'image'),
+      ],
+      image1Path: img1.path,
+      image2Path: img2.path,
+    );
+    final doc = base.copyWith(
+      nodes: [for (final n in base.nodes) n.id == 'n_llm' ? n.copyWith(enabled: false) : n],
+    );
+    await db.saveWorkflow(doc);
+
+    final taskId = await queue.submitWorkflowRun(workflow: doc, outputDirectory: tempDir.path);
+    await _waitUntil(() => queue.queue.firstWhere((t) => t.id == taskId).isTerminal);
+
+    final run = queue.queue.firstWhere((t) => t.id == taskId).workflowRun!;
+    expect(run.status, WorkflowRunStatus.completed);
+    expect(runner.llmCalls, isEmpty);
+    expect(runner.imageCalls, isEmpty);
+    expect(run.stateOf('n_img_1').status, WorkflowNodeStatus.completed);
+    expect(run.stateOf('n_llm').status, WorkflowNodeStatus.skipped);
+    expect(run.stateOf('n_gen_a').status, WorkflowNodeStatus.skipped);
+    expect(run.stateOf('n_gen_b').status, WorkflowNodeStatus.skipped);
+    expect(run.stateOf('n_out').status, WorkflowNodeStatus.skipped);
+    queue.dispose();
+  });
+
+  test(
+    'promptMerge deterministically combines two prompt inputs with configured separator',
+    () async {
+      final runner = _FakeWorkflowRunner(tempDir: tempDir, database: db);
+      final queue = TaskQueueService(
+        database: db,
+        preserveTaskInputs: false,
+        workflowRunner: runner,
+      );
+      await queue.ready;
+
+      final doc = WorkflowDocument(
+        id: 'wf-pm',
+        name: 'Prompt Merge Flow',
+        nodes: [
+          WorkflowNode(
+            id: 't_a',
+            type: WorkflowNodeType.textInput,
+            title: 'A',
+            x: 0,
+            y: 0,
+            config: const {'text': 'cinematic portrait'},
+          ),
+          WorkflowNode(
+            id: 't_b',
+            type: WorkflowNodeType.textInput,
+            title: 'B',
+            x: 0,
+            y: 120,
+            config: const {'text': 'golden hour lighting'},
+          ),
+          WorkflowNode(
+            id: 'm1',
+            type: WorkflowNodeType.promptMerge,
+            title: 'Merge',
+            x: 240,
+            y: 60,
+            config: const {'separatorMode': 'comma'},
+          ),
+          WorkflowNode(
+            id: 'gen',
+            type: WorkflowNodeType.imageGenerate,
+            title: 'Gen',
+            x: 480,
+            y: 60,
+            config: const {'modelDbId': 2, 'modelIdFallback': 'i1'},
+          ),
+        ],
+        edges: const [
+          WorkflowEdge(
+            id: 'e1',
+            sourceNodeId: 't_a',
+            sourcePortId: 'output',
+            targetNodeId: 'm1',
+            targetPortId: 'promptA',
+          ),
+          WorkflowEdge(
+            id: 'e2',
+            sourceNodeId: 't_b',
+            sourcePortId: 'output',
+            targetNodeId: 'm1',
+            targetPortId: 'promptB',
+          ),
+          WorkflowEdge(
+            id: 'e3',
+            sourceNodeId: 'm1',
+            sourcePortId: 'prompt',
+            targetNodeId: 'gen',
+            targetPortId: 'prompt',
+          ),
+        ],
+      );
+      await db.saveWorkflow(doc);
+
+      final taskId = await queue.submitWorkflowRun(workflow: doc, outputDirectory: tempDir.path);
+      await _waitUntil(() => queue.queue.firstWhere((t) => t.id == taskId).isTerminal);
+
+      final run = queue.queue.firstWhere((t) => t.id == taskId).workflowRun!;
+      expect(run.status, WorkflowRunStatus.completed);
+      expect(run.stateOf('m1').artifact?.text, 'cinematic portrait, golden hour lighting');
+      expect(runner.receivedPrompts, ['cinematic portrait, golden hour lighting']);
+      queue.dispose();
+    },
+  );
+
+  test(
+    'runNodeOnly skips unrun downstream nodes and runFromNodeDownstream rejects disabled root',
+    () async {
+      final runner = _FakeWorkflowRunner(tempDir: tempDir, database: db);
+      final queue = TaskQueueService(
+        database: db,
+        preserveTaskInputs: false,
+        workflowRunner: runner,
+      );
+      await queue.ready;
+
+      final base = WorkflowTemplates.build(
+        WorkflowTemplateId.multiModelBenchmark,
+        chatModels: [LLMModel(id: 1, modelId: 'c1', modelName: 'Chat', tag: 'chat')],
+        imageModels: [
+          LLMModel(id: 2, modelId: 'i1', modelName: 'A', tag: 'image'),
+          LLMModel(id: 3, modelId: 'i2', modelName: 'B', tag: 'image'),
+        ],
+      );
+      final noPause = base.copyWith(
+        nodes: [
+          for (final n in base.nodes)
+            n.id == 'n_llm' ? n.withConfigPatch({'pauseForReview': false}) : n,
+        ],
+      );
+      await db.saveWorkflow(noPause);
+
+      final taskId = await queue.submitWorkflowRun(
+        workflow: noPause,
+        targetNodeIds: const {'n_llm'},
+        forceRerunNodeIds: const {'n_llm'},
+        outputDirectory: tempDir.path,
+      );
+      await _waitUntil(() => queue.queue.firstWhere((t) => t.id == taskId).isTerminal);
+      final run = queue.queue.firstWhere((t) => t.id == taskId).workflowRun!;
+      expect(run.status, WorkflowRunStatus.completed);
+      expect(runner.llmCalls, ['n_llm']);
+      expect(runner.imageCalls, isEmpty);
+      expect(run.stateOf('n_gen_a').status, WorkflowNodeStatus.idle);
+      expect(run.stateOf('n_gen_b').status, WorkflowNodeStatus.idle);
+      expect(run.progress, closeTo(1.0, 0.001));
+
+      final disabledB = noPause.copyWith(
+        nodes: [for (final n in noPause.nodes) n.id == 'n_gen_b' ? n.copyWith(enabled: false) : n],
+      );
+      expect(
+        () => queue.submitWorkflowRun(
+          workflow: disabledB,
+          targetNodeIds: const {'n_gen_b', 'n_out'},
+          forceRerunNodeIds: const {'n_gen_b'},
+          outputDirectory: tempDir.path,
+        ),
+        throwsStateError,
+      );
+      queue.dispose();
+    },
+  );
+
+  test(
+    'promptMerge cancels cleanly on upstream failure and does not resurrect hidden fallback',
+    () async {
+      final runner = _FakeWorkflowRunner(tempDir: tempDir, failNodeIds: {'n_llm'}, database: db);
+      final queue = TaskQueueService(
+        database: db,
+        preserveTaskInputs: false,
+        workflowRunner: runner,
+      );
+      await queue.ready;
+
+      final doc = WorkflowDocument(
+        id: 'wf-pm-fail',
+        name: 'PM Fail',
+        nodes: [
+          WorkflowNode(
+            id: 't1',
+            type: WorkflowNodeType.textInput,
+            title: 'T1',
+            x: 0,
+            y: 0,
+            config: const {'text': 'hi'},
+          ),
+          WorkflowNode(
+            id: 'n_llm',
+            type: WorkflowNodeType.llmPrompt,
+            title: 'LLM',
+            x: 200,
+            y: 0,
+            config: const {'modelDbId': 1, 'pauseForReview': false},
+          ),
+          WorkflowNode(
+            id: 'm1',
+            type: WorkflowNodeType.promptMerge,
+            title: 'Merge',
+            x: 400,
+            y: 0,
+            config: const {'inlinePromptA': 'HIDDEN STALE FALLBACK', 'inlinePromptB': 'suffix'},
+          ),
+          WorkflowNode(
+            id: 'gen',
+            type: WorkflowNodeType.imageGenerate,
+            title: 'Gen',
+            x: 600,
+            y: 0,
+            config: const {'modelDbId': 2},
+          ),
+        ],
+        edges: const [
+          WorkflowEdge(
+            id: 'e1',
+            sourceNodeId: 't1',
+            sourcePortId: 'output',
+            targetNodeId: 'n_llm',
+            targetPortId: 'instruction',
+          ),
+          WorkflowEdge(
+            id: 'e2',
+            sourceNodeId: 'n_llm',
+            sourcePortId: 'prompt',
+            targetNodeId: 'm1',
+            targetPortId: 'promptA',
+          ),
+          WorkflowEdge(
+            id: 'e3',
+            sourceNodeId: 'm1',
+            sourcePortId: 'prompt',
+            targetNodeId: 'gen',
+            targetPortId: 'prompt',
+          ),
+        ],
+      );
+      await db.saveWorkflow(doc);
+
+      final taskId = await queue.submitWorkflowRun(workflow: doc, outputDirectory: tempDir.path);
+      await _waitUntil(() => queue.queue.firstWhere((t) => t.id == taskId).isTerminal);
+      final run = queue.queue.firstWhere((t) => t.id == taskId).workflowRun!;
+      expect(run.status, WorkflowRunStatus.failed);
+      expect(run.stateOf('m1').status, WorkflowNodeStatus.cancelled);
+      expect(run.stateOf('m1').errorCode, 'upstreamFailed');
+      expect(run.stateOf('gen').status, WorkflowNodeStatus.cancelled);
+      expect(runner.imageCalls, isEmpty);
+      queue.dispose();
+    },
+  );
+
+  test(
+    'batch row failure populates errorMessage and does not leak input images as outputs',
+    () async {
+      final runner = _FakeWorkflowRunner(tempDir: tempDir, failNodeIds: {'n_gen_a'}, database: db);
+      final queue = TaskQueueService(
+        database: db,
+        preserveTaskInputs: false,
+        workflowRunner: runner,
+      );
+      await queue.ready;
+
+      final base = WorkflowTemplates.build(
+        WorkflowTemplateId.cosplayDualSynthesis,
+        chatModels: [LLMModel(id: 1, modelId: 'c1', modelName: 'Chat', tag: 'chat')],
+        imageModels: [LLMModel(id: 2, modelId: 'i1', modelName: 'A', tag: 'image')],
+        image1Path: img1.path,
+        image2Path: img2.path,
+      );
+      final doc = base.copyWith(
+        nodes: [
+          for (final n in base.nodes)
+            if (n.id == 'n_llm')
+              n.withConfigPatch({'pauseForReview': false})
+            else if (n.id == 'n_gen_b')
+              n.copyWith(enabled: false)
+            else
+              n,
+        ],
+        batchConfig: WorkflowBatchConfig(
+          variableNodeIds: const ['n_img_2'],
+          skipPauseForReview: true,
+          rows: [
+            WorkflowBatchRow(id: 'r1', label: 'Row 1', values: {'n_img_2': img2.path}),
+          ],
+        ),
+      );
+      await db.saveWorkflow(doc);
+
+      final taskId = await queue.submitWorkflowBatchRun(
+        workflow: doc,
+        outputDirectory: tempDir.path,
+      );
+      await _waitUntil(() => queue.queue.firstWhere((t) => t.id == taskId).isTerminal);
+      final run = queue.queue.firstWhere((t) => t.id == taskId).workflowRun!;
+      expect(run.status, WorkflowRunStatus.failed);
+      expect(run.batchItems.single.errorMessage, contains('Simulated image error'));
+      expect(run.batchItems.single.outputImagePaths, isEmpty);
+      expect(run.outputImagePaths, isEmpty);
+      queue.dispose();
+    },
+  );
+
+  test('forced rerun on previously locked llmPrompt respects pauseForReview', () async {
+    final runner = _FakeWorkflowRunner(tempDir: tempDir, database: db);
+    final queue = TaskQueueService(database: db, preserveTaskInputs: false, workflowRunner: runner);
+    await queue.ready;
+
+    final doc = WorkflowTemplates.build(
+      WorkflowTemplateId.multiModelBenchmark,
+      chatModels: [LLMModel(id: 1, modelId: 'c1', modelName: 'Chat', tag: 'chat')],
+      imageModels: [LLMModel(id: 2, modelId: 'i1', modelName: 'A', tag: 'image')],
+    );
+    await db.saveWorkflow(doc);
+
+    final prevRun = WorkflowRunDocument(
+      runId: 'prev-locked',
+      workflowId: doc.id,
+      workflowName: doc.name,
+      status: WorkflowRunStatus.completed,
+      nodeOrder: const ['n_text', 'n_llm', 'n_gen_a', 'n_gen_b', 'n_out'],
+      nodes: const {
+        'n_llm': WorkflowNodeRunState(
+          nodeId: 'n_llm',
+          status: WorkflowNodeStatus.completed,
+          manualOverrideLocked: true,
+        ),
+      },
+    );
+
+    final taskId = await queue.submitWorkflowRun(
+      workflow: doc,
+      previousRun: prevRun,
+      targetNodeIds: const {'n_llm'},
+      forceRerunNodeIds: const {'n_llm'},
+      outputDirectory: tempDir.path,
+    );
+    await _waitUntil(
+      () => queue.queue.firstWhere((t) => t.id == taskId).status == TaskStatus.awaitingRemote,
+    );
+    expect(
+      queue.queue.firstWhere((t) => t.id == taskId).workflowRun?.stateOf('n_llm').status,
+      WorkflowNodeStatus.pausedForReview,
+    );
+    await queue.cancelTask(taskId);
+    queue.dispose();
+  });
+
+  test('cleanupStuckTasks preserves skipped nodes instead of marking them failed', () async {
+    final doc = WorkflowTemplates.build(
+      WorkflowTemplateId.multiModelBenchmark,
+      chatModels: [LLMModel(id: 1, modelId: 'c1', modelName: 'Chat', tag: 'chat')],
+      imageModels: [LLMModel(id: 2, modelId: 'i1', modelName: 'A', tag: 'image')],
+    );
+    await db.saveWorkflow(doc);
+    final run = WorkflowRunDocument(
+      runId: 'stuck-skip-run',
+      workflowId: doc.id,
+      workflowName: doc.name,
+      taskId: 'stuck-skip-task',
+      status: WorkflowRunStatus.running,
+      nodeOrder: const ['n_llm', 'n_gen_b'],
+      nodes: const {
+        'n_llm': WorkflowNodeRunState(nodeId: 'n_llm', status: WorkflowNodeStatus.running),
+        'n_gen_b': WorkflowNodeRunState(nodeId: 'n_gen_b', status: WorkflowNodeStatus.skipped),
+      },
+    );
+    await db.saveWorkflowRun(run);
+    await db.saveTask(
+      TaskItem(
+        id: 'stuck-skip-task',
+        imagePaths: const [],
+        modelId: doc.name,
+        type: TaskType.workflowRun,
+        status: TaskStatus.processing,
+        parameters: {WorkflowRunDocument.taskKey: run.toJson()},
+      ),
+    );
+
+    await db.cleanupStuckTasks();
+    final updated = await db.getWorkflowRun('stuck-skip-run');
+    expect(updated?.stateOf('n_llm').status, WorkflowNodeStatus.failed);
+    expect(updated?.stateOf('n_gen_b').status, WorkflowNodeStatus.skipped);
+  });
+
+  test('editing imageInput roleLabel invalidates downstream llmPrompt cache', () async {
+    final runner = _FakeWorkflowRunner(tempDir: tempDir, database: db);
+    final queue = TaskQueueService(database: db, preserveTaskInputs: false, workflowRunner: runner);
+    await queue.ready;
+
+    final base = WorkflowTemplates.build(
+      WorkflowTemplateId.cosplayDualSynthesis,
+      chatModels: [LLMModel(id: 1, modelId: 'c1', modelName: 'Chat', tag: 'chat')],
+      imageModels: [LLMModel(id: 2, modelId: 'i1', modelName: 'A', tag: 'image')],
+      image1Path: img1.path,
+      image2Path: img2.path,
+    );
+    final doc = base.copyWith(
+      nodes: [
+        for (final n in base.nodes)
+          if (n.id == 'n_llm')
+            n.withConfigPatch({'pauseForReview': false})
+          else if (n.id == 'n_img_1')
+            n.withConfigPatch({'roleLabel': 'Role Alpha'})
+          else
+            n,
+      ],
+    );
+    await db.saveWorkflow(doc);
+
+    final taskId1 = await queue.submitWorkflowRun(workflow: doc, outputDirectory: tempDir.path);
+    await _waitUntil(() => queue.queue.firstWhere((t) => t.id == taskId1).isTerminal);
+    expect(runner.llmCalls, hasLength(1));
+    expect(runner.receivedInstructions.last, contains('Role Alpha'));
+    final firstRun = queue.queue.firstWhere((t) => t.id == taskId1).workflowRun!;
+
+    final renamedRole = doc.copyWith(
+      nodes: [
+        for (final n in doc.nodes)
+          if (n.id == 'n_img_1') n.withConfigPatch({'roleLabel': 'Role Beta'}) else n,
+      ],
+    );
+    final taskId2 = await queue.submitWorkflowRun(
+      workflow: renamedRole,
+      previousRun: firstRun,
+      outputDirectory: tempDir.path,
+    );
+    await _waitUntil(() => queue.queue.firstWhere((t) => t.id == taskId2).isTerminal);
+    expect(runner.llmCalls, hasLength(2));
+    expect(runner.receivedInstructions.last, contains('Role Beta'));
+    queue.dispose();
+  });
+
+  test('failed optional upstream image node clears artifact and is not fed downstream', () async {
+    final runner = _FakeWorkflowRunner(tempDir: tempDir, database: db);
+    final queue = TaskQueueService(database: db, preserveTaskInputs: false, workflowRunner: runner);
+    await queue.ready;
+
+    final doc = WorkflowDocument(
+      id: 'wf-stale-img',
+      name: 'Stale Img',
+      nodes: [
+        WorkflowNode(
+          id: 'i1',
+          type: WorkflowNodeType.imageInput,
+          title: 'I1',
+          x: 0,
+          y: 0,
+          config: {'imagePath': img1.path},
+        ),
+        WorkflowNode(
+          id: 'proc',
+          type: WorkflowNodeType.imageProcess,
+          title: 'Proc',
+          x: 200,
+          y: 0,
+          config: const {'modelDbId': 2, 'operation': 'cutout'},
+        ),
+        WorkflowNode(
+          id: 'llm',
+          type: WorkflowNodeType.llmPrompt,
+          title: 'LLM',
+          x: 400,
+          y: 0,
+          config: const {
+            'modelDbId': 1,
+            'pauseForReview': false,
+            'inlineInstruction': 'describe image',
+          },
+        ),
+      ],
+      edges: const [
+        WorkflowEdge(
+          id: 'e1',
+          sourceNodeId: 'i1',
+          sourcePortId: 'output',
+          targetNodeId: 'proc',
+          targetPortId: 'image',
+        ),
+        WorkflowEdge(
+          id: 'e2',
+          sourceNodeId: 'proc',
+          sourcePortId: 'image',
+          targetNodeId: 'llm',
+          targetPortId: 'images',
+        ),
+      ],
+    );
+    await db.saveWorkflow(doc);
+
+    final taskId1 = await queue.submitWorkflowRun(workflow: doc, outputDirectory: tempDir.path);
+    await _waitUntil(() => queue.queue.firstWhere((t) => t.id == taskId1).isTerminal);
+    final run1 = queue.queue.firstWhere((t) => t.id == taskId1).workflowRun!;
+    expect(run1.stateOf('proc').succeeded, isTrue);
+
+    final failRunner = _FakeWorkflowRunner(tempDir: tempDir, failNodeIds: {'proc'}, database: db);
+    final failQueue = TaskQueueService(
+      database: db,
+      preserveTaskInputs: false,
+      workflowRunner: failRunner,
+    );
+    await failQueue.ready;
+    final taskId2 = await failQueue.submitWorkflowRun(
+      workflow: doc,
+      previousRun: run1,
+      forceRerunNodeIds: const {'proc'},
+      outputDirectory: tempDir.path,
+    );
+    await _waitUntil(() => failQueue.queue.firstWhere((t) => t.id == taskId2).isTerminal);
+    final run2 = failQueue.queue.firstWhere((t) => t.id == taskId2).workflowRun!;
+    expect(run2.stateOf('proc').status, WorkflowNodeStatus.failed);
+    expect(run2.stateOf('proc').artifact, isNull);
+    expect(failRunner.receivedImagePaths.single, isEmpty);
+    final staleProcPaths = run1.stateOf('proc').artifact!.imagePaths;
+    for (final stale in staleProcPaths) {
+      expect(run2.outputImagePaths, isNot(contains(stale)));
+    }
+    queue.dispose();
+    failQueue.dispose();
+  });
+
+  test('locked manualPromptOverride edits take effect on normal reruns', () async {
+    final runner = _FakeWorkflowRunner(tempDir: tempDir, database: db);
+    final queue = TaskQueueService(database: db, preserveTaskInputs: false, workflowRunner: runner);
+    await queue.ready;
+
+    final base = WorkflowTemplates.build(
+      WorkflowTemplateId.multiModelBenchmark,
+      chatModels: [LLMModel(id: 1, modelId: 'c1', modelName: 'Chat', tag: 'chat')],
+      imageModels: [LLMModel(id: 2, modelId: 'i1', modelName: 'A', tag: 'image')],
+    );
+    final docV1 = base.copyWith(
+      nodes: [
+        for (final n in base.nodes)
+          if (n.id == 'n_llm')
+            n.withConfigPatch({
+              'pauseForReview': false,
+              'lockOverride': true,
+              'manualPromptOverride': 'PROMPT_V1',
+            })
+          else if (n.id == 'n_gen_b')
+            n.copyWith(enabled: false)
+          else
+            n,
+      ],
+    );
+    await db.saveWorkflow(docV1);
+    final t1 = await queue.submitWorkflowRun(workflow: docV1, outputDirectory: tempDir.path);
+    await _waitUntil(() => queue.queue.firstWhere((t) => t.id == t1).isTerminal);
+    expect(runner.receivedPrompts.last, 'PROMPT_V1');
+    final run1 = queue.queue.firstWhere((t) => t.id == t1).workflowRun!;
+
+    final docV2 = docV1.copyWith(
+      nodes: [
+        for (final n in docV1.nodes)
+          if (n.id == 'n_llm') n.withConfigPatch({'manualPromptOverride': 'PROMPT_V2'}) else n,
+      ],
+    );
+    final t2 = await queue.submitWorkflowRun(
+      workflow: docV2,
+      previousRun: run1,
+      outputDirectory: tempDir.path,
+    );
+    await _waitUntil(() => queue.queue.firstWhere((t) => t.id == t2).isTerminal);
+    expect(runner.receivedPrompts.last, 'PROMPT_V2');
+    queue.dispose();
+  });
+
+  test('partial run cancel keeps out-of-scope idle nodes idle and retry finishes at 1.0', () async {
+    final runner = _FakeWorkflowRunner(tempDir: tempDir, database: db);
+    final queue = TaskQueueService(database: db, preserveTaskInputs: false, workflowRunner: runner);
+    await queue.ready;
+
+    final doc = WorkflowTemplates.build(
+      WorkflowTemplateId.multiModelBenchmark,
+      chatModels: [LLMModel(id: 1, modelId: 'c1', modelName: 'Chat', tag: 'chat')],
+      imageModels: [LLMModel(id: 2, modelId: 'i1', modelName: 'A', tag: 'image')],
+    );
+    await db.saveWorkflow(doc);
+
+    final taskId = await queue.submitWorkflowRun(
+      workflow: doc,
+      targetNodeIds: const {'n_llm'},
+      forceRerunNodeIds: const {'n_llm'},
+      outputDirectory: tempDir.path,
+    );
+    await _waitUntil(
+      () => queue.queue.firstWhere((t) => t.id == taskId).status == TaskStatus.awaitingRemote,
+    );
+    await queue.cancelTask(taskId);
+    final cancelledRun = queue.queue.firstWhere((t) => t.id == taskId).workflowRun!;
+    expect(cancelledRun.stateOf('n_gen_a').status, WorkflowNodeStatus.idle);
+    expect(cancelledRun.stateOf('n_gen_b').status, WorkflowNodeStatus.idle);
+    expect(cancelledRun.stateOf('n_out').status, WorkflowNodeStatus.idle);
+
+    await queue.retryTask(taskId);
+    await _waitUntil(
+      () => queue.queue.firstWhere((t) => t.id == taskId).status == TaskStatus.awaitingRemote,
+    );
+    final retriedRun = queue.queue.firstWhere((t) => t.id == taskId).workflowRun!;
+    expect(retriedRun.stateOf('n_gen_a').status, WorkflowNodeStatus.idle);
+    await queue.resumePausedWorkflowNode(taskId: taskId, nodeId: 'n_llm');
+    await _waitUntil(() => queue.queue.firstWhere((t) => t.id == taskId).isTerminal);
+    final completedRun = queue.queue.firstWhere((t) => t.id == taskId).workflowRun!;
+    expect(completedRun.status, WorkflowRunStatus.completed);
+    expect(completedRun.stateOf('n_gen_a').status, WorkflowNodeStatus.idle);
+    expect(completedRun.progress, closeTo(1.0, 0.001));
+    queue.dispose();
+  });
+
+  test('preserveTaskInputs snapshots only existing in-scope paths', () async {
+    final runner = _FakeWorkflowRunner(tempDir: tempDir, database: db);
+    final queue = TaskQueueService(database: db, preserveTaskInputs: true, workflowRunner: runner);
+    await queue.ready;
+
+    final missingPath = p.join(tempDir.path, 'does_not_exist.png');
+    final doc = WorkflowDocument(
+      id: 'wf-snap',
+      name: 'Snap',
+      nodes: [
+        WorkflowNode(
+          id: 'i1',
+          type: WorkflowNodeType.imageInput,
+          title: 'I1',
+          x: 0,
+          y: 0,
+          config: {'imagePath': img1.path},
+        ),
+        WorkflowNode(
+          id: 'i_missing',
+          type: WorkflowNodeType.imageInput,
+          title: 'Missing',
+          x: 0,
+          y: 200,
+          config: {'imagePath': missingPath},
+        ),
+      ],
+    );
+    await db.saveWorkflow(doc);
+
+    final taskId = await queue.submitWorkflowRun(
+      workflow: doc,
+      targetNodeIds: const {'i1'},
+      outputDirectory: tempDir.path,
+    );
+    await _waitUntil(() => queue.queue.firstWhere((t) => t.id == taskId).isTerminal);
+    final run = queue.queue.firstWhere((t) => t.id == taskId).workflowRun!;
+    expect(run.status, WorkflowRunStatus.completed);
+    expect(run.stateOf('i1').status, WorkflowNodeStatus.completed);
+    expect(run.stateOf('i_missing').status, WorkflowNodeStatus.idle);
+    queue.dispose();
+  });
+
+  test('early cancel immediately after submitWorkflowRun marks run cancelled', () async {
+    final runner = _FakeWorkflowRunner(tempDir: tempDir, database: db);
+    final queue = TaskQueueService(database: db, preserveTaskInputs: false, workflowRunner: runner);
+    await queue.ready;
+
+    final doc = WorkflowTemplates.build(
+      WorkflowTemplateId.multiModelBenchmark,
+      chatModels: [LLMModel(id: 1, modelId: 'c1', modelName: 'Chat', tag: 'chat')],
+      imageModels: [LLMModel(id: 2, modelId: 'i1', modelName: 'A', tag: 'image')],
+    );
+    await db.saveWorkflow(doc);
+
+    final taskId = await queue.submitWorkflowRun(workflow: doc, outputDirectory: tempDir.path);
+    await queue.cancelTask(taskId);
+    final task = queue.queue.firstWhere((t) => t.id == taskId);
+    expect(task.status, TaskStatus.cancelled);
+    expect(task.workflowRun?.status, WorkflowRunStatus.cancelled);
+    final persisted = await db.getWorkflowRun(task.workflowRun!.runId);
+    expect(persisted?.status, WorkflowRunStatus.cancelled);
+    queue.dispose();
+  });
+
+  test('partial run resets out-of-scope failed nodes to idle and finishes at 1.0', () async {
+    final runner = _FakeWorkflowRunner(tempDir: tempDir, database: db);
+    final queue = TaskQueueService(database: db, preserveTaskInputs: false, workflowRunner: runner);
+    await queue.ready;
+
+    final base = WorkflowTemplates.build(
+      WorkflowTemplateId.multiModelBenchmark,
+      chatModels: [LLMModel(id: 1, modelId: 'c1', modelName: 'Chat', tag: 'chat')],
+      imageModels: [LLMModel(id: 2, modelId: 'i1', modelName: 'A', tag: 'image')],
+    );
+    final doc = base.copyWith(
+      nodes: [
+        for (final n in base.nodes)
+          if (n.id == 'n_llm') n.withConfigPatch({'pauseForReview': false}) else n,
+      ],
+    );
+    await db.saveWorkflow(doc);
+
+    final prevFailedRun = WorkflowRunDocument(
+      runId: 'prev-partial-fail',
+      workflowId: doc.id,
+      workflowName: doc.name,
+      status: WorkflowRunStatus.partialFailed,
+      nodeOrder: const ['n_text', 'n_llm', 'n_gen_a', 'n_gen_b', 'n_out'],
+      nodes: const {
+        'n_gen_b': WorkflowNodeRunState(
+          nodeId: 'n_gen_b',
+          status: WorkflowNodeStatus.failed,
+          errorMessage: 'STALE_429',
+        ),
+      },
+    );
+    final taskId = await queue.submitWorkflowRun(
+      workflow: doc,
+      previousRun: prevFailedRun,
+      targetNodeIds: const {'n_llm'},
+      forceRerunNodeIds: const {'n_llm'},
+      outputDirectory: tempDir.path,
+    );
+    await _waitUntil(() => queue.queue.firstWhere((t) => t.id == taskId).isTerminal);
+    final run = queue.queue.firstWhere((t) => t.id == taskId).workflowRun!;
+    expect(run.status, WorkflowRunStatus.completed);
+    expect(run.stateOf('n_gen_b').status, WorkflowNodeStatus.idle);
+    expect(run.failedNodeIds, isEmpty);
+    expect(run.progress, closeTo(1.0, 0.001));
+    queue.dispose();
+  });
+
+  test('batch run pause, resume, and cancel reconcile nested batchItems nodes', () async {
+    final runner = _FakeWorkflowRunner(tempDir: tempDir, database: db);
+    final queue = TaskQueueService(database: db, preserveTaskInputs: false, workflowRunner: runner);
+    await queue.ready;
+
+    final base = WorkflowTemplates.build(
+      WorkflowTemplateId.cosplayDualSynthesis,
+      chatModels: [LLMModel(id: 1, modelId: 'c1', modelName: 'Chat', tag: 'chat')],
+      imageModels: [LLMModel(id: 2, modelId: 'i1', modelName: 'A', tag: 'image')],
+      image1Path: img1.path,
+      image2Path: img2.path,
+    );
+    final doc = base.copyWith(
+      nodes: [
+        for (final n in base.nodes)
+          if (n.id == 'n_gen_b') n.copyWith(enabled: false) else n,
+      ],
+      batchConfig: WorkflowBatchConfig(
+        variableNodeIds: const ['n_img_2'],
+        skipPauseForReview: false,
+        rows: [
+          WorkflowBatchRow(id: 'r1', label: 'Row 1', values: {'n_img_2': img2.path}),
+          WorkflowBatchRow(id: 'r2', label: 'Row 2', values: {'n_img_2': img1.path}),
+        ],
+      ),
+    );
+    await db.saveWorkflow(doc);
+
+    final taskId = await queue.submitWorkflowBatchRun(workflow: doc, outputDirectory: tempDir.path);
+    await _waitUntil(
+      () => queue.queue.firstWhere((t) => t.id == taskId).status == TaskStatus.awaitingRemote,
+    );
+    await queue.resumePausedWorkflowNode(
+      taskId: taskId,
+      nodeId: 'n_llm',
+      overridePrompt: 'Approved batch row 1',
+    );
+    await _waitUntil(() {
+      final t = queue.queue.firstWhere((t) => t.id == taskId);
+      return t.status == TaskStatus.awaitingRemote && t.workflowRun?.activeBatchIndex == 1;
+    });
+    await queue.cancelTask(taskId);
+    final cancelled = queue.queue.firstWhere((t) => t.id == taskId).workflowRun!;
+    expect(cancelled.status, WorkflowRunStatus.cancelled);
+    expect(cancelled.batchItems[0].status, WorkflowRunStatus.completed);
+    expect(cancelled.batchItems[1].status, WorkflowRunStatus.cancelled);
+    expect(
+      cancelled.batchItems[1].nodes.values.every(
+        (n) => n.isTerminal || n.status == WorkflowNodeStatus.idle,
+      ),
+      isTrue,
+    );
     queue.dispose();
   });
 }

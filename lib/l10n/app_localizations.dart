@@ -15004,6 +15004,168 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Batch Rows'**
   String get workflowBatchRowsSection;
+
+  /// No description provided for @workflowNodeEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Enabled'**
+  String get workflowNodeEnabled;
+
+  /// No description provided for @workflowEnableNode.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable Node'**
+  String get workflowEnableNode;
+
+  /// No description provided for @workflowDisableNode.
+  ///
+  /// In en, this message translates to:
+  /// **'Disable Node'**
+  String get workflowDisableNode;
+
+  /// No description provided for @workflowStatusDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Disabled'**
+  String get workflowStatusDisabled;
+
+  /// No description provided for @workflowStatusSkipped.
+  ///
+  /// In en, this message translates to:
+  /// **'Skipped'**
+  String get workflowStatusSkipped;
+
+  /// No description provided for @workflowDisabledDownstreamHint.
+  ///
+  /// In en, this message translates to:
+  /// **'This node is disabled. Downstream nodes that depend on it will be skipped.'**
+  String get workflowDisabledDownstreamHint;
+
+  /// No description provided for @workflowUpstreamDisabledHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Skipped because an upstream node is disabled.'**
+  String get workflowUpstreamDisabledHint;
+
+  /// No description provided for @workflowIssueAllNodesDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'All nodes are disabled.'**
+  String get workflowIssueAllNodesDisabled;
+
+  /// No description provided for @workflowNodePromptMerge.
+  ///
+  /// In en, this message translates to:
+  /// **'Prompt Merge'**
+  String get workflowNodePromptMerge;
+
+  /// No description provided for @workflowPortPromptA.
+  ///
+  /// In en, this message translates to:
+  /// **'Prompt A'**
+  String get workflowPortPromptA;
+
+  /// No description provided for @workflowPortPromptB.
+  ///
+  /// In en, this message translates to:
+  /// **'Prompt B'**
+  String get workflowPortPromptB;
+
+  /// No description provided for @workflowPromptMergeSeparator.
+  ///
+  /// In en, this message translates to:
+  /// **'Separator'**
+  String get workflowPromptMergeSeparator;
+
+  /// No description provided for @workflowPromptMergeSepDoubleNewline.
+  ///
+  /// In en, this message translates to:
+  /// **'Blank line (\\n\\n)'**
+  String get workflowPromptMergeSepDoubleNewline;
+
+  /// No description provided for @workflowPromptMergeSepNewline.
+  ///
+  /// In en, this message translates to:
+  /// **'New line (\\n)'**
+  String get workflowPromptMergeSepNewline;
+
+  /// No description provided for @workflowPromptMergeSepComma.
+  ///
+  /// In en, this message translates to:
+  /// **'Comma (, )'**
+  String get workflowPromptMergeSepComma;
+
+  /// No description provided for @workflowPromptMergeSepSpace.
+  ///
+  /// In en, this message translates to:
+  /// **'Space'**
+  String get workflowPromptMergeSepSpace;
+
+  /// No description provided for @workflowPromptMergeSepCustom.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom'**
+  String get workflowPromptMergeSepCustom;
+
+  /// No description provided for @workflowPromptMergeCustomSepLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom Separator'**
+  String get workflowPromptMergeCustomSepLabel;
+
+  /// No description provided for @workflowPromptMergeCustomSepHint.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. \" | \" or \"; \"'**
+  String get workflowPromptMergeCustomSepHint;
+
+  /// No description provided for @workflowPromptMergeFallbackA.
+  ///
+  /// In en, this message translates to:
+  /// **'Fallback Prompt A'**
+  String get workflowPromptMergeFallbackA;
+
+  /// No description provided for @workflowPromptMergeFallbackB.
+  ///
+  /// In en, this message translates to:
+  /// **'Fallback Prompt B'**
+  String get workflowPromptMergeFallbackB;
+
+  /// No description provided for @workflowPromptMergeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect Prompt A and/or Prompt B to merge them into one text output.'**
+  String get workflowPromptMergeHint;
+
+  /// No description provided for @workflowPromptMergePreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Merged Output'**
+  String get workflowPromptMergePreview;
+
+  /// No description provided for @workflowNodeGroupInput.
+  ///
+  /// In en, this message translates to:
+  /// **'Input'**
+  String get workflowNodeGroupInput;
+
+  /// No description provided for @workflowNodeGroupPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Prompt'**
+  String get workflowNodeGroupPrompt;
+
+  /// No description provided for @workflowNodeGroupImage.
+  ///
+  /// In en, this message translates to:
+  /// **'Image'**
+  String get workflowNodeGroupImage;
+
+  /// No description provided for @workflowNodeGroupOutput.
+  ///
+  /// In en, this message translates to:
+  /// **'Output'**
+  String get workflowNodeGroupOutput;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

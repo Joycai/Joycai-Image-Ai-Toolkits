@@ -457,12 +457,16 @@ class TaskQueueService extends ChangeNotifier {
       await _cancelBatchTask(task);
       return;
     }
-    if (task.type == TaskType.workflowRun && task.status == TaskStatus.awaitingRemote) {
-      await _cancelPausedWorkflowTask(task);
-      return;
-    }
-    if (task.type == TaskType.workflowRun && task.status == TaskStatus.pending) {
-      await _cancelPausedWorkflowTask(task);
+    if (task.type == TaskType.workflowRun &&
+        (task.status == TaskStatus.awaitingRemote || task.status == TaskStatus.pending)) {
+      final activeRun = _taskRuns[taskId];
+      if (activeRun != null) {
+        activeRun.cancelled = true;
+        await activeRun.done.future;
+      }
+      if (!task.isTerminal) {
+        await _cancelPausedWorkflowTask(task);
+      }
       return;
     }
     final run = _taskRuns[taskId];
@@ -598,7 +602,7 @@ class TaskQueueService extends ChangeNotifier {
     task.status = TaskStatus.pending;
     final decomposition = task.decomposition;
     task.progress = decomposition == null
-        ? null
+        ? (task.type == TaskType.workflowRun ? task.workflowRun?.progress : null)
         : decomposition.completed / decomposition.steps.length;
     task.startTime = null;
     task.endTime = null;
@@ -675,7 +679,19 @@ class TaskQueueService extends ChangeNotifier {
       // A provider must never receive work still marked pending on disk: a
       // restart would otherwise resubmit a potentially billed request.
       await _db.saveTask(task);
-      if (run.cancelled || _disposed) return;
+      if (run.cancelled || _disposed) {
+        if (run.cancelled && !_disposed && task.type == TaskType.workflowRun) {
+          final wfRun = task.workflowRun;
+          if (wfRun != null &&
+              (wfRun.status == WorkflowRunStatus.pending ||
+                  wfRun.status == WorkflowRunStatus.running ||
+                  wfRun.status == WorkflowRunStatus.pausedForReview)) {
+            final cancelledRun = _markWorkflowRunTerminal(wfRun, WorkflowRunStatus.cancelled);
+            await _persistWorkflowRun(task, cancelledRun);
+          }
+        }
+        return;
+      }
       if (task.type == TaskType.imageProcess) {
         if (task.isBatch) {
           await _submitBatchTask(task);

@@ -89,30 +89,57 @@ class _WorkflowCanvasViewState extends State<WorkflowCanvasView>
     AppLocalizations l10n,
   ) {
     const hitRadius = 26.0;
+    const hitRadiusSq = hitRadius * hitRadius;
+    WorkflowNode? bestNode;
+    WorkflowPortSpec? bestPort;
+    var bestDistSq = hitRadiusSq;
     for (final node in doc.nodes) {
       for (final port in node.inputPorts) {
         final anchor =
             Offset(node.x, node.y) +
             WorkflowNodeMetrics.portLocalOffset(node.type, port.id, WorkflowPortDirection.input);
-        if ((worldPoint - anchor).distance <= hitRadius) {
-          if (node.id == sourceNodeId ||
-              WorkflowValidator.wouldCreateCycle(doc, sourceNodeId, node.id)) {
-            return (node: node, port: port, valid: false, reason: l10n.workflowPortCycleError);
-          }
-          if (!isWorkflowPortCompatible(sourceType, port.type)) {
-            return (node: node, port: port, valid: false, reason: l10n.workflowPortIncompatible);
-          }
-          return (node: node, port: port, valid: true, reason: null);
+        final dx = worldPoint.dx - anchor.dx;
+        final dy = worldPoint.dy - anchor.dy;
+        final distSq = dx * dx + dy * dy;
+        if (distSq <= bestDistSq) {
+          bestDistSq = distSq;
+          bestNode = node;
+          bestPort = port;
         }
       }
     }
-    return null;
+    if (bestNode == null || bestPort == null) return null;
+    if (bestNode.id == sourceNodeId ||
+        WorkflowValidator.wouldCreateCycle(doc, sourceNodeId, bestNode.id)) {
+      return (node: bestNode, port: bestPort, valid: false, reason: l10n.workflowPortCycleError);
+    }
+    if (!isWorkflowPortCompatible(sourceType, bestPort.type)) {
+      return (node: bestNode, port: bestPort, valid: false, reason: l10n.workflowPortIncompatible);
+    }
+    return (node: bestNode, port: bestPort, valid: true, reason: null);
   }
 
   Offset _globalToWorld(Offset globalPosition) {
     final box = _canvasKey.currentContext?.findRenderObject() as RenderBox?;
     if (box == null) return widget.controller.screenToWorld(globalPosition);
     return widget.controller.screenToWorld(box.globalToLocal(globalPosition));
+  }
+
+  double _pointToSegmentDistanceSq(Offset p, Offset a, Offset b) {
+    final abx = b.dx - a.dx;
+    final aby = b.dy - a.dy;
+    final lenSq = abx * abx + aby * aby;
+    if (lenSq <= 0.0001) {
+      final dx = p.dx - a.dx;
+      final dy = p.dy - a.dy;
+      return dx * dx + dy * dy;
+    }
+    final t = (((p.dx - a.dx) * abx + (p.dy - a.dy) * aby) / lenSq).clamp(0.0, 1.0);
+    final cx = a.dx + abx * t;
+    final cy = a.dy + aby * t;
+    final dx = p.dx - cx;
+    final dy = p.dy - cy;
+    return dx * dx + dy * dy;
   }
 
   String? _hitTestEdgeId(Offset worldPoint, WorkflowDocument doc, double scale) {
@@ -139,18 +166,18 @@ class _WorkflowCanvasViewState extends State<WorkflowCanvasView>
       final dx = math.max(WorkflowEdgesPainter.minBezierHandle, (p3.dx - p0.dx).abs() * 0.45);
       final p1 = Offset(p0.dx + dx, p0.dy);
       final p2 = Offset(p3.dx - dx, p3.dy);
-      for (var i = 0; i <= 20; i++) {
-        final t = i / 20.0;
+      Offset prev = p0;
+      for (var i = 1; i <= 24; i++) {
+        final t = i / 24.0;
         final u = 1.0 - t;
-        final x =
-            u * u * u * p0.dx + 3 * u * u * t * p1.dx + 3 * u * t * t * p2.dx + t * t * t * p3.dx;
-        final y =
-            u * u * u * p0.dy + 3 * u * u * t * p1.dy + 3 * u * t * t * p2.dy + t * t * t * p3.dy;
-        final ddx = worldPoint.dx - x;
-        final ddy = worldPoint.dy - y;
-        if (ddx * ddx + ddy * ddy <= thresholdSq) {
+        final curr = Offset(
+          u * u * u * p0.dx + 3 * u * u * t * p1.dx + 3 * u * t * t * p2.dx + t * t * t * p3.dx,
+          u * u * u * p0.dy + 3 * u * u * t * p1.dy + 3 * u * t * t * p2.dy + t * t * t * p3.dy,
+        );
+        if (_pointToSegmentDistanceSq(worldPoint, prev, curr) <= thresholdSq) {
           return edge.id;
         }
+        prev = curr;
       }
     }
     return null;
@@ -167,6 +194,7 @@ class _WorkflowCanvasViewState extends State<WorkflowCanvasView>
         : (bottomInset > 0 ? bottomInset + AppSpace.s10 : AppSpace.s16);
     final workflow = widget.workflowState.activeWorkflow;
     final run = widget.workflowState.activeRun;
+    final skippedNodeIds = widget.workflowState.skippedNodeIds;
     final allModels = context.select<AppState, List<LLMModel>>((s) => s.allModels);
     final anyRunning =
         run?.nodes.values.any((n) => n.status == WorkflowNodeStatus.running) ?? false;
@@ -193,7 +221,10 @@ class _WorkflowCanvasViewState extends State<WorkflowCanvasView>
             viewport.height > 0) {
           _fittedWorkflowId = workflow.id;
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) widget.controller.fitToView(viewport, workflow.nodes);
+            if (!mounted) return;
+            widget.controller.activeNodeDrag.value = null;
+            widget.controller.wireDraft.value = null;
+            widget.controller.fitToView(viewport, workflow.nodes);
           });
         }
 
@@ -243,8 +274,35 @@ class _WorkflowCanvasViewState extends State<WorkflowCanvasView>
                       builder: (context, _) {
                         final pan = widget.controller.pan.value;
                         final scale = widget.controller.scale.value;
-                        final drag = widget.controller.activeNodeDrag.value;
-                        final draft = widget.controller.wireDraft.value;
+                        final rawDrag = widget.controller.activeNodeDrag.value;
+                        final drag = rawDrag != null && workflow?.nodeById(rawDrag.nodeId) != null
+                            ? rawDrag
+                            : null;
+                        final rawDraft = widget.controller.wireDraft.value;
+                        final draft =
+                            rawDraft != null && workflow?.nodeById(rawDraft.sourceNodeId) != null
+                            ? rawDraft
+                            : null;
+                        if ((rawDrag != null && drag == null) ||
+                            (rawDraft != null && draft == null)) {
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            if (!mounted) return;
+                            final curDrag = widget.controller.activeNodeDrag.value;
+                            if (curDrag != null &&
+                                widget.workflowState.activeWorkflow?.nodeById(curDrag.nodeId) ==
+                                    null) {
+                              widget.controller.activeNodeDrag.value = null;
+                            }
+                            final curDraft = widget.controller.wireDraft.value;
+                            if (curDraft != null &&
+                                widget.workflowState.activeWorkflow?.nodeById(
+                                      curDraft.sourceNodeId,
+                                    ) ==
+                                    null) {
+                              widget.controller.wireDraft.value = null;
+                            }
+                          });
+                        }
 
                         return Stack(
                           fit: StackFit.expand,
@@ -272,6 +330,8 @@ class _WorkflowCanvasViewState extends State<WorkflowCanvasView>
                                   errorColor: scheme.error,
                                   surfaceColor: scheme.surface,
                                   onSurfaceColor: scheme.onSurface,
+                                  mutedEdgeColor: scheme.outlineVariant,
+                                  skippedNodeIds: skippedNodeIds,
                                   badgeTextStyle: Theme.of(context).textTheme.labelSmall!
                                       .copyWith(fontWeight: FontWeight.w700),
                                   pulsePhase: _pulseCtrl.value,
@@ -297,9 +357,21 @@ class _WorkflowCanvasViewState extends State<WorkflowCanvasView>
                                       node: node,
                                       selected: widget.workflowState.selectedNodeId == node.id,
                                       dirty: widget.workflowState.dirtyNodeIds.contains(node.id),
+                                      downstreamSkipped:
+                                          node.enabled && skippedNodeIds.contains(node.id),
+                                      onToggleEnabled: (enabled) =>
+                                          widget.workflowState.setNodeEnabled(node.id, enabled),
                                       runState:
                                           run?.stateOf(node.id) ??
                                           WorkflowNodeRunState(nodeId: node.id),
+                                      pausedReviewDraft:
+                                          run?.stateOf(node.id).status ==
+                                              WorkflowNodeStatus.pausedForReview
+                                          ? widget.workflowState.resolvedPausedPromptFor(
+                                              node,
+                                              run!.stateOf(node.id),
+                                            )
+                                          : null,
                                       issues:
                                           widget.workflowState.validation?.issuesForNode(node.id) ??
                                           const [],
@@ -430,8 +502,15 @@ class _WorkflowCanvasViewState extends State<WorkflowCanvasView>
                                       onOutputPortPanCancel: (_) {
                                         widget.controller.wireDraft.value = null;
                                       },
-                                      onApprovePaused: () =>
-                                          widget.workflowState.resumePausedNode(node.id),
+                                      onApprovePaused: () async {
+                                        try {
+                                          await widget.workflowState.resumePausedNode(node.id);
+                                        } catch (error) {
+                                          if (context.mounted) {
+                                            AppSnackBar.error(context, error.toString());
+                                          }
+                                        }
+                                      },
                                       onPickImage: node.type == WorkflowNodeType.imageInput
                                           ? () async {
                                               widget.workflowState.selectNode(node.id);
@@ -457,15 +536,19 @@ class _WorkflowCanvasViewState extends State<WorkflowCanvasView>
                                               }
                                             }
                                           : null,
-                                      onRetryNode: () async {
-                                        try {
-                                          await widget.workflowState.runNodeOnly(node.id);
-                                        } catch (error) {
-                                          if (context.mounted) {
-                                            AppSnackBar.error(context, error.toString());
-                                          }
-                                        }
-                                      },
+                                      onRetryNode:
+                                          widget.workflowState.isRunActive ||
+                                              widget.workflowState.isPausedForReview
+                                          ? null
+                                          : () async {
+                                              try {
+                                                await widget.workflowState.runNodeOnly(node.id);
+                                              } catch (error) {
+                                                if (context.mounted) {
+                                                  AppSnackBar.error(context, error.toString());
+                                                }
+                                              }
+                                            },
                                     ),
                                   ),
                                 ),
@@ -639,7 +722,7 @@ class _MinimapPainter extends CustomPainter {
         math.max(4, WorkflowNodeMetrics.totalHeightFor(n.type) * s),
       );
       canvas.drawRRect(
-        RRect.fromRectAndRadius(rect, const Radius.circular(2)),
+        RRect.fromRectAndRadius(rect, const Radius.circular(AppRadius.xs / 2)),
         Paint()..color = n.id == selectedNodeId ? selectedColor : nodeColor,
       );
     }

@@ -242,4 +242,281 @@ void main() {
     expect(state.activeWorkflow!.id, second.id);
     expect(state.hasUnsavedChanges, isTrue);
   });
+
+  test('setNodeEnabled and toggleNodeEnabled update skippedNodeIds with undo/redo', () async {
+    await state.load();
+    expect(state.skippedNodeIds, isEmpty);
+
+    state.setNodeEnabled('n_llm', false);
+    expect(state.activeWorkflow!.nodeById('n_llm')!.enabled, isFalse);
+    expect(state.skippedNodeIds, containsAll(['n_llm', 'n_gen_a', 'n_gen_b', 'n_out']));
+    expect(state.hasUnsavedChanges, isTrue);
+
+    state.undo();
+    expect(state.activeWorkflow!.nodeById('n_llm')!.enabled, isTrue);
+    expect(state.skippedNodeIds, isEmpty);
+
+    state.redo();
+    expect(state.activeWorkflow!.nodeById('n_llm')!.enabled, isFalse);
+    expect(state.skippedNodeIds, containsAll(['n_llm', 'n_gen_a', 'n_gen_b', 'n_out']));
+
+    state.toggleNodeEnabled('n_llm');
+    expect(state.activeWorkflow!.nodeById('n_llm')!.enabled, isTrue);
+    expect(state.skippedNodeIds, isEmpty);
+  });
+
+  test(
+    'openWorkflowForTask keeps unsaved edits on missing workflow and renameWorkflow skips no-op',
+    () async {
+      await state.load();
+      state.addNode(WorkflowNodeType.textInput, title: 'Unsaved Edit');
+      expect(state.hasUnsavedChanges, isTrue);
+      final beforeUndoCount = state.canUndo;
+
+      final found = await state.openWorkflowForTask(
+        TaskItem(
+          id: 't-missing',
+          imagePaths: const [],
+          modelId: 'missing',
+          type: TaskType.workflowRun,
+          parameters: {
+            WorkflowRunDocument.taskKey: WorkflowRunDocument(
+              runId: 'r-missing',
+              workflowId: 'does-not-exist',
+              workflowName: 'Missing',
+            ).toJson(),
+          },
+        ),
+      );
+      expect(found, isFalse);
+      expect(state.hasUnsavedChanges, isTrue);
+      expect(state.canUndo, beforeUndoCount);
+      expect(state.activeWorkflow!.nodes.any((n) => n.title == 'Unsaved Edit'), isTrue);
+
+      // Same trimmed name is a no-op (must not push undo or mark dirty).
+      await state.saveActiveWorkflow();
+      expect(state.hasUnsavedChanges, isFalse);
+      final currentName = state.activeWorkflow!.name;
+      state.renameWorkflow('$currentName  ');
+      expect(state.hasUnsavedChanges, isFalse);
+    },
+  );
+
+  test(
+    'cancelActiveRun reconciles zombie running nodes and updateWorkflow does not resurrect',
+    () async {
+      await state.load();
+      final repo = WorkflowRepository(db: db);
+      final wf = state.activeWorkflow!;
+      final zombieRun = WorkflowRunDocument(
+        runId: 'zombie-1',
+        workflowId: wf.id,
+        workflowName: wf.name,
+        status: WorkflowRunStatus.running,
+        nodeOrder: const ['n_llm'],
+        nodes: const {
+          'n_llm': WorkflowNodeRunState(nodeId: 'n_llm', status: WorkflowNodeStatus.running),
+        },
+      );
+      await repo.saveWorkflowRun(zombieRun);
+      await state.openWorkflowForTask(
+        TaskItem(
+          id: 'zombie-task',
+          imagePaths: const [],
+          modelId: wf.name,
+          type: TaskType.workflowRun,
+          parameters: {WorkflowRunDocument.taskKey: zombieRun.toJson()},
+        ),
+      );
+      await state.cancelActiveRun();
+      expect(state.activeRun!.status, WorkflowRunStatus.failed);
+      expect(state.activeRun!.stateOf('n_llm').status, WorkflowNodeStatus.failed);
+
+      // Deleting a workflow prevents subsequent updateWorkflow from resurrecting it.
+      final id = wf.id;
+      await repo.deleteWorkflow(id);
+      await repo.updateWorkflow(wf.copyWith(name: 'Ghost'));
+      expect(await repo.getWorkflow(id), isNull);
+    },
+  );
+
+  test('cancelActiveRun does not corrupt already-completed run with non-null taskId', () async {
+    await state.load();
+    final repo = WorkflowRepository(db: db);
+    final wf = state.activeWorkflow!;
+    final doneRun = WorkflowRunDocument(
+      runId: 'done-1',
+      workflowId: wf.id,
+      workflowName: wf.name,
+      taskId: 'missing-completed-task',
+      status: WorkflowRunStatus.completed,
+      nodeOrder: const ['n_llm'],
+      nodes: const {
+        'n_llm': WorkflowNodeRunState(nodeId: 'n_llm', status: WorkflowNodeStatus.completed),
+      },
+    );
+    await repo.saveWorkflowRun(doneRun);
+    await state.openWorkflowForTask(
+      TaskItem(
+        id: 'missing-completed-task',
+        imagePaths: const [],
+        modelId: wf.name,
+        type: TaskType.workflowRun,
+        parameters: {WorkflowRunDocument.taskKey: doneRun.toJson()},
+      ),
+    );
+    await state.cancelActiveRun();
+    expect(state.activeRun!.status, WorkflowRunStatus.completed);
+    final persisted = await repo.getWorkflowRun('done-1');
+    expect(persisted!.status, WorkflowRunStatus.completed);
+  });
+
+  test('pausedReviewDraftFor keeps unlocked review edits without polluting config', () async {
+    await state.load();
+    final wf = state.activeWorkflow!;
+    final pausedRun = WorkflowRunDocument(
+      runId: 'paused-draft-1',
+      workflowId: wf.id,
+      workflowName: wf.name,
+      taskId: 'task-paused-1',
+      status: WorkflowRunStatus.pausedForReview,
+      nodeOrder: const ['n_llm'],
+      nodes: const {
+        'n_llm': WorkflowNodeRunState(
+          nodeId: 'n_llm',
+          status: WorkflowNodeStatus.pausedForReview,
+          attempt: 1,
+          pausedPromptDraft: 'ORIGINAL_DRAFT',
+        ),
+      },
+    );
+    await state.openWorkflowForTask(
+      TaskItem(
+        id: 'task-paused-1',
+        imagePaths: const [],
+        modelId: wf.name,
+        type: TaskType.workflowRun,
+        parameters: {WorkflowRunDocument.taskKey: pausedRun.toJson()},
+      ),
+    );
+    expect(state.pausedReviewDraftFor('n_llm'), isNull);
+    state.setPausedReviewDraft('n_llm', 'EDITED_DRAFT');
+    expect(state.pausedReviewDraftFor('n_llm'), 'EDITED_DRAFT');
+    expect(
+      state.activeWorkflow!.nodeById('n_llm')!.config.containsKey('manualPromptOverride'),
+      isFalse,
+    );
+  });
+
+  test('renameWorkflowById keeps identical reference when renaming newly active doc', () async {
+    await state.load();
+    final doc = state.activeWorkflow!;
+    final ok = await state.renameWorkflowById(doc.id, 'Renamed Same Ref');
+    expect(ok, isTrue);
+    expect(state.workflows.any((w) => identical(w, state.activeWorkflow)), isTrue);
+  });
+
+  test('openWorkflowForTask keeps active run when competing calls target same workflow', () async {
+    await state.load();
+    final wf = state.activeWorkflow!;
+    final runA = WorkflowRunDocument(
+      runId: 'run-a',
+      workflowId: wf.id,
+      workflowName: wf.name,
+      status: WorkflowRunStatus.completed,
+      nodeOrder: const ['n_llm'],
+    );
+    final runB = WorkflowRunDocument(
+      runId: 'run-b',
+      workflowId: wf.id,
+      workflowName: wf.name,
+      status: WorkflowRunStatus.pausedForReview,
+      nodeOrder: const ['n_llm'],
+      nodes: const {
+        'n_llm': WorkflowNodeRunState(
+          nodeId: 'n_llm',
+          status: WorkflowNodeStatus.pausedForReview,
+          attempt: 1,
+          pausedPromptDraft: 'B',
+        ),
+      },
+    );
+    await state.openWorkflowForTask(
+      TaskItem(
+        id: 't-a',
+        imagePaths: const [],
+        modelId: wf.name,
+        type: TaskType.workflowRun,
+        parameters: {WorkflowRunDocument.taskKey: runA.toJson()},
+      ),
+    );
+    await state.openWorkflowForTask(
+      TaskItem(
+        id: 't-b',
+        imagePaths: const [],
+        modelId: wf.name,
+        type: TaskType.workflowRun,
+        parameters: {WorkflowRunDocument.taskKey: runB.toJson()},
+      ),
+    );
+    expect(state.activeRun?.runId, 'run-b');
+  });
+
+  test(
+    'pausedReviewDraftFor isolates drafts by batch index and clears on terminal event',
+    () async {
+      await state.load();
+      final wf = state.activeWorkflow!;
+      final batchRun0 = WorkflowRunDocument(
+        runId: 'batch-draft-1',
+        workflowId: wf.id,
+        workflowName: wf.name,
+        taskId: 't-batch-1',
+        status: WorkflowRunStatus.pausedForReview,
+        activeBatchIndex: 0,
+        nodeOrder: const ['n_llm'],
+        nodes: const {
+          'n_llm': WorkflowNodeRunState(
+            nodeId: 'n_llm',
+            status: WorkflowNodeStatus.pausedForReview,
+            attempt: 1,
+            pausedPromptDraft: 'ROW_0',
+          ),
+        },
+      );
+      await state.openWorkflowForTask(
+        TaskItem(
+          id: 't-batch-1',
+          imagePaths: const [],
+          modelId: wf.name,
+          type: TaskType.workflowRun,
+          parameters: {WorkflowRunDocument.taskKey: batchRun0.toJson()},
+        ),
+      );
+      state.setPausedReviewDraft('n_llm', 'EDITED_ROW_0');
+      expect(state.pausedReviewDraftFor('n_llm'), 'EDITED_ROW_0');
+
+      final batchRun1 = batchRun0.copyWith(activeBatchIndex: 1);
+      await state.openWorkflowForTask(
+        TaskItem(
+          id: 't-batch-1',
+          imagePaths: const [],
+          modelId: wf.name,
+          type: TaskType.workflowRun,
+          parameters: {WorkflowRunDocument.taskKey: batchRun1.toJson()},
+        ),
+      );
+      expect(state.pausedReviewDraftFor('n_llm'), isNull);
+    },
+  );
+
+  test('importJson with invalid JSON does not trigger save or lose validation state', () async {
+    await state.load();
+    final doc = state.activeWorkflow!;
+    state.addNode(WorkflowNodeType.textInput, title: 'Keep Unsaved');
+    expect(state.hasUnsavedChanges, isTrue);
+    expect(() => state.importJson('{bad json'), throwsFormatException);
+    expect(state.activeWorkflow?.id, doc.id);
+    expect(state.hasUnsavedChanges, isTrue);
+  });
 }

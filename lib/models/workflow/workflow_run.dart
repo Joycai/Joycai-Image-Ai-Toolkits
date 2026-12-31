@@ -10,6 +10,7 @@ enum WorkflowNodeStatus {
   completed,
   failed,
   cancelled,
+  skipped,
 }
 
 /// Aggregate lifecycle state of a whole workflow run.
@@ -121,7 +122,8 @@ class WorkflowNodeRunState {
       status == WorkflowNodeStatus.completed ||
       status == WorkflowNodeStatus.cached ||
       status == WorkflowNodeStatus.failed ||
-      status == WorkflowNodeStatus.cancelled;
+      status == WorkflowNodeStatus.cancelled ||
+      status == WorkflowNodeStatus.skipped;
 
   bool get succeeded =>
       status == WorkflowNodeStatus.completed || status == WorkflowNodeStatus.cached;
@@ -343,7 +345,19 @@ class WorkflowRunDocument {
       )
       .length;
 
-  int get totalCount => nodeOrder.isNotEmpty ? nodeOrder.length : nodes.length;
+  int get skippedCount => nodes.values.where((n) => n.status == WorkflowNodeStatus.skipped).length;
+
+  int get totalCount {
+    bool counts(WorkflowNodeStatus status) {
+      if (status == WorkflowNodeStatus.skipped) return false;
+      if (targetNodeIds != null && status == WorkflowNodeStatus.idle) return false;
+      return true;
+    }
+
+    return nodeOrder.isNotEmpty
+        ? nodeOrder.where((id) => counts(stateOf(id).status)).length
+        : nodes.values.where((n) => counts(n.status)).length;
+  }
 
   int get completedCount => nodes.values.where((n) => n.succeeded).length;
 
@@ -371,12 +385,11 @@ class WorkflowRunDocument {
 
   List<String> get outputImagePaths {
     if (isBatchRun) {
-      final aggregated = [for (final item in batchItems) ...item.outputImagePaths];
-      if (aggregated.isNotEmpty) return aggregated;
+      return [for (final item in batchItems) ...item.outputImagePaths];
     }
     return [
       for (final state in nodes.values)
-        if (state.artifact?.kind == 'image') ...state.artifact!.imagePaths,
+        if (state.succeeded && state.artifact?.kind == 'image') ...state.artifact!.imagePaths,
     ];
   }
 

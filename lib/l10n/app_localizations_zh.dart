@@ -8219,6 +8219,87 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get workflowBatchRowsSection => '批处理队列';
+
+  @override
+  String get workflowNodeEnabled => '启用此节点';
+
+  @override
+  String get workflowEnableNode => '启用节点';
+
+  @override
+  String get workflowDisableNode => '关闭节点';
+
+  @override
+  String get workflowStatusDisabled => '已关闭';
+
+  @override
+  String get workflowStatusSkipped => '已跳过';
+
+  @override
+  String get workflowDisabledDownstreamHint => '此节点已关闭，依赖它的下游节点将不会运行。';
+
+  @override
+  String get workflowUpstreamDisabledHint => '因上游节点已关闭，此节点将被跳过。';
+
+  @override
+  String get workflowIssueAllNodesDisabled => '所有节点均已关闭。';
+
+  @override
+  String get workflowNodePromptMerge => '提示词合并';
+
+  @override
+  String get workflowPortPromptA => '提示词 A';
+
+  @override
+  String get workflowPortPromptB => '提示词 B';
+
+  @override
+  String get workflowPromptMergeSeparator => '分隔符';
+
+  @override
+  String get workflowPromptMergeSepDoubleNewline => '空行（\\n\\n）';
+
+  @override
+  String get workflowPromptMergeSepNewline => '换行（\\n）';
+
+  @override
+  String get workflowPromptMergeSepComma => '逗号（, ）';
+
+  @override
+  String get workflowPromptMergeSepSpace => '空格';
+
+  @override
+  String get workflowPromptMergeSepCustom => '自定义';
+
+  @override
+  String get workflowPromptMergeCustomSepLabel => '自定义分隔符';
+
+  @override
+  String get workflowPromptMergeCustomSepHint => '例如：\" | \" 或 \"; \"';
+
+  @override
+  String get workflowPromptMergeFallbackA => '默认提示词 A';
+
+  @override
+  String get workflowPromptMergeFallbackB => '默认提示词 B';
+
+  @override
+  String get workflowPromptMergeHint => '连入提示词 A 和/或 B，合并为一段文本输出。';
+
+  @override
+  String get workflowPromptMergePreview => '合并结果';
+
+  @override
+  String get workflowNodeGroupInput => '输入';
+
+  @override
+  String get workflowNodeGroupPrompt => '提示词';
+
+  @override
+  String get workflowNodeGroupImage => '图像';
+
+  @override
+  String get workflowNodeGroupOutput => '输出';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -16437,4 +16518,85 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get workflowBatchRowsSection => '批次佇列';
+
+  @override
+  String get workflowNodeEnabled => '啟用此節點';
+
+  @override
+  String get workflowEnableNode => '啟用節點';
+
+  @override
+  String get workflowDisableNode => '關閉節點';
+
+  @override
+  String get workflowStatusDisabled => '已關閉';
+
+  @override
+  String get workflowStatusSkipped => '已略過';
+
+  @override
+  String get workflowDisabledDownstreamHint => '此節點已關閉，相依於它的下游節點將不會執行。';
+
+  @override
+  String get workflowUpstreamDisabledHint => '因上游節點已關閉，此節點將被略過。';
+
+  @override
+  String get workflowIssueAllNodesDisabled => '所有節點皆已關閉。';
+
+  @override
+  String get workflowNodePromptMerge => '提示詞合併';
+
+  @override
+  String get workflowPortPromptA => '提示詞 A';
+
+  @override
+  String get workflowPortPromptB => '提示詞 B';
+
+  @override
+  String get workflowPromptMergeSeparator => '分隔符號';
+
+  @override
+  String get workflowPromptMergeSepDoubleNewline => '空行（\\n\\n）';
+
+  @override
+  String get workflowPromptMergeSepNewline => '換行（\\n）';
+
+  @override
+  String get workflowPromptMergeSepComma => '逗號（, ）';
+
+  @override
+  String get workflowPromptMergeSepSpace => '空格';
+
+  @override
+  String get workflowPromptMergeSepCustom => '自訂';
+
+  @override
+  String get workflowPromptMergeCustomSepLabel => '自訂分隔符號';
+
+  @override
+  String get workflowPromptMergeCustomSepHint => '例如：\" | \" 或 \"; \"';
+
+  @override
+  String get workflowPromptMergeFallbackA => '預設提示詞 A';
+
+  @override
+  String get workflowPromptMergeFallbackB => '預設提示詞 B';
+
+  @override
+  String get workflowPromptMergeHint => '連入提示詞 A 和/或 B，合併為一段文字輸出。';
+
+  @override
+  String get workflowPromptMergePreview => '合併結果';
+
+  @override
+  String get workflowNodeGroupInput => '輸入';
+
+  @override
+  String get workflowNodeGroupPrompt => '提示詞';
+
+  @override
+  String get workflowNodeGroupImage => '影像';
+
+  @override
+  String get workflowNodeGroupOutput => '輸出';
 }

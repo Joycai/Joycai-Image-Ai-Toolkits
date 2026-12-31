@@ -15,6 +15,21 @@ String workflowPortLabel(AppLocalizations l10n, WorkflowPortType type) => switch
   WorkflowPortType.audio => l10n.workflowPortAudio,
 };
 
+String workflowPortDisplayLabel(
+  AppLocalizations l10n,
+  WorkflowNodeType nodeType,
+  WorkflowPortSpec port,
+) {
+  if (nodeType == WorkflowNodeType.promptMerge) {
+    return switch (port.id) {
+      'promptA' => l10n.workflowPortPromptA,
+      'promptB' => l10n.workflowPortPromptB,
+      _ => workflowPortLabel(l10n, port.type),
+    };
+  }
+  return workflowPortLabel(l10n, port.type);
+}
+
 IconData workflowPortIcon(WorkflowPortType type) => switch (type) {
   WorkflowPortType.image => Icons.image_outlined,
   WorkflowPortType.imageList => Icons.collections_outlined,
@@ -92,9 +107,10 @@ class WorkflowPortAnchor extends StatelessWidget {
 
 /// Compact pill identifying a port's type with both icon and text.
 class WorkflowPortChip extends StatelessWidget {
-  const WorkflowPortChip({super.key, required this.portType});
+  const WorkflowPortChip({super.key, required this.portType, this.labelOverride});
 
   final WorkflowPortType portType;
+  final String? labelOverride;
 
   @override
   Widget build(BuildContext context) {
@@ -113,7 +129,7 @@ class WorkflowPortChip extends StatelessWidget {
           Icon(workflowPortIcon(portType), size: AppSize.iconSm - 2, color: colors.onContainer),
           const SizedBox(width: AppSpace.s4),
           Text(
-            workflowPortLabel(l10n, portType),
+            labelOverride ?? workflowPortLabel(l10n, portType),
             style: Theme.of(context).textTheme.labelSmall
                 ?.copyWith(color: colors.onContainer, fontWeight: FontWeight.w500),
           ),

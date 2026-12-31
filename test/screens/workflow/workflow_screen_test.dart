@@ -5,7 +5,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:joycai_image_ai_toolkits/l10n/app_localizations.dart';
 import 'package:joycai_image_ai_toolkits/l10n/localizations_delegates.dart';
 import 'package:joycai_image_ai_toolkits/models/app_image.dart';
+import 'package:joycai_image_ai_toolkits/models/workflow/workflow_port.dart';
+import 'package:joycai_image_ai_toolkits/models/workflow/workflow_run.dart';
 import 'package:joycai_image_ai_toolkits/screens/workflow/widgets/workflow_floating_bars.dart';
+import 'package:joycai_image_ai_toolkits/screens/workflow/widgets/workflow_left_palette.dart';
 import 'package:joycai_image_ai_toolkits/screens/workflow/widgets/workflow_pipeline_view.dart';
 import 'package:joycai_image_ai_toolkits/screens/workflow/workflow_screen.dart';
 import 'package:joycai_image_ai_toolkits/services/db/database_service.dart';
@@ -550,4 +553,295 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.byType(WorkflowGlassToolbar), findsOneWidget);
   });
+
+  test('workflowNodePaletteGroups covers every WorkflowNodeType exactly once', () {
+    final seen = <WorkflowNodeType>[];
+    for (final list in workflowNodePaletteGroups.values) {
+      seen.addAll(list);
+    }
+    expect(seen.toSet(), WorkflowNodeType.values.toSet());
+    expect(seen.length, WorkflowNodeType.values.length);
+  });
+
+  testWidgets('left palette groups nodes by category and adds promptMerge node', (tester) async {
+    await pumpWorkflow(tester, const Size(1440, 900));
+    expect(find.text('输入'), findsOneWidget);
+    expect(find.text('提示词'), findsOneWidget);
+    expect(find.text('图像'), findsOneWidget);
+    expect(find.text('输出'), findsOneWidget);
+
+    await tester.tap(find.text('提示词合并'));
+    await tester.pumpAndSettle();
+
+    final selected = app.workflowState.selectedNode;
+    expect(selected, isNotNull);
+    expect(selected!.type, WorkflowNodeType.promptMerge);
+    expect(find.text('提示词 A'), findsWidgets);
+    expect(find.text('提示词 B'), findsWidgets);
+    expect(find.text('分隔符'), findsOneWidget);
+  });
+
+  testWidgets('toggling a node off in inspector marks downstream skipped and disables actions', (
+    tester,
+  ) async {
+    await pumpWorkflow(tester, const Size(1440, 900));
+    app.workflowState.selectNode('n_llm');
+    await tester.pumpAndSettle();
+
+    final switchFinder = find.byType(Switch).first;
+    await tester.tap(switchFinder);
+    await tester.pumpAndSettle();
+
+    expect(app.workflowState.activeWorkflow!.nodeById('n_llm')!.enabled, isFalse);
+    expect(find.text('已关闭'), findsWidgets);
+    expect(find.text('已跳过'), findsWidgets);
+    expect(find.text('此节点已关闭，依赖它的下游节点将不会运行。'), findsOneWidget);
+
+    // Toggle back on restores enabled state.
+    await tester.tap(find.byType(Switch).first);
+    await tester.pumpAndSettle();
+    expect(app.workflowState.activeWorkflow!.nodeById('n_llm')!.enabled, isTrue);
+    expect(app.workflowState.skippedNodeIds, isEmpty);
+  });
+
+  testWidgets('mobile pipeline card toggles node enabled state', (tester) async {
+    await pumpWorkflow(tester, const Size(390, 844));
+    expect(find.byType(WorkflowPipelineView), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.power_settings_new_rounded).first);
+    await tester.pumpAndSettle();
+
+    expect(app.workflowState.activeWorkflow!.nodes.first.enabled, isFalse);
+    expect(find.text('已关闭'), findsWidgets);
+  });
+
+  testWidgets('narrow window below 600px preserves undo shortcut and keeps validation sheet open', (
+    tester,
+  ) async {
+    await pumpWorkflow(tester, const Size(390, 844));
+    final initialCount = app.workflowState.activeWorkflow!.nodes.length;
+    app.workflowState.addNode(WorkflowNodeType.textInput, title: 'Shortcut Check');
+    await tester.pumpAndSettle();
+    expect(app.workflowState.activeWorkflow!.nodes.length, initialCount + 1);
+
+    final primaryMod = Platform.isMacOS
+        ? LogicalKeyboardKey.metaLeft
+        : LogicalKeyboardKey.controlLeft;
+    await tester.sendKeyDownEvent(primaryMod);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+    await tester.sendKeyUpEvent(primaryMod);
+    await tester.pumpAndSettle();
+    expect(app.workflowState.activeWorkflow!.nodes.length, initialCount);
+
+    // Open mobile overview sheet via "更多" -> "1 项提示" or batch sheet -> switch to Overview,
+    // tap a validation warning row, and verify the sheet stays open transitioning to Node Inspector.
+    await tester.tap(find.text('批处理'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('流程概览'));
+    await tester.pumpAndSettle();
+    final issueFinder = find.text('尚未选择图片。');
+    expect(issueFinder, findsWidgets);
+    await tester.tap(issueFinder.first);
+    await tester.pumpAndSettle();
+    expect(find.text('节点标题'), findsOneWidget);
+  });
+
+  testWidgets('disabled node suppresses Continue/Retry actions and hides wired fallback text', (
+    tester,
+  ) async {
+    await pumpWorkflow(tester, const Size(1440, 900));
+    final merge = app.workflowState.addNode(
+      WorkflowNodeType.promptMerge,
+      title: 'Merge Test',
+      x: 368,
+      y: 20,
+      config: const {'inlinePromptA': 'HIDDEN_FALLBACK_TOKEN'},
+    );
+    expect(merge, isNotNull);
+    app.workflowState.connectPorts(
+      sourceNodeId: 'n_text',
+      sourcePortId: 'output',
+      targetNodeId: merge!.id,
+      targetPortId: 'promptA',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('HIDDEN_FALLBACK_TOKEN'), findsNothing);
+
+    // Disable node and confirm inspector disables run buttons and hides wired fallback text.
+    app.workflowState.setNodeEnabled(merge.id, false);
+    app.workflowState.selectNode(merge.id);
+    await tester.pumpAndSettle();
+    expect(find.text('此节点已关闭，依赖它的下游节点将不会运行。'), findsOneWidget);
+    final runOnlyBtn = find.widgetWithText(OutlinedButton, '仅重跑此节点');
+    expect(runOnlyBtn, findsOneWidget);
+    expect(tester.widget<ButtonStyleButton>(runOnlyBtn).onPressed, isNull);
+    final runDownstreamBtn = find.widgetWithText(OutlinedButton, '从此节点向下运行');
+    expect(runDownstreamBtn, findsOneWidget);
+    expect(tester.widget<ButtonStyleButton>(runDownstreamBtn).onPressed, isNull);
+
+    // Seed paused + failed run states and confirm Continue/Retry disappear when disabled.
+    final wf = app.workflowState.activeWorkflow!;
+    final run = WorkflowRunDocument(
+      runId: 'suppress-run',
+      workflowId: wf.id,
+      workflowName: wf.name,
+      taskId: 'suppress-task',
+      status: WorkflowRunStatus.pausedForReview,
+      nodeOrder: const ['n_llm', 'n_gen_a'],
+      nodes: const {
+        'n_llm': WorkflowNodeRunState(
+          nodeId: 'n_llm',
+          status: WorkflowNodeStatus.pausedForReview,
+          pausedPromptDraft: 'PAUSED_TEXT',
+        ),
+        'n_gen_a': WorkflowNodeRunState(
+          nodeId: 'n_gen_a',
+          status: WorkflowNodeStatus.failed,
+          errorMessage: 'FAIL_MSG',
+        ),
+      },
+    );
+    await app.workflowState.openWorkflowForTask(
+      TaskItem(
+        id: 'suppress-task',
+        imagePaths: const [],
+        modelId: wf.name,
+        type: TaskType.workflowRun,
+        parameters: {WorkflowRunDocument.taskKey: run.toJson()},
+      ),
+    );
+    app.workflowState.setNodeEnabled('n_llm', false);
+    app.workflowState.selectNode('n_llm');
+    await tester.pumpAndSettle();
+    expect(find.text('确认并继续下游'), findsNothing);
+    expect(find.text('重试此节点'), findsNothing);
+  });
+
+  testWidgets('narrow desktop toolbar folds validation badge into More menu without overflow', (
+    tester,
+  ) async {
+    await pumpWorkflow(tester, const Size(420, 800));
+    expect(tester.takeException(), isNull);
+    // Use WorkflowGlassToolbar directly in phone: false mode at tight width so
+    // the desktop validation badge actually folds into the overflow menu.
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AppState>.value(value: app),
+          ChangeNotifierProvider<TaskQueueService>.value(value: queue),
+          ChangeNotifierProvider<GalleryState>.value(value: app.galleryState),
+          ChangeNotifierProvider<WorkflowState>.value(value: app.workflowState),
+        ],
+        child: MaterialApp(
+          locale: const Locale('zh'),
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 340,
+                child: WorkflowGlassToolbar(
+                  workflowState: app.workflowState,
+                  phone: false,
+                  leftPanelExpanded: false,
+                  rightPanelExpanded: false,
+                  leftInDrawer: true,
+                  onToggleLeft: () {},
+                  onToggleRight: () {},
+                  onSave: () {},
+                  onUndo: () {},
+                  onRedo: () {},
+                  onRun: () {},
+                  onForceRerun: () {},
+                  onCancel: () {},
+                  onExportJson: () {},
+                  onImportJson: () {},
+                  onValidationTap: () {},
+                  onOpenBatch: () {},
+                  onRenameInline: (_, _) async {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('项提示'), findsNothing);
+    await tester.tap(find.byIcon(Icons.more_horiz));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('项提示'), findsOneWidget);
+  });
+
+  testWidgets('paused llmPrompt inspector keeps edited draft across rebuilds and reselection', (
+    tester,
+  ) async {
+    await pumpWorkflow(tester, const Size(1440, 900));
+    final wf = app.workflowState.activeWorkflow!;
+    app.workflowState.updateNodeConfig('n_llm', {
+      'manualPromptOverride': 'STALE_OLD',
+      'lockOverride': false,
+    });
+    final pausedRun = WorkflowRunDocument(
+      runId: 'insp-paused',
+      workflowId: wf.id,
+      workflowName: wf.name,
+      taskId: 'insp-task',
+      status: WorkflowRunStatus.pausedForReview,
+      nodeOrder: const ['n_llm'],
+      nodes: const {
+        'n_llm': WorkflowNodeRunState(
+          nodeId: 'n_llm',
+          status: WorkflowNodeStatus.pausedForReview,
+          attempt: 1,
+          pausedPromptDraft: 'FRESH_NEW',
+        ),
+      },
+    );
+    await app.workflowState.openWorkflowForTask(
+      TaskItem(
+        id: 'insp-task',
+        imagePaths: const [],
+        modelId: wf.name,
+        type: TaskType.workflowRun,
+        parameters: {WorkflowRunDocument.taskKey: pausedRun.toJson()},
+      ),
+    );
+    app.workflowState.selectNode('n_llm');
+    await tester.pumpAndSettle();
+    expect(find.text('FRESH_NEW'), findsWidgets);
+
+    // Edit draft while paused, switch away and back -> edited draft must persist.
+    app.workflowState.setPausedReviewDraft('n_llm', 'USER_EDITED');
+    app.workflowState.selectNode('n_text');
+    await tester.pumpAndSettle();
+    app.workflowState.selectNode('n_llm');
+    await tester.pumpAndSettle();
+    expect(find.text('USER_EDITED'), findsWidgets);
+  });
+
+  testWidgets(
+    'overview name field resets focus when switching to Batch tab and syncs external rename',
+    (tester) async {
+      await pumpWorkflow(tester, const Size(1440, 900));
+      app.workflowState.clearSelection();
+      await tester.pumpAndSettle();
+
+      final nameField = find.byType(TextField).first;
+      await tester.tap(nameField);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('批处理'));
+      await tester.pumpAndSettle();
+
+      app.workflowState.renameWorkflow('External Rename');
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('流程概览'));
+      await tester.pumpAndSettle();
+      expect(find.text('External Rename'), findsWidgets);
+    },
+  );
 }

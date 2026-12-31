@@ -34,17 +34,12 @@ class WorkflowRepository {
   }
 
   /// Updates an existing workflow while preserving its dedicated `sort_order`.
+  ///
+  /// Does not insert when the row is absent so an in-flight save cannot
+  /// resurrect a concurrently deleted workflow.
   Future<void> updateWorkflow(WorkflowDocument doc) async {
     final db = await _db;
-    final updated = await db.update(
-      'workflows',
-      _editedRow(doc.toRow()),
-      where: 'id = ?',
-      whereArgs: [doc.id],
-    );
-    if (updated == 0) {
-      await db.insert('workflows', doc.toRow(), conflictAlgorithm: ConflictAlgorithm.replace);
-    }
+    await db.update('workflows', _editedRow(doc.toRow()), where: 'id = ?', whereArgs: [doc.id]);
   }
 
   Future<void> updateWorkflowOrder(List<String> orderedIds) async {

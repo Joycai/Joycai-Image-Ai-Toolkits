@@ -25,6 +25,7 @@ import '../../../widgets/ui/app_snackbar.dart';
 import '../../../widgets/ui/app_text_field.dart';
 import '../../../widgets/ui/dashed_border.dart';
 import '../../workbench/widgets/preview/media_preview_dialog.dart';
+import '../nodes/workflow_node_card.dart';
 import '../widgets/workflow_gallery_picker.dart';
 import 'workflow_inspector_panel.dart';
 
@@ -72,7 +73,13 @@ class WorkflowBatchPanel extends StatelessWidget {
         .where((n) => batch.variableNodeIds.contains(n.id))
         .toList();
     final firstImageVar =
+        activeVarNodes
+            .where((n) => n.type == WorkflowNodeType.imageInput && n.enabled)
+            .firstOrNull ??
         activeVarNodes.where((n) => n.type == WorkflowNodeType.imageInput).firstOrNull ??
+        eligibleNodes
+            .where((n) => n.type == WorkflowNodeType.imageInput && n.enabled)
+            .firstOrNull ??
         eligibleNodes.where((n) => n.type == WorkflowNodeType.imageInput).firstOrNull;
     final activeRun = workflowState.activeRun;
     final batchRunItems = (activeRun?.isBatchRun ?? false)
@@ -102,8 +109,12 @@ class WorkflowBatchPanel extends StatelessWidget {
                   children: [
                     for (final node in eligibleNodes)
                       _VariableChip(
-                        label: node.title.isEmpty ? node.id : node.title,
+                        label: node.title.isEmpty
+                            ? workflowNodeTypeLabel(l10n, node.type)
+                            : node.title,
                         selected: batch.variableNodeIds.contains(node.id),
+                        disabled: !node.enabled,
+                        disabledLabel: l10n.workflowStatusDisabled,
                         onTap: () => workflowState.toggleBatchVariableNode(node.id),
                       ),
                   ],
@@ -198,7 +209,11 @@ class WorkflowBatchPanel extends StatelessWidget {
           variant: AppButtonVariant.primary,
           size: AppButtonSize.large,
           fullWidth: true,
-          onPressed: enabledCount == 0 || hasErrors || workflowState.isRunActive
+          onPressed:
+              enabledCount == 0 ||
+                  hasErrors ||
+                  workflowState.isRunActive ||
+                  workflowState.isPausedForReview
               ? null
               : () async {
                   try {
@@ -237,18 +252,27 @@ class WorkflowBatchPanel extends StatelessWidget {
 }
 
 class _VariableChip extends StatelessWidget {
-  const _VariableChip({required this.label, required this.selected, required this.onTap});
+  const _VariableChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.disabled = false,
+    this.disabledLabel,
+  });
 
   final String label;
   final bool selected;
+  final bool disabled;
+  final String? disabledLabel;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
+    final displayLabel = disabled && disabledLabel != null ? '$label ($disabledLabel)' : label;
     return AppActionTarget(
-      label: label,
+      label: displayLabel,
       selected: selected,
       borderRadius: BorderRadius.circular(AppRadius.sm),
       onTap: onTap,
@@ -269,11 +293,13 @@ class _VariableChip extends StatelessWidget {
             ],
             Flexible(
               child: Text(
-                label,
+                displayLabel,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: textTheme.labelSmall?.copyWith(
-                  color: selected ? scheme.onAccentTint : scheme.onSurface,
+                  color: selected
+                      ? scheme.onAccentTint
+                      : (disabled ? scheme.onSurfaceVariant : scheme.onSurface),
                   fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                 ),
               ),
@@ -454,68 +480,94 @@ class _BatchImageOverrideField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasFile = path.isNotEmpty && File(path).existsSync();
-    return Container(
-      padding: const EdgeInsets.all(AppSpace.s6),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        border: Border.all(color: scheme.outlineVariant),
-      ),
-      child: Row(
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(AppRadius.xs),
-            child: SizedBox(
-              width: 32,
-              height: 32,
-              child: ColoredBox(
-                color: scheme.surfaceContainerHigh,
-                child: hasFile
-                    ? Image.file(
-                        File(path),
-                        fit: BoxFit.cover,
-                        cacheWidth: 80,
-                        errorBuilder: (_, _, _) => Icon(
-                          Icons.broken_image_outlined,
-                          size: AppSize.iconSm,
-                          color: scheme.outline,
-                        ),
-                      )
-                    : Icon(Icons.image_outlined, size: AppSize.iconSm, color: scheme.outline),
+    final nodeLabel = node.title.isEmpty ? workflowNodeTypeLabel(l10n, node.type) : node.title;
+    return AppLabelledField(
+      size: AppFieldSize.regular,
+      label: nodeLabel,
+      child: Container(
+        padding: const EdgeInsets.all(AppSpace.s6),
+        decoration: BoxDecoration(
+          color: scheme.surface,
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          border: Border.all(color: scheme.outlineVariant),
+        ),
+        child: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadius.xs),
+              child: SizedBox(
+                width: 32,
+                height: 32,
+                child: ColoredBox(
+                  color: scheme.surfaceContainerHigh,
+                  child: hasFile
+                      ? Image.file(
+                          File(path),
+                          fit: BoxFit.cover,
+                          cacheWidth: 80,
+                          errorBuilder: (_, _, _) => Icon(
+                            Icons.broken_image_outlined,
+                            size: AppSize.iconSm,
+                            color: scheme.outline,
+                          ),
+                        )
+                      : Icon(Icons.image_outlined, size: AppSize.iconSm, color: scheme.outline),
+                ),
               ),
             ),
-          ),
-          const SizedBox(width: AppSpace.s6),
-          Expanded(
-            child: Text(
-              path.isNotEmpty ? p.basename(path) : l10n.workflowBatchUseDefault,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: path.isNotEmpty
-                  ? textTheme.labelSmall?.mono.copyWith(color: scheme.onSurface)
-                  : textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+            const SizedBox(width: AppSpace.s6),
+            Expanded(
+              child: Text(
+                path.isNotEmpty ? p.basename(path) : l10n.workflowBatchUseDefault,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: path.isNotEmpty
+                    ? textTheme.labelSmall?.mono.copyWith(color: scheme.onSurface)
+                    : textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+              ),
             ),
-          ),
-          const SizedBox(width: AppSpace.s6),
-          AppButton(
-            label: l10n.workflowPickFromGallery,
-            variant: AppButtonVariant.secondary,
-            size: AppButtonSize.compact,
-            onPressed: () async {
-              final capturedWorkflowId = workflowState.activeWorkflow?.id;
-              final picked = await showWorkflowGalleryImagePicker(
-                context,
-                initialPath: path.isEmpty ? null : path,
-              );
-              if (picked != null &&
-                  picked.isNotEmpty &&
-                  context.mounted &&
-                  workflowState.activeWorkflow?.id == capturedWorkflowId) {
-                onPicked(picked);
-              }
-            },
-          ),
-        ],
+            const SizedBox(width: AppSpace.s6),
+            if (path.isNotEmpty)
+              IconButton(
+                icon: Icon(Icons.close, size: AppSize.iconSm, color: scheme.onSurfaceVariant),
+                tooltip: l10n.workflowClearImage,
+                visualDensity: VisualDensity.compact,
+                constraints: BoxConstraints.tightFor(
+                  width: Responsive.isMobile(context) ? AppSize.touch : AppSize.compact,
+                  height: Responsive.isMobile(context) ? AppSize.touch : AppSize.compact,
+                ),
+                padding: EdgeInsets.zero,
+                onPressed: () => onPicked(''),
+              ),
+            IconButton(
+              icon: Icon(
+                Icons.photo_library_outlined,
+                size: AppSize.iconMd,
+                color: scheme.onSurfaceVariant,
+              ),
+              tooltip: l10n.workflowPickFromGallery,
+              visualDensity: VisualDensity.compact,
+              constraints: BoxConstraints.tightFor(
+                width: Responsive.isMobile(context) ? AppSize.touch : AppSize.compact,
+                height: Responsive.isMobile(context) ? AppSize.touch : AppSize.compact,
+              ),
+              padding: EdgeInsets.zero,
+              onPressed: () async {
+                final capturedWorkflowId = workflowState.activeWorkflow?.id;
+                final picked = await showWorkflowGalleryImagePicker(
+                  context,
+                  initialPath: path.isEmpty ? null : path,
+                );
+                if (picked != null &&
+                    picked.isNotEmpty &&
+                    context.mounted &&
+                    workflowState.activeWorkflow?.id == capturedWorkflowId) {
+                  onPicked(picked);
+                }
+              },
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -572,7 +624,9 @@ class _BatchTextOverrideFieldState extends State<_BatchTextOverrideField> {
   @override
   Widget build(BuildContext context) => AppLabelledField(
     size: AppFieldSize.regular,
-    label: widget.node.title,
+    label: widget.node.title.isEmpty
+        ? workflowNodeTypeLabel(widget.l10n, widget.node.type)
+        : widget.node.title,
     child: AppTextField(
       controller: _ctrl,
       hint: widget.l10n.workflowBatchUseDefault,

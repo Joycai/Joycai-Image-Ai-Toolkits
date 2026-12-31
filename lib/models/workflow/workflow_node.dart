@@ -10,6 +10,7 @@ class WorkflowNode {
     required this.title,
     required this.x,
     required this.y,
+    this.enabled = true,
     Map<String, dynamic> config = const {},
   }) : config = Map<String, dynamic>.unmodifiable(_normalizeConfig(type, config));
 
@@ -18,18 +19,53 @@ class WorkflowNode {
   final String title;
   final double x;
   final double y;
+  final bool enabled;
   final Map<String, dynamic> config;
 
   List<WorkflowPortSpec> get inputPorts => workflowInputPortsOf(type);
   List<WorkflowPortSpec> get outputPorts => workflowOutputPortsOf(type);
 
+  String _str(String key, [String fallback = '']) =>
+      config[key] is String ? config[key] as String : fallback;
+
   // ── ImageInput getters ───────────────────────────────────────────────────
-  String get imagePath => config['imagePath'] as String? ?? '';
-  String get imageFilenameHint => config['imageFilenameHint'] as String? ?? '';
-  String get roleLabel => config['roleLabel'] as String? ?? '';
+  String get imagePath => _str('imagePath');
+  String get imageFilenameHint => _str('imageFilenameHint');
+  String get roleLabel => _str('roleLabel');
 
   // ── TextInput getters ────────────────────────────────────────────────────
-  String get text => config['text'] as String? ?? '';
+  String get text => _str('text');
+
+  // ── PromptMerge getters ──────────────────────────────────────────────────
+  WorkflowPromptMergeSeparator get promptMergeSeparatorMode {
+    final raw = config['separatorMode']?.toString();
+    return WorkflowPromptMergeSeparator.values.firstWhere(
+      (value) => value.name == raw,
+      orElse: () => WorkflowPromptMergeSeparator.doubleNewline,
+    );
+  }
+
+  String get promptMergeCustomSeparator => _str('customSeparator');
+
+  String get promptMergeResolvedSeparator => switch (promptMergeSeparatorMode) {
+    WorkflowPromptMergeSeparator.doubleNewline => '\n\n',
+    WorkflowPromptMergeSeparator.newline => '\n',
+    WorkflowPromptMergeSeparator.comma => ', ',
+    WorkflowPromptMergeSeparator.space => ' ',
+    WorkflowPromptMergeSeparator.custom => promptMergeCustomSeparator,
+  };
+
+  String get inlinePromptA => _str('inlinePromptA');
+  String get inlinePromptB => _str('inlinePromptB');
+
+  /// Deterministic helper that trims and joins two prompt texts using [separator].
+  static String mergePromptTexts(String promptA, String promptB, String separator) {
+    final a = promptA.trim();
+    final b = promptB.trim();
+    if (a.isEmpty) return b;
+    if (b.isEmpty) return a;
+    return '$a$separator$b';
+  }
 
   // ── ImageMux getters ─────────────────────────────────────────────────────
   /// Optional per-incoming-edge role annotations keyed by `edge.id`.
@@ -50,8 +86,8 @@ class WorkflowNode {
     );
   }
 
-  String get processImageSize => config['imageSize'] as String? ?? '2K';
-  String get processSubject => config['subject'] as String? ?? '';
+  String get processImageSize => _str('imageSize', '2K');
+  String get processSubject => _str('subject');
 
   List<String> get processSubjects {
     final raw = config['subjects'];
@@ -62,7 +98,7 @@ class WorkflowNode {
     ]);
   }
 
-  String get processCorrection => config['correction'] as String? ?? '';
+  String get processCorrection => _str('correction');
 
   // ── Shared model getters (LlmPrompt / ImageGenerate / ImageProcess) ──────
   int? get modelDbId {
@@ -72,19 +108,19 @@ class WorkflowNode {
     return null;
   }
 
-  String get modelIdFallback => config['modelIdFallback'] as String? ?? '';
+  String get modelIdFallback => _str('modelIdFallback');
 
   // ── LlmPrompt getters ────────────────────────────────────────────────────
   /// `'direct'` (single-shot low-latency) or `'agent'` (`PromptOptimizerAgent`).
   String get llmMode => config['mode'] == 'direct' ? 'direct' : 'agent';
-  String get systemPrompt => config['systemPrompt'] as String? ?? '';
+  String get systemPrompt => _str('systemPrompt');
   bool get useKnowledgeBase => config['useKnowledgeBase'] == true;
 
   /// Defaults to `true` per confirmed Phase 1 decision: prevent accidental
   /// downstream multi-model image spend before user prompt review.
   bool get pauseForReview => config['pauseForReview'] is bool ? config['pauseForReview'] : true;
-  String get inlineInstruction => config['inlineInstruction'] as String? ?? '';
-  String get manualPromptOverride => config['manualPromptOverride'] as String? ?? '';
+  String get inlineInstruction => _str('inlineInstruction');
+  String get manualPromptOverride => _str('manualPromptOverride');
   bool get lockOverride => config['lockOverride'] == true;
 
   // ── ImageGenerate getters ────────────────────────────────────────────────
@@ -97,8 +133,8 @@ class WorkflowNode {
   }
 
   bool get useStream => config['useStream'] is bool ? config['useStream'] : true;
-  String get alias => config['alias'] as String? ?? '';
-  String get inlinePrompt => config['inlinePrompt'] as String? ?? '';
+  String get alias => _str('alias');
+  String get inlinePrompt => _str('inlinePrompt');
 
   // ── OutputPreview getters ────────────────────────────────────────────────
   bool get autoSaveToGallery =>
@@ -118,7 +154,9 @@ class WorkflowNode {
         copy[entry.key] = value;
       }
     }
-    if (type == WorkflowNodeType.imageMux) {
+    if (type == WorkflowNodeType.promptMerge) {
+      copy.putIfAbsent('separatorMode', () => WorkflowPromptMergeSeparator.doubleNewline.name);
+    } else if (type == WorkflowNodeType.imageMux) {
       copy.putIfAbsent('roleNotes', () => const <String, String>{});
     } else if (type == WorkflowNodeType.llmPrompt) {
       copy.putIfAbsent('mode', () => 'agent');
@@ -144,6 +182,7 @@ class WorkflowNode {
     String? title,
     double? x,
     double? y,
+    bool? enabled,
     Map<String, dynamic>? config,
   }) => WorkflowNode(
     id: id ?? this.id,
@@ -151,6 +190,7 @@ class WorkflowNode {
     title: title ?? this.title,
     x: x ?? this.x,
     y: y ?? this.y,
+    enabled: enabled ?? this.enabled,
     config: config ?? this.config,
   );
 
@@ -172,6 +212,7 @@ class WorkflowNode {
     'title': title,
     'x': x,
     'y': y,
+    'enabled': enabled,
     'config': _deepMutable(config),
   };
 
@@ -186,8 +227,9 @@ class WorkflowNode {
       id: json['id']?.toString() ?? '',
       type: type,
       title: json['title']?.toString() ?? '',
-      x: (json['x'] as num?)?.toDouble() ?? 0,
-      y: (json['y'] as num?)?.toDouble() ?? 0,
+      x: json['x'] is num ? (json['x'] as num).toDouble() : 0,
+      y: json['y'] is num ? (json['y'] as num).toDouble() : 0,
+      enabled: json['enabled'] is bool ? json['enabled'] as bool : true,
       config: rawConfig is Map ? Map<String, dynamic>.from(rawConfig) : const {},
     );
   }

@@ -283,23 +283,24 @@ class TaskRepository {
     required String nowIso,
     required String message,
   }) {
-    bool isTerminalNode(String? status) =>
-        status == 'completed' || status == 'cached' || status == 'failed' || status == 'cancelled';
+    bool shouldPreserveNode(String? status) =>
+        status == 'idle' ||
+        status == 'completed' ||
+        status == 'cached' ||
+        status == 'failed' ||
+        status == 'cancelled' ||
+        status == 'skipped';
     bool isTerminalRun(String? status) =>
         status == 'completed' ||
         status == 'partialFailed' ||
         status == 'failed' ||
         status == 'cancelled';
 
-    run['status'] = 'failed';
-    run['finishedAt'] = nowIso;
-    run.remove('activeBatchIndex');
-    if (run['nodes'] is Map) {
-      final nodes = Map<String, dynamic>.from(run['nodes'] as Map);
+    void markNodesMapFailed(Map<String, dynamic> nodes) {
       for (final key in nodes.keys.toList()) {
         if (nodes[key] is! Map) continue;
         final node = Map<String, dynamic>.from(nodes[key] as Map);
-        if (!isTerminalNode(node['status']?.toString())) {
+        if (!shouldPreserveNode(node['status']?.toString())) {
           node['status'] = 'failed';
           node['errorCode'] = 'interrupted';
           node['errorMessage'] = message;
@@ -308,6 +309,14 @@ class TaskRepository {
           nodes[key] = node;
         }
       }
+    }
+
+    run['status'] = 'failed';
+    run['finishedAt'] = nowIso;
+    run.remove('activeBatchIndex');
+    if (run['nodes'] is Map) {
+      final nodes = Map<String, dynamic>.from(run['nodes'] as Map);
+      markNodesMapFailed(nodes);
       run['nodes'] = nodes;
     }
     if (run['batchItems'] is List) {
@@ -319,6 +328,11 @@ class TaskRepository {
           item['status'] = 'failed';
           item['errorMessage'] = message;
           item['finishedAt'] = nowIso;
+          if (item['nodes'] is Map) {
+            final itemNodes = Map<String, dynamic>.from(item['nodes'] as Map);
+            markNodesMapFailed(itemNodes);
+            item['nodes'] = itemNodes;
+          }
         }
         items.add(item);
       }

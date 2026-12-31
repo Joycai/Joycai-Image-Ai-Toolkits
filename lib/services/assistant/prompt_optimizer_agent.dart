@@ -14,6 +14,7 @@ import '../llm/image_compression.dart';
 import '../llm/llm_dispatcher.dart';
 import '../llm/llm_service.dart';
 import '../llm/llm_types.dart';
+import '../llm/output_spec.dart';
 import 'assistant_context_usage.dart';
 import 'knowledge_base_service.dart';
 import 'sub_agent_runner.dart';
@@ -295,10 +296,11 @@ class PromptOptimizerAgent {
     required bool useStream,
     bool Function()? isCancelled,
     void Function(int chars)? onToolArgumentChars,
+    DatabaseService? database,
   }) {
     final override = debugRequestOverride;
     if (override != null) return override(messages, tools, options);
-    return LLMService().request(
+    return LLMService(database: database).request(
       modelIdentifier: modelIdentifier,
       messages: messages,
       tools: tools,
@@ -454,6 +456,7 @@ class PromptOptimizerAgent {
     int? kbSubAgentContextWindow,
     bool kbSubAgentAcceptsImages = true,
     void Function(String message)? onLog,
+    void Function(double cost)? onReportedCost,
     bool Function()? isCancelled,
     DatabaseService? database,
     bool persistSession = true,
@@ -619,6 +622,7 @@ class PromptOptimizerAgent {
         try {
           response = await _request(
             modelIdentifier: modelIdentifier,
+            database: db,
             messages: [
               LLMMessage(role: LLMRole.system, content: systemPromptText),
               ...outgoing,
@@ -697,6 +701,11 @@ class PromptOptimizerAgent {
         // it answered anyway" is the same bug whether the answer was
         // generated after the press or merely delivered after it.
         if (isCancelled?.call() ?? false) return;
+
+        if (response.metadata.isNotEmpty) {
+          final cost = reportedCostOf(response.metadata);
+          if (cost != null) onReportedCost?.call(cost);
+        }
 
         final hostedImageCompleted =
             hostedImageRequest && response.metadata[responsesHostedImagesKey] is int;
@@ -805,6 +814,15 @@ class PromptOptimizerAgent {
                 deliverable: deliverable,
                 modelDbId: modelIdentifier is int ? modelIdentifier : null,
               ),
+            );
+          }
+          if (finalRound &&
+              !allowAskUser &&
+              outputKind == PresetOutputKind.prompt &&
+              session.refinedPrompt == null) {
+            onLog?.call('Reached the maximum of $maxTurns agent turns — stopping.');
+            session._addEntry(
+              OptimizerChatEntry(kind: OptimizerEntryKind.notice, text: roundLimitNoticeToken),
             );
           }
           return;

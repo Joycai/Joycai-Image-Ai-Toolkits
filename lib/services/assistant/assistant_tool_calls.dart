@@ -97,6 +97,7 @@ Future<Map<String, dynamic>> _executeDelegate(
     onLog: (m) => onLog?.call('[KB sub-agent] $m'),
     contextId: contextId,
     usageTag: 'subagent:knowledge',
+    database: db,
     // The same tally the main loop budgets with — tool-call arguments
     // included — so the sub-agent's read cap is not over-granted.
     measureOccupancy: (messages) => PromptOptimizerAgent.occupiedChars('', messages),
@@ -171,6 +172,7 @@ Future<Map<String, dynamic>> _runDraftDelegate(
     onLog: (m) => onLog?.call('[draft sub-agent] $m'),
     contextId: contextId,
     usageTag: 'subagent:draft',
+    database: db,
   );
   return _finishDelegateRun(session, db, task, result, onLog);
 }

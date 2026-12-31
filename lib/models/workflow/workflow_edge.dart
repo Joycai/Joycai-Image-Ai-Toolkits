@@ -51,7 +51,7 @@ class WorkflowEdge {
     sourcePortId: json['sourcePortId']?.toString() ?? '',
     targetNodeId: json['targetNodeId']?.toString() ?? '',
     targetPortId: json['targetPortId']?.toString() ?? '',
-    order: (json['order'] as num?)?.toInt() ?? 0,
+    order: json['order'] is num ? (json['order'] as num).toInt() : 0,
   );
 
   @override

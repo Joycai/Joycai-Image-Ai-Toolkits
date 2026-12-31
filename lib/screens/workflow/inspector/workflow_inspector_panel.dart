@@ -122,7 +122,7 @@ class WorkflowInspectorPanel extends StatelessWidget {
           ? const SizedBox.shrink()
           : selectedNode != null
           ? _NodeInspector(
-              key: ValueKey('inspector_${selectedNode.id}'),
+              key: ValueKey('inspector_${workflow.id}_${selectedNode.id}'),
               workflow: workflow,
               node: selectedNode,
               workflowState: workflowState,
@@ -169,7 +169,16 @@ class _NodeInspectorState extends State<_NodeInspector> {
   late TextEditingController _processSubjectCtrl;
   late TextEditingController _processSubjectsCtrl;
   late TextEditingController _processCorrectionCtrl;
+  late TextEditingController _customSepCtrl;
+  late TextEditingController _inlinePromptACtrl;
+  late TextEditingController _inlinePromptBCtrl;
   String? _lastSyncedDraft;
+  String? _lastSyncedRunKey;
+
+  String _runKeyFor(WorkflowNodeRunState? runState) {
+    final run = widget.workflowState.activeRun;
+    return '${run?.runId ?? ''}:${runState?.attempt ?? 0}:${runState?.status.name ?? ''}';
+  }
 
   @override
   void initState() {
@@ -182,13 +191,28 @@ class _NodeInspectorState extends State<_NodeInspector> {
     _processSubjectCtrl = TextEditingController(text: widget.node.processSubject);
     _processSubjectsCtrl = TextEditingController(text: widget.node.processSubjects.join('\n'));
     _processCorrectionCtrl = TextEditingController(text: widget.node.processCorrection);
+    _customSepCtrl = TextEditingController(text: widget.node.promptMergeCustomSeparator);
+    _inlinePromptACtrl = TextEditingController(text: widget.node.inlinePromptA);
+    _inlinePromptBCtrl = TextEditingController(text: widget.node.inlinePromptB);
     final runState = widget.workflowState.activeRun?.stateOf(widget.node.id);
-    final hasExplicitOverride = widget.node.config.containsKey('manualPromptOverride');
-    final initialDraft = hasExplicitOverride
-        ? widget.node.manualPromptOverride
-        : (runState?.pausedPromptDraft ?? runState?.artifact?.text ?? '');
+    final initialDraft = _resolveReviewDraft(widget.node, runState);
+    _lastSyncedRunKey = _runKeyFor(runState);
     _lastSyncedDraft = initialDraft;
     _reviewDraftCtrl = TextEditingController(text: initialDraft);
+  }
+
+  String _resolveReviewDraft(WorkflowNode node, WorkflowNodeRunState? runState) {
+    final isInactive = !node.enabled || widget.workflowState.skippedNodeIds.contains(node.id);
+    final isPaused = !isInactive && runState?.status == WorkflowNodeStatus.pausedForReview;
+    if (node.lockOverride && node.config.containsKey('manualPromptOverride')) {
+      return node.manualPromptOverride;
+    }
+    if (isPaused) {
+      final inFlight = widget.workflowState.pausedReviewDraftFor(node.id);
+      if (inFlight != null) return inFlight;
+      return runState?.pausedPromptDraft ?? '';
+    }
+    return runState?.artifact?.text ?? '';
   }
 
   @override
@@ -208,12 +232,15 @@ class _NodeInspectorState extends State<_NodeInspector> {
       _syncController(_processSubjectsCtrl, widget.node.processSubjects.join('\n'));
     }
     _syncController(_processCorrectionCtrl, widget.node.processCorrection);
+    _syncController(_customSepCtrl, widget.node.promptMergeCustomSeparator);
+    _syncController(_inlinePromptACtrl, widget.node.inlinePromptA);
+    _syncController(_inlinePromptBCtrl, widget.node.inlinePromptB);
     final runState = widget.workflowState.activeRun?.stateOf(widget.node.id);
-    final hasExplicitOverride = widget.node.config.containsKey('manualPromptOverride');
-    final latestDraft = hasExplicitOverride
-        ? widget.node.manualPromptOverride
-        : (runState?.pausedPromptDraft ?? runState?.artifact?.text ?? '');
-    if (latestDraft != _lastSyncedDraft) {
+    final nextRunKey = _runKeyFor(runState);
+    final runChanged = nextRunKey != _lastSyncedRunKey;
+    final latestDraft = _resolveReviewDraft(widget.node, runState);
+    if (runChanged || latestDraft != _lastSyncedDraft) {
+      _lastSyncedRunKey = nextRunKey;
       _lastSyncedDraft = latestDraft;
       _syncController(_reviewDraftCtrl, latestDraft);
     }
@@ -230,6 +257,9 @@ class _NodeInspectorState extends State<_NodeInspector> {
     _processSubjectCtrl.dispose();
     _processSubjectsCtrl.dispose();
     _processCorrectionCtrl.dispose();
+    _customSepCtrl.dispose();
+    _inlinePromptACtrl.dispose();
+    _inlinePromptBCtrl.dispose();
     super.dispose();
   }
 
@@ -251,13 +281,19 @@ class _NodeInspectorState extends State<_NodeInspector> {
   Future<void> _pickImageFromFiles() async {
     final capturedWorkflowId = widget.workflow.id;
     final node = widget.node;
-    final result = await FilePicker.pickFiles(type: FileType.image);
-    final path = result.firstOrNull?.path;
-    if (path != null &&
-        path.isNotEmpty &&
-        mounted &&
-        widget.workflowState.activeWorkflow?.id == capturedWorkflowId) {
-      widget.workflowState.updateNodeConfig(node.id, {'imagePath': path});
+    try {
+      final result = await FilePicker.pickFile(type: FileType.image);
+      final path = result?.path;
+      if (path != null &&
+          path.isNotEmpty &&
+          mounted &&
+          widget.workflowState.activeWorkflow?.id == capturedWorkflowId &&
+          widget.workflowState.activeWorkflow?.nodeById(node.id) != null) {
+        widget.workflowState.updateNodeConfig(node.id, {'imagePath': path});
+      }
+    } catch (error) {
+      if (!mounted) return;
+      AppSnackBar.error(context, error.toString());
     }
   }
 
@@ -269,15 +305,24 @@ class _NodeInspectorState extends State<_NodeInspector> {
     final textTheme = Theme.of(context).textTheme;
     final node = widget.node;
     final runState = widget.workflowState.activeRun?.stateOf(node.id);
+    final skippedIds = widget.workflowState.skippedNodeIds;
+    final downstreamSkipped = node.enabled && skippedIds.contains(node.id);
+    final isInactive = !node.enabled || downstreamSkipped;
+    final hasErrors = widget.workflowState.validation?.issues.any((i) => i.isError) ?? false;
+    final canRun =
+        !isInactive &&
+        !hasErrors &&
+        !widget.workflowState.isRunActive &&
+        !widget.workflowState.isPausedForReview;
     final roleColors = workflowNodeRoleColors(context, node.type);
-    final statusPill = runState == null
-        ? null
-        : WorkflowStatusPill.forNodeStatus(
-            context,
-            status: runState.status,
-            dirty: widget.workflowState.dirtyNodeIds.contains(node.id),
-            succeeded: runState.succeeded,
-          );
+    final statusPill = WorkflowStatusPill.forNodeStatus(
+      context,
+      status: runState?.status ?? WorkflowNodeStatus.idle,
+      dirty: widget.workflowState.dirtyNodeIds.contains(node.id),
+      succeeded: runState?.succeeded ?? false,
+      nodeEnabled: node.enabled,
+      downstreamSkipped: downstreamSkipped,
+    );
 
     return ScrollEdgeFade(
       child: ListView(
@@ -293,13 +338,13 @@ class _NodeInspectorState extends State<_NodeInspector> {
                       width: 32,
                       height: 32,
                       decoration: BoxDecoration(
-                        color: roleColors.bg,
+                        color: isInactive ? scheme.surfaceContainerHighest : roleColors.bg,
                         borderRadius: BorderRadius.circular(AppRadius.sm),
                       ),
                       child: Icon(
                         workflowNodeIcon(node.type),
                         size: AppSize.iconMd,
-                        color: roleColors.fg,
+                        color: isInactive ? scheme.onSurfaceVariant : roleColors.fg,
                       ),
                     ),
                     const SizedBox(width: AppSpace.s10),
@@ -357,7 +402,41 @@ class _NodeInspectorState extends State<_NodeInspector> {
                 ),
                 const SizedBox(height: AppSpace.s10),
                 Divider(height: 1, color: scheme.outlineVariant),
-                const SizedBox(height: AppSpace.s6),
+                AppToggleRow(
+                  title: l10n.workflowNodeEnabled,
+                  value: node.enabled,
+                  onChanged: (v) => widget.workflowState.setNodeEnabled(node.id, v),
+                ),
+                if (isInactive) ...[
+                  Container(
+                    padding: const EdgeInsets.all(AppSpace.s10),
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(AppRadius.control),
+                      border: Border.all(color: scheme.outlineVariant),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.power_settings_new_rounded,
+                          size: AppSize.iconSm,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: AppSpace.s6),
+                        Expanded(
+                          child: Text(
+                            node.enabled
+                                ? l10n.workflowUpstreamDisabledHint
+                                : l10n.workflowDisabledDownstreamHint,
+                            style: textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: AppSpace.s10),
+                ],
                 Wrap(
                   spacing: AppSpace.s6,
                   runSpacing: AppSpace.s6,
@@ -367,30 +446,34 @@ class _NodeInspectorState extends State<_NodeInspector> {
                       label: l10n.workflowRunNodeOnly,
                       variant: AppButtonVariant.secondary,
                       size: AppButtonSize.compact,
-                      onPressed: () async {
-                        try {
-                          await widget.workflowState.runNodeOnly(node.id);
-                        } catch (error) {
-                          if (context.mounted) {
-                            AppSnackBar.error(context, error.toString());
-                          }
-                        }
-                      },
+                      onPressed: canRun
+                          ? () async {
+                              try {
+                                await widget.workflowState.runNodeOnly(node.id);
+                              } catch (error) {
+                                if (context.mounted) {
+                                  AppSnackBar.error(context, error.toString());
+                                }
+                              }
+                            }
+                          : null,
                     ),
                     AppButton(
                       icon: Icons.double_arrow_outlined,
                       label: l10n.workflowRunDownstream,
                       variant: AppButtonVariant.secondary,
                       size: AppButtonSize.compact,
-                      onPressed: () async {
-                        try {
-                          await widget.workflowState.runFromNodeDownstream(node.id);
-                        } catch (error) {
-                          if (context.mounted) {
-                            AppSnackBar.error(context, error.toString());
-                          }
-                        }
-                      },
+                      onPressed: canRun
+                          ? () async {
+                              try {
+                                await widget.workflowState.runFromNodeDownstream(node.id);
+                              } catch (error) {
+                                if (context.mounted) {
+                                  AppSnackBar.error(context, error.toString());
+                                }
+                              }
+                            }
+                          : null,
                     ),
                   ],
                 ),
@@ -545,6 +628,117 @@ class _NodeInspectorState extends State<_NodeInspector> {
           ),
         ];
 
+      case WorkflowNodeType.promptMerge:
+        final hasEdgeA = widget.workflow.incomingEdges(node.id, portId: 'promptA').isNotEmpty;
+        final hasEdgeB = widget.workflow.incomingEdges(node.id, portId: 'promptB').isNotEmpty;
+        final isDirty = widget.workflowState.dirtyNodeIds.contains(node.id);
+        final inlineMerged = (!hasEdgeA && !hasEdgeB)
+            ? WorkflowNode.mergePromptTexts(
+                node.inlinePromptA,
+                node.inlinePromptB,
+                node.promptMergeResolvedSeparator,
+              )
+            : '';
+        final artifactText = runState?.artifact?.text ?? '';
+        final mergedOutput = (!hasEdgeA && !hasEdgeB && (isDirty || artifactText.isEmpty))
+            ? inlineMerged
+            : (artifactText.isNotEmpty ? artifactText : inlineMerged);
+        return [
+          _InspectorCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AppSectionLabel(l10n.workflowInspectorNodeSettings, padding: EdgeInsets.zero),
+                const SizedBox(height: AppSpace.s6),
+                AppLabelledField(
+                  size: AppFieldSize.regular,
+                  label: l10n.workflowPromptMergeSeparator,
+                  child: AppDropdown<WorkflowPromptMergeSeparator>(
+                    size: AppFieldSize.regular,
+                    value: node.promptMergeSeparatorMode,
+                    items: [
+                      for (final mode in WorkflowPromptMergeSeparator.values)
+                        AppDropdownItem(
+                          value: mode,
+                          label: workflowPromptMergeSeparatorLabel(l10n, mode),
+                        ),
+                    ],
+                    onChanged: (mode) {
+                      if (mode == null) return;
+                      widget.workflowState.updateNodeConfig(node.id, {'separatorMode': mode.name});
+                    },
+                  ),
+                ),
+                if (node.promptMergeSeparatorMode == WorkflowPromptMergeSeparator.custom) ...[
+                  const SizedBox(height: AppSpace.s10),
+                  AppLabelledField(
+                    size: AppFieldSize.regular,
+                    label: l10n.workflowPromptMergeCustomSepLabel,
+                    child: AppTextField(
+                      controller: _customSepCtrl,
+                      hint: l10n.workflowPromptMergeCustomSepHint,
+                      onChanged: (v) =>
+                          widget.workflowState.updateNodeConfig(node.id, {'customSeparator': v}),
+                    ),
+                  ),
+                ],
+                if (!hasEdgeA) ...[
+                  const SizedBox(height: AppSpace.s10),
+                  AppLabelledField(
+                    size: AppFieldSize.regular,
+                    label: l10n.workflowPromptMergeFallbackA,
+                    child: AppTextField(
+                      controller: _inlinePromptACtrl,
+                      maxLines: 4,
+                      minLines: 2,
+                      onChanged: (v) =>
+                          widget.workflowState.updateNodeConfig(node.id, {'inlinePromptA': v}),
+                    ),
+                  ),
+                ],
+                if (!hasEdgeB) ...[
+                  const SizedBox(height: AppSpace.s10),
+                  AppLabelledField(
+                    size: AppFieldSize.regular,
+                    label: l10n.workflowPromptMergeFallbackB,
+                    child: AppTextField(
+                      controller: _inlinePromptBCtrl,
+                      maxLines: 4,
+                      minLines: 2,
+                      onChanged: (v) =>
+                          widget.workflowState.updateNodeConfig(node.id, {'inlinePromptB': v}),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (mergedOutput.isNotEmpty) ...[
+            const SizedBox(height: AppSpace.s10),
+            _InspectorCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  AppSectionLabel(l10n.workflowPromptMergePreview, padding: EdgeInsets.zero),
+                  const SizedBox(height: AppSpace.s6),
+                  Container(
+                    padding: const EdgeInsets.all(AppSpace.s10),
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(AppRadius.control),
+                      border: Border.all(color: scheme.outlineVariant),
+                    ),
+                    child: SelectableText(
+                      mergedOutput,
+                      style: textTheme.bodySmall?.copyWith(color: scheme.onSurface),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ];
+
       case WorkflowNodeType.imageMux:
         final incoming = widget.workflow.incomingEdges(node.id, portId: 'images');
         final roleNotes = node.muxRoleNotes;
@@ -567,9 +761,13 @@ class _NodeInspectorState extends State<_NodeInspector> {
                       key: ValueKey('mux_role_${incoming[i].id}'),
                       index: i,
                       total: incoming.length,
-                      sourceTitle:
-                          widget.workflow.nodeById(incoming[i].sourceNodeId)?.title ??
-                          incoming[i].sourceNodeId,
+                      sourceTitle: () {
+                        final srcNode = widget.workflow.nodeById(incoming[i].sourceNodeId);
+                        if (srcNode == null) return incoming[i].sourceNodeId;
+                        return srcNode.title.isEmpty
+                            ? workflowNodeTypeLabel(l10n, srcNode.type)
+                            : srcNode.title;
+                      }(),
                       note: roleNotes[incoming[i].id] ?? '',
                       hint: l10n.workflowMuxRoleNoteHint,
                       onMoveUp: i == 0
@@ -600,7 +798,8 @@ class _NodeInspectorState extends State<_NodeInspector> {
 
       case WorkflowNodeType.llmPrompt:
         final chatModels = appState.chatModels;
-        final isPaused = runState?.status == WorkflowNodeStatus.pausedForReview;
+        final isInactive = !node.enabled || widget.workflowState.skippedNodeIds.contains(node.id);
+        final isPaused = !isInactive && runState?.status == WorkflowNodeStatus.pausedForReview;
         final hasOutput = isPaused || (runState?.artifact?.text.isNotEmpty ?? false);
         return [
           _InspectorCard(
@@ -708,19 +907,40 @@ class _NodeInspectorState extends State<_NodeInspector> {
                     label: l10n.workflowGeneratedPrompt,
                     child: AppTextField(
                       controller: _reviewDraftCtrl,
+                      enabled: isPaused || node.lockOverride,
                       maxLines: 6,
                       minLines: 4,
-                      onChanged: (v) => widget.workflowState.updateNodeConfig(node.id, {
-                        'manualPromptOverride': v,
-                      }),
+                      onChanged: (v) {
+                        if (node.lockOverride) {
+                          widget.workflowState.updateNodeConfig(node.id, {
+                            'manualPromptOverride': v,
+                          });
+                        } else if (isPaused) {
+                          widget.workflowState.setPausedReviewDraft(node.id, v);
+                        }
+                      },
                     ),
                   ),
                   const SizedBox(height: AppSpace.s6),
                   AppToggleRow(
                     title: l10n.workflowLockOverride,
                     value: node.lockOverride,
-                    onChanged: (v) =>
-                        widget.workflowState.updateNodeConfig(node.id, {'lockOverride': v}),
+                    onChanged: (v) {
+                      if (v) {
+                        widget.workflowState.updateNodeConfig(node.id, {
+                          'lockOverride': true,
+                          'manualPromptOverride': _reviewDraftCtrl.text,
+                        });
+                      } else {
+                        if (isPaused) {
+                          widget.workflowState.setPausedReviewDraft(node.id, _reviewDraftCtrl.text);
+                        }
+                        widget.workflowState.updateNodeConfig(node.id, {
+                          'lockOverride': false,
+                          'manualPromptOverride': null,
+                        });
+                      }
+                    },
                   ),
                   if (isPaused) ...[
                     const SizedBox(height: AppSpace.s6),
@@ -1619,6 +1839,7 @@ class _WorkflowOverviewInspector extends StatefulWidget {
 
 class _WorkflowOverviewInspectorState extends State<_WorkflowOverviewInspector> {
   late TextEditingController _nameCtrl;
+  bool _nameHasFocus = false;
 
   @override
   void initState() {
@@ -1629,8 +1850,16 @@ class _WorkflowOverviewInspectorState extends State<_WorkflowOverviewInspector> 
   @override
   void didUpdateWidget(_WorkflowOverviewInspector oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_nameCtrl.text.trim() != widget.workflow.name ||
-        oldWidget.workflow.id != widget.workflow.id) {
+    if (widget.overviewTab != 0) {
+      _nameHasFocus = false;
+    }
+    final workflowChanged = oldWidget.workflow.id != widget.workflow.id;
+    final nameChangedExternally =
+        oldWidget.workflow.name != widget.workflow.name &&
+        _nameCtrl.text.trim() != widget.workflow.name;
+    if (workflowChanged ||
+        nameChangedExternally ||
+        (!_nameHasFocus && _nameCtrl.text != widget.workflow.name)) {
       _syncController(_nameCtrl, widget.workflow.name);
     }
   }
@@ -1643,6 +1872,7 @@ class _WorkflowOverviewInspectorState extends State<_WorkflowOverviewInspector> 
 
   String _issueText(AppLocalizations l10n, WorkflowValidationCode code) => switch (code) {
     WorkflowValidationCode.emptyWorkflow => l10n.workflowIssueEmpty,
+    WorkflowValidationCode.allNodesDisabled => l10n.workflowIssueAllNodesDisabled,
     WorkflowValidationCode.duplicateNodeId => l10n.workflowIssueDuplicateNodeId,
     WorkflowValidationCode.cycleDetected => l10n.workflowIssueCycle,
     WorkflowValidationCode.danglingEdge => l10n.workflowIssueDangling,
@@ -1703,9 +1933,19 @@ class _WorkflowOverviewInspectorState extends State<_WorkflowOverviewInspector> 
                   AppLabelledField(
                     size: AppFieldSize.regular,
                     label: l10n.workflowNameLabel,
-                    child: AppTextField(
-                      controller: _nameCtrl,
-                      onChanged: widget.workflowState.renameWorkflow,
+                    child: Focus(
+                      canRequestFocus: false,
+                      skipTraversal: true,
+                      onFocusChange: (focused) {
+                        _nameHasFocus = focused;
+                        if (!focused && _nameCtrl.text != widget.workflow.name) {
+                          _syncController(_nameCtrl, widget.workflow.name);
+                        }
+                      },
+                      child: AppTextField(
+                        controller: _nameCtrl,
+                        onChanged: widget.workflowState.renameWorkflow,
+                      ),
                     ),
                   ),
                   const SizedBox(height: AppSpace.s10),

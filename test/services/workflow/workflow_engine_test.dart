@@ -459,4 +459,292 @@ void main() {
       expect(fps['p1'], startsWith('99:gemini-nano-banana-3:7:'));
     },
   );
+
+  test(
+    'computeSkippedNodeIds propagates disabled nodes and keeps outputPreview if one branch lives',
+    () {
+      final base = WorkflowTemplates.build(
+        WorkflowTemplateId.cosplayDualSynthesis,
+        chatModels: [LLMModel(id: 1, modelId: 'c1', modelName: 'Chat', tag: 'chat')],
+        imageModels: [
+          LLMModel(id: 2, modelId: 'i1', modelName: 'A', tag: 'image'),
+          LLMModel(id: 3, modelId: 'i2', modelName: 'B', tag: 'image'),
+        ],
+      );
+
+      // Disable only gen_b -> gen_a and n_out remain active.
+      final oneBranchOff = base.copyWith(
+        nodes: [for (final n in base.nodes) n.id == 'n_gen_b' ? n.copyWith(enabled: false) : n],
+      );
+      final resOneOff = WorkflowValidator.validate(oneBranchOff);
+      expect(resOneOff.isValid, isTrue);
+      expect(resOneOff.skippedNodeIds, {'n_gen_b'});
+
+      // Disable both gen_a and gen_b -> n_out is skipped too.
+      final bothBranchesOff = base.copyWith(
+        nodes: [
+          for (final n in base.nodes)
+            (n.id == 'n_gen_a' || n.id == 'n_gen_b') ? n.copyWith(enabled: false) : n,
+        ],
+      );
+      final resBothOff = WorkflowValidator.validate(bothBranchesOff);
+      expect(resBothOff.isValid, isTrue);
+      expect(resBothOff.skippedNodeIds, {'n_gen_a', 'n_gen_b', 'n_out'});
+
+      // Disable n_llm -> downstream gen_a, gen_b, n_out are all skipped.
+      final llmOff = base.copyWith(
+        nodes: [for (final n in base.nodes) n.id == 'n_llm' ? n.copyWith(enabled: false) : n],
+      );
+      final resLlmOff = WorkflowValidator.validate(llmOff);
+      expect(resLlmOff.isValid, isTrue);
+      expect(resLlmOff.skippedNodeIds, {'n_llm', 'n_gen_a', 'n_gen_b', 'n_out'});
+
+      // Disable an unconfigured node (missing model) -> validation error cleared.
+      final unconfigured = WorkflowDocument(
+        id: 'unconf',
+        name: 'Unconf',
+        nodes: [
+          WorkflowNode(id: 't1', type: WorkflowNodeType.textInput, title: 'T', x: 0, y: 0),
+          WorkflowNode(
+            id: 'g_bad',
+            type: WorkflowNodeType.imageGenerate,
+            title: 'Bad',
+            x: 200,
+            y: 0,
+            enabled: false,
+          ),
+        ],
+      );
+      final resUnconf = WorkflowValidator.validate(unconfigured);
+      expect(resUnconf.isValid, isTrue);
+      expect(resUnconf.skippedNodeIds, {'g_bad'});
+
+      // Disable all nodes -> allNodesDisabled error.
+      final allOff = base.copyWith(nodes: [for (final n in base.nodes) n.copyWith(enabled: false)]);
+      final resAllOff = WorkflowValidator.validate(allOff);
+      expect(resAllOff.isValid, isFalse);
+      expect(
+        resAllOff.issues.any((i) => i.code == WorkflowValidationCode.allNodesDisabled),
+        isTrue,
+      );
+    },
+  );
+
+  test('validator checks promptMerge inputs and WorkflowSignature skips disabled nodes', () {
+    final emptyMerge = WorkflowDocument(
+      id: 'pm-empty',
+      name: 'PM',
+      nodes: [
+        WorkflowNode(id: 'm1', type: WorkflowNodeType.promptMerge, title: 'Merge', x: 0, y: 0),
+      ],
+    );
+    expect(WorkflowValidator.validate(emptyMerge).isValid, isFalse);
+
+    final fallbackMerge = WorkflowDocument(
+      id: 'pm-ok',
+      name: 'PM OK',
+      nodes: [
+        WorkflowNode(
+          id: 'm1',
+          type: WorkflowNodeType.promptMerge,
+          title: 'Merge',
+          x: 0,
+          y: 0,
+          config: const {'inlinePromptA': 'Subject'},
+        ),
+      ],
+    );
+    expect(WorkflowValidator.validate(fallbackMerge).isValid, isTrue);
+
+    final base = WorkflowTemplates.build(
+      WorkflowTemplateId.multiModelBenchmark,
+      chatModels: [LLMModel(id: 1, modelId: 'c1', modelName: 'Chat', tag: 'chat')],
+      imageModels: [
+        LLMModel(id: 2, modelId: 'i1', modelName: 'Img A', tag: 'image'),
+        LLMModel(id: 3, modelId: 'i2', modelName: 'Img B', tag: 'image'),
+      ],
+    );
+    final sigs = <String, String>{};
+    final runNodes = <String, WorkflowNodeRunState>{};
+    for (final id in WorkflowValidator.validate(base).topologicalOrder) {
+      final node = base.nodeById(id)!;
+      final sig = WorkflowSignature.computeNodeSignature(
+        workflow: base,
+        node: node,
+        upstreamHashesByNodeId: sigs,
+      );
+      sigs[id] = 'hash-$id';
+      runNodes[id] = WorkflowNodeRunState(
+        nodeId: id,
+        status: WorkflowNodeStatus.completed,
+        inputSignature: sig,
+        artifact: WorkflowNodeArtifact(kind: 'text', contentHash: 'hash-$id'),
+      );
+    }
+    final lastRun = WorkflowRunDocument(
+      runId: 'r_sig',
+      workflowId: base.id,
+      workflowName: base.name,
+      status: WorkflowRunStatus.completed,
+      nodes: runNodes,
+      nodeOrder: WorkflowValidator.validate(base).topologicalOrder,
+    );
+    final branchOff = base.copyWith(
+      nodes: [for (final n in base.nodes) n.id == 'n_gen_b' ? n.copyWith(enabled: false) : n],
+    );
+    final dirty = WorkflowSignature.computeDirtyNodes(branchOff, lastRun);
+    expect(dirty, isNot(contains('n_gen_b')));
+    expect(dirty, isNot(contains('n_gen_a')));
+    expect(dirty, contains('n_out'));
+
+    // Codec round-trip preserves enabled: false and promptMerge config.
+    final exportDoc = WorkflowDocument(
+      id: 'exp',
+      name: 'Exp',
+      nodes: [
+        WorkflowNode(
+          id: 'm1',
+          type: WorkflowNodeType.promptMerge,
+          title: 'Merge',
+          x: 0,
+          y: 0,
+          enabled: false,
+          config: const {'separatorMode': 'comma', 'inlinePromptA': 'A', 'inlinePromptB': 'B'},
+        ),
+      ],
+    );
+    final imported = WorkflowCodec.importSanitizedJson(
+      WorkflowCodec.exportSanitizedJson(exportDoc),
+    );
+    expect(imported.nodeById('m1')!.enabled, isFalse);
+    expect(imported.nodeById('m1')!.promptMergeSeparatorMode, WorkflowPromptMergeSeparator.comma);
+    expect(imported.nodeById('m1')!.inlinePromptA, 'A');
+  });
+
+  test('computeSkippedNodeIds propagates disabled upstream into cycles via fixed-point', () {
+    final cyclic = WorkflowDocument(
+      id: 'cyc-skip',
+      name: 'Cyclic Skip',
+      nodes: [
+        WorkflowNode(
+          id: 'src',
+          type: WorkflowNodeType.textInput,
+          title: 'Src',
+          x: 0,
+          y: 0,
+          enabled: false,
+        ),
+        WorkflowNode(id: 'c1', type: WorkflowNodeType.llmPrompt, title: 'C1', x: 200, y: 0),
+        WorkflowNode(id: 'c2', type: WorkflowNodeType.llmPrompt, title: 'C2', x: 400, y: 0),
+      ],
+      edges: const [
+        WorkflowEdge(
+          id: 'e1',
+          sourceNodeId: 'src',
+          sourcePortId: 'output',
+          targetNodeId: 'c1',
+          targetPortId: 'instruction',
+        ),
+        WorkflowEdge(
+          id: 'e2',
+          sourceNodeId: 'c1',
+          sourcePortId: 'prompt',
+          targetNodeId: 'c2',
+          targetPortId: 'instruction',
+        ),
+        WorkflowEdge(
+          id: 'e3',
+          sourceNodeId: 'c2',
+          sourcePortId: 'prompt',
+          targetNodeId: 'c1',
+          targetPortId: 'instruction',
+        ),
+      ],
+    );
+    expect(WorkflowValidator.computeSkippedNodeIds(cyclic), {'src', 'c1', 'c2'});
+  });
+
+  test('WorkflowCodec throws FormatException on malformed primitive types and trims ids', () {
+    expect(
+      () => WorkflowCodec.importSanitizedJson('{"schemaVersion": "1", "nodes": []}'),
+      throwsFormatException,
+    );
+    expect(
+      () => WorkflowCodec.importSanitizedJson(
+        '{"schemaVersion": 1, "nodes": [{"id": "n1", "type": "textInput", "x": "bad"}]}',
+      ),
+      throwsFormatException,
+    );
+    expect(
+      () => WorkflowCodec.importSanitizedJson(
+        '{"schemaVersion": 1, "nodes": [{"id": "n1", "type": "textInput"}], "edges": [{"id": "e1", "order": "bad"}]}',
+      ),
+      throwsFormatException,
+    );
+
+    final trimmed = WorkflowCodec.importSanitizedJson(
+      '{"schemaVersion": 1, "nodes": [{"id": " n1 ", "type": "promptMerge", "config": {"inlinePromptA": 123}}]}',
+    );
+    expect(trimmed.nodes.single.id, 'n1');
+    expect(trimmed.nodes.single.inlinePromptA, '');
+
+    final trimmedGraph = WorkflowCodec.importSanitizedJson(
+      '{"schemaVersion": 1, "nodes": [{"id": " n1 ", "type": "textInput"}, {"id": " n2 ", "type": "promptMerge"}], "edges": [{"id": " e1 ", "sourceNodeId": " n1 ", "sourcePortId": "output", "targetNodeId": " n2 ", "targetPortId": "promptA"}], "batch": {"variableNodeIds": [" n1 "], "rows": [{"id": "r1", "label": "Row", "values": {" n1 ": "hello"}}]}}',
+    );
+    expect(trimmedGraph.edges.single.sourceNodeId, 'n1');
+    expect(trimmedGraph.edges.single.targetNodeId, 'n2');
+    expect(trimmedGraph.batchConfig.variableNodeIds, ['n1']);
+    expect(trimmedGraph.batchConfig.rows.single.values, {'n1': 'hello'});
+  });
+
+  test('WorkflowSignature trims imagePath when looking up fileFingerprints', () {
+    final doc = WorkflowDocument(
+      id: 'sig-trim',
+      name: 'Sig Trim',
+      nodes: [
+        WorkflowNode(
+          id: 'img',
+          type: WorkflowNodeType.imageInput,
+          title: 'Img',
+          x: 0,
+          y: 0,
+          config: const {'imagePath': ' /tmp/foo.png '},
+        ),
+      ],
+    );
+    final sig1 = WorkflowSignature.computeNodeSignature(
+      workflow: doc,
+      node: doc.nodes.single,
+      upstreamHashesByNodeId: const {},
+      fileFingerprints: const {'/tmp/foo.png': 'fp-v1'},
+    );
+    final sig2 = WorkflowSignature.computeNodeSignature(
+      workflow: doc,
+      node: doc.nodes.single,
+      upstreamHashesByNodeId: const {},
+      fileFingerprints: const {'/tmp/foo.png': 'fp-v2'},
+    );
+    expect(sig1, isNot(equals(sig2)));
+  });
+
+  test('WorkflowRunDocument.outputImagePaths excludes failed node stale artifacts', () {
+    final run = WorkflowRunDocument(
+      runId: 'out-filter',
+      workflowId: 'wf',
+      workflowName: 'WF',
+      nodes: {
+        'ok': WorkflowNodeRunState(
+          nodeId: 'ok',
+          status: WorkflowNodeStatus.completed,
+          artifact: WorkflowNodeArtifact(kind: 'image', imagePaths: const ['/ok.png']),
+        ),
+        'bad': WorkflowNodeRunState(
+          nodeId: 'bad',
+          status: WorkflowNodeStatus.failed,
+          artifact: WorkflowNodeArtifact(kind: 'image', imagePaths: const ['/stale.png']),
+        ),
+      },
+    );
+    expect(run.outputImagePaths, ['/ok.png']);
+  });
 }
