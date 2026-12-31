@@ -100,11 +100,10 @@ class Feature {
 
   test('estimated long method counts stay within the reviewed bands', () {
     expect(scan.methods, isNotEmpty);
-    // With record results and enclosing functions counted consistently, main
-    // (c3646d5) had 99 methods over 150 lines and 5 over 300. Round 5 has 92
-    // and 2 respectively. Use the CLI's strictly-greater-than thresholds.
-    _checkBudget('estimated methods', scan.methods, 151, 92);
-    _checkBudget('estimated methods', scan.methods, 301, 2);
+    // Round 6 split the DAG executor and gallery menu. Keep the CLI's
+    // strictly-greater-than thresholds with the same estimator as round 5.
+    _checkBudget('estimated methods', scan.methods, 151, 90);
+    _checkBudget('estimated methods', scan.methods, 301, 0);
   });
 
   test('consent policy and workflow executors do not import their hosts', () {
