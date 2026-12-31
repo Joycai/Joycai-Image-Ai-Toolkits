@@ -458,16 +458,65 @@ extension AppStateWorkbench on AppState {
     );
   }
 
+  /// Rendering, opening a result and submitting must resolve the same model.
+  /// A persisted database ID wins over a legacy provider ID with the same text.
+  LLMModel? get selectedVideoModel {
+    final saved = lastVideoModelId;
+    final id = int.tryParse(saved ?? '');
+    if (id != null) {
+      final match = videoModels.where((model) => model.id == id).firstOrNull;
+      if (match != null) return match;
+    }
+    return videoModels.where((model) => model.modelId == saved).firstOrNull ??
+        videoModels.firstOrNull;
+  }
+
+  /// Snapshot the active operation's inputs and validate them together.
+  /// Switching to an edit must never submit parked first or last frames.
+  ({Map<String, dynamic> params, GenerationDiagnostic? diagnostic}) prepareVideoTask(
+    LLMModel selectedModel,
+    String prompt,
+  ) {
+    final operation = videoOperationFor(selectedModel);
+    final media = videoMediaFor(selectedModel);
+    final transforming =
+        operation == GenerationOperation.editVideo || operation == GenerationOperation.extendVideo;
+    final params = <String, dynamic>{
+      'prompt': prompt,
+      'referenceImagePaths': [
+        for (final m in media)
+          if (m.role == GenerationMediaRole.reference) m.path,
+      ],
+      'referenceVideoPaths': [
+        for (final m in media)
+          if (m.role == GenerationMediaRole.referenceVideo) m.path,
+      ],
+      'referenceAudioPaths': [
+        for (final m in media)
+          if (m.role == GenerationMediaRole.referenceAudio) m.path,
+      ],
+      if (transforming) 'sourceVideoPath': workbenchUIState.videoSourceVideoPath,
+      if (!transforming) 'firstFramePath': workbenchUIState.videoFirstFrame?.path,
+      if (!transforming) 'lastFramePath': workbenchUIState.videoLastFrame?.path,
+      // Every video control is declared per family (resolution, ratio,
+      // seconds, quality…); only what the model declares is sent.
+      ...effectiveVideoParams(selectedModel),
+    };
+
+    final schema = generationSchemaForModel(selectedModel);
+    final diagnostic =
+        schema.validatePrompt(prompt, media, operation).firstOrNull ??
+        generationInputDiagnostics(selectedModel, params, media).firstOrNull ??
+        videoSourceInputDiagnostics(selectedModel).firstOrNull;
+    return (params: params, diagnostic: diagnostic);
+  }
+
   /// Import once, keep the selected paid route, and return whether it supports
   /// the requested operation. The caller owns the localized explanation.
   Future<bool> openVideoInTaskMode({required String path, required String mode}) async {
     final imported = await PersistentMediaService.instance.importFile(path);
     final probe = workbenchUIState.setVideoSourceVideo(imported);
-    final model =
-        videoModels
-            .where((m) => m.id.toString() == lastVideoModelId || m.modelId == lastVideoModelId)
-            .firstOrNull ??
-        videoModels.firstOrNull;
+    final model = selectedVideoModel;
     final schema = model == null ? null : generationSchemaForModel(model);
     final supported =
         (mode == 'edit'
@@ -478,7 +527,7 @@ extension AppStateWorkbench on AppState {
         );
     if (supported) await setVideoParam(model!, 'videoTask', mode);
     navigateToScreen(0);
-    setWorkbenchTab(5);
+    setWorkbenchTab(WorkbenchTab.video);
     await setConfigPanelExpanded(true);
     workbenchUIState.requestVideoPanel();
     await probe;

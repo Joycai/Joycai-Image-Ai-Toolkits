@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/app_theme.dart';
 import '../../core/design_tokens.dart';
+import '../../core/workbench_tab.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/app_image.dart';
 import '../../models/image_output_config.dart';
@@ -153,7 +154,8 @@ class _WorkbenchConfigPanelState extends State<WorkbenchConfigPanel> {
     final appState = Provider.of<AppState>(context, listen: false);
 
     // Sync editor from AppState only when not actively on the optimizer tab.
-    if (appState.workbenchTabIndex != 4 && _promptController.text != lastPrompt) {
+    if (appState.workbenchTabIndex != WorkbenchTab.assistant &&
+        _promptController.text != lastPrompt) {
       _promptController.value = _promptController.value.copyWith(
         text: lastPrompt,
         selection: TextSelection.collapsed(offset: lastPrompt.length),
@@ -187,7 +189,7 @@ class _WorkbenchConfigPanelState extends State<WorkbenchConfigPanel> {
 
                 workbenchUIState.sendToOptimizer(_promptController.text, appState.selectedImages);
 
-                appState.setWorkbenchTab(4);
+                appState.setWorkbenchTab(WorkbenchTab.assistant);
 
                 if (widget.scrollController != null) {
                   Navigator.pop(context);

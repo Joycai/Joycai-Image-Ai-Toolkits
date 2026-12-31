@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
+import '../../models/assistant_mode.dart';
 import '../../models/prompt.dart';
 import '../../models/result_feedback.dart';
 import '../db/database_service.dart';
@@ -12,12 +13,15 @@ import '../db/repositories/assistant_session_repository.dart';
 import '../llm/context_budget.dart';
 import '../llm/image_compression.dart';
 import '../llm/llm_dispatcher.dart';
+import '../llm/llm_response_replay.dart';
 import '../llm/llm_service.dart';
 import '../llm/llm_types.dart';
 import '../llm/output_spec.dart';
 import 'assistant_context_usage.dart';
 import 'knowledge_base_service.dart';
 import 'sub_agent_runner.dart';
+
+export '../../models/assistant_mode.dart';
 
 part 'assistant_chat_entries.dart';
 part 'assistant_context_window.dart';
@@ -26,7 +30,31 @@ part 'assistant_system_prompts.dart';
 part 'assistant_tool_calls.dart';
 part 'assistant_toolset.dart';
 part 'assistant_turn.dart';
+part 'assistant_round.dart';
 part 'prompt_optimizer_session.dart';
+
+/// Classify history for display and context only. Untagged rows retain their
+/// original cards. For write access, check [LLMMessage.userOrigin] directly:
+/// a legacy distill marker cannot prove the user requested an edit.
+extension AssistantMessageOrigin on LLMMessage {
+  UserMessageOrigin get assistantOrigin {
+    if (userOrigin case final origin?) return origin;
+    if (content.startsWith(PromptOptimizerAgent.viewResultMarker)) {
+      return UserMessageOrigin.viewResult;
+    }
+    if (content.startsWith(PromptOptimizerAgent.summaryMarker)) return UserMessageOrigin.summary;
+    if (content.startsWith(PromptOptimizerAgent.kbEditOutcomesMarker)) {
+      return UserMessageOrigin.kbEditOutcomes;
+    }
+    if (content.startsWith(PromptOptimizerAgent.resultFeedbackMarker)) {
+      return UserMessageOrigin.resultFeedback;
+    }
+    if (content.startsWith(PromptOptimizerAgent.kbDistillMarker)) {
+      return UserMessageOrigin.kbDistill;
+    }
+    return UserMessageOrigin.typed;
+  }
+}
 
 /// Interactive prompt-optimization agent (tool-use loop).
 ///
@@ -171,7 +199,7 @@ class PromptOptimizerAgent {
   ) {
     final info = <String, ({int? promptVersion, String feedback})>{};
     for (final m in history) {
-      if (m.role != LLMRole.user) continue;
+      if (m.role != LLMRole.user || m.assistantOrigin != UserMessageOrigin.resultFeedback) continue;
       final parsed = tryParseResultFeedback(m.content);
       if (parsed == null) continue;
       info[parsed.imageName] = (promptVersion: parsed.promptVersion, feedback: parsed.feedback);
@@ -276,7 +304,8 @@ class PromptOptimizerAgent {
     if (boundary <= 1) return null;
     final foldedTurns = starts.length - keep;
     final headIsSummary =
-        history.first.role == LLMRole.user && history.first.content.startsWith(summaryMarker);
+        history.first.role == LLMRole.user &&
+        history.first.assistantOrigin == UserMessageOrigin.summary;
     if (headIsSummary && foldedTurns <= 1) return null;
     return boundary;
   }
@@ -609,91 +638,21 @@ class PromptOptimizerAgent {
         ];
         final sentChars = occupiedChars(systemPromptText, outgoing);
 
-        // The two fixed costs of *this* request, for the usage readout. Here
-        // rather than once per turn: activeTools shrinks when the window runs
-        // out, and this is the last point before the request where what is
-        // actually being sent is known.
-        session.recordRequestBasis(
-          systemPromptChars: systemPromptText.length,
-          toolSchemaChars: toolSchemaChars(activeTools),
+        final response = await _requestRound(
+          session: session,
+          db: db,
+          modelIdentifier: modelIdentifier,
+          systemPromptText: systemPromptText,
+          outgoing: outgoing,
+          activeTools: activeTools,
+          finalRound: finalRound,
+          hostedImageRequest: hostedImageRequest,
+          knowledgeMode: knowledgeMode,
+          outputKind: outputKind,
+          contextId: contextId,
+          isCancelled: isCancelled,
         );
-
-        final LLMResponse response;
-        try {
-          response = await _request(
-            modelIdentifier: modelIdentifier,
-            database: db,
-            messages: [
-              LLMMessage(role: LLMRole.system, content: systemPromptText),
-              ...outgoing,
-            ],
-            tools: finalRound ? null : activeTools,
-            contextId: contextId,
-            options: {
-              if (hostedImageRequest) responsesImageGenerationKey: true,
-              // Transient relay/proxy disconnects (e.g. errno 10054) should
-              // not kill the whole agent turn — retry a couple of times.
-              'retryCount': 2,
-              // A submit_prompt is a 6-7 K-token document, measured. Only ④
-              // sends a cap, so without this the deadline for ① and ③ is
-              // sized against a 4096 guess that is roughly half the real
-              // answer. Changes no payload — see [expectedOutputTokensKey].
-              expectedOutputTokensKey: 8192,
-              // A request that continues after tool results may come back
-              // with nothing in it: once submit_prompt has staged the
-              // deliverable, GPT-5.x ends the turn with an empty `stop`,
-              // which ① otherwise fails as a broken reply — and the user saw
-              // "request failed" under a prompt that had just been delivered.
-              // A turn opening on the user's message (or the final-round
-              // nudge) keeps the failure: an empty answer there is one.
-              // Under an analysis preset the answer *is* the reply, so only
-              // a batch that delivered a prompt can be followed by silence:
-              // after a view_image, an empty reply is a missing answer.
-              if (outgoing.last.role == LLMRole.tool &&
-                  (knowledgeMode ||
-                      outputKind != PresetOutputKind.analysis ||
-                      _lastBatchSubmittedPrompt(outgoing)))
-                emptyReplyEndsTurnKey: true,
-            },
-            // Streamed where the route can carry tool calls over it (④
-            // today), and silently downgraded everywhere else. Not for
-            // incremental display — nothing here consumes a partial batch —
-            // but because the streaming guard resets on every chunk while
-            // the non-streaming one has to cover the whole generation. A
-            // submit_prompt runs 6–7 K tokens, which is what used to time
-            // out mid-write every single time
-            // (docs/plans/2026-08-assistant-timeout.md).
-            useStream: true,
-            // Without this the turn kept going after the user pressed stop:
-            // the retry loop re-sent the request (retryCount is 2 above), and
-            // the stream ran to completion because nothing was watching. The
-            // only cancellation checkpoints were between turns and between
-            // tool calls, which is the wrong grain — a single turn is one long
-            // request and almost all of the waiting happens inside it.
-            isCancelled: isCancelled,
-            onToolArgumentChars: (chars) => session.streamingToolArgumentChars.value = chars,
-          );
-        } on LLMCancelled {
-          // The user pressed stop. Not a failure, so no error card: being
-          // told "Request cancelled by the caller" after pressing cancel is
-          // noise. Nothing from this turn reaches history — the assistant
-          // message is written below this block, never above it.
-          return;
-        } catch (e) {
-          session._addEntry(
-            OptimizerChatEntry(
-              kind: OptimizerEntryKind.error,
-              text: e is LLMServerSessionUnsupported
-                  ? unsupportedServerSessionNoticeToken
-                  : e.toString(),
-            ),
-          );
-          rethrow;
-        } finally {
-          // Whatever the request ended in, the count describes a call that is
-          // no longer streaming — the next step's row starts from nothing.
-          session.streamingToolArgumentChars.value = null;
-        }
+        if (response == null) return;
 
         // The race the hook alone cannot close: the reply may have arrived
         // complete a moment before stop was pressed, and everything below
@@ -734,7 +693,7 @@ class PromptOptimizerAgent {
         // it burned a retry round on "prompt must not be empty" — after which
         // the model re-did the whole analysis and was cut in the same place.
         // Say what happened (streaming.md §2), and below, act on it.
-        final truncated = response.metadata['finish_reason'] == 'length';
+        final truncated = response.outputTruncated;
         final emittedTokens = truncated ? LLMService.outputTokensOf(response.metadata) : 0;
         if (truncated) {
           onLog?.call(
@@ -776,46 +735,14 @@ class PromptOptimizerAgent {
               outputKind == PresetOutputKind.analysis &&
               !finalRound &&
               !_lastBatchSubmittedPrompt(outgoing);
-          if (text.isNotEmpty || images.isNotEmpty || imageDeliveryFailed) {
-            // No echo obligation without tool calls (the payload builder only
-            // replays reasoning on tool-call-bearing messages), but keep the
-            // record so persistence reflects what the model actually did.
-            session.history.add(
-              LLMMessage(
-                role: LLMRole.assistant,
-                content: text,
-                generatedImages: images,
-                generatedImageUnavailable: imageDeliveryFailed,
-                reasoningContent: response.reasoningContent,
-                reasoningFieldName: response.reasoningFieldName,
-                reasoningSignature: response.reasoningSignature,
-                rawThinkingBlocks: response.rawThinkingBlocks,
-                rawThinkingModelId: response.rawThinkingModelId,
-                rawContentBlocks: response.rawContentBlocks,
-                rawModelParts: response.rawModelParts,
-                rawResponseItems: response.rawResponseItems,
-                rawInteractionSteps: response.rawInteractionSteps,
-                interactionId: response.interactionId,
-                responsesSession: response.responsesSession,
-                truncated: truncated,
-                deliverable: deliverable,
-                modelDbId: modelIdentifier is int ? modelIdentifier : null,
-              ),
-            );
-            // A cut chat reply stays a chat reply — it is what the model
-            // said — but the line says where it stopped and why.
-            session._addEntry(
-              OptimizerChatEntry(
-                kind: OptimizerEntryKind.assistant,
-                text: text,
-                generatedImages: images,
-                generatedImageUnavailable: imageDeliveryFailed,
-                truncated: truncated,
-                deliverable: deliverable,
-                modelDbId: modelIdentifier is int ? modelIdentifier : null,
-              ),
-            );
-          }
+          _recordRoundReply(
+            session,
+            response,
+            images: images,
+            imageDeliveryFailed: imageDeliveryFailed,
+            deliverable: deliverable,
+            modelDbId: modelIdentifier is int ? modelIdentifier : null,
+          );
           if (finalRound &&
               !allowAskUser &&
               outputKind == PresetOutputKind.prompt &&
@@ -828,47 +755,13 @@ class PromptOptimizerAgent {
           return;
         }
 
-        // Echo the assistant turn (with its tool calls) back into history.
-        // The reasoning rides along: DeepSeek-style endpoints reject the next
-        // request with 400 when a tool-calling turn's reasoning_content is not
-        // replayed (reasoning.md §3), and _prepareChatPayload echoes it from
-        // these fields under its original name.
-        session.history.add(
-          LLMMessage(
-            role: LLMRole.assistant,
-            content: response.text,
-            generatedImages: images,
-            generatedImageUnavailable: imageDeliveryFailed,
-            reasoningContent: response.reasoningContent,
-            reasoningFieldName: response.reasoningFieldName,
-            reasoningSignature: response.reasoningSignature,
-            rawThinkingBlocks: response.rawThinkingBlocks,
-            rawThinkingModelId: response.rawThinkingModelId,
-            rawContentBlocks: response.rawContentBlocks,
-            rawModelParts: response.rawModelParts,
-            rawResponseItems: response.rawResponseItems,
-            rawInteractionSteps: response.rawInteractionSteps,
-            interactionId: response.interactionId,
-            responsesSession: response.responsesSession,
-            toolCalls: response.toolCalls,
-            truncated: truncated,
-            modelDbId: modelIdentifier is int ? modelIdentifier : null,
-          ),
+        _recordRoundReply(
+          session,
+          response,
+          images: images,
+          imageDeliveryFailed: imageDeliveryFailed,
+          modelDbId: modelIdentifier is int ? modelIdentifier : null,
         );
-        if (response.text.trim().isNotEmpty || images.isNotEmpty || imageDeliveryFailed) {
-          // Narration beside the calls: a cut one ends mid-sentence, and
-          // says so like a text-only reply would.
-          session._addEntry(
-            OptimizerChatEntry(
-              kind: OptimizerEntryKind.assistant,
-              text: response.text.trim(),
-              generatedImages: images,
-              generatedImageUnavailable: imageDeliveryFailed,
-              truncated: truncated,
-              modelDbId: modelIdentifier is int ? modelIdentifier : null,
-            ),
-          );
-        }
 
         // A reply cut mid-call runs none of its calls: half a JSON argument
         // is not an argument. Every call is still paired — the history must
@@ -911,126 +804,35 @@ class PromptOptimizerAgent {
         }
         truncatedRounds = 0;
 
-        // Images requested this turn; attached after all tool results so the
-        // history stays valid for providers whose tool results are text-only.
-        final pendingViews = <Map<String, String>>[];
-
-        // A question takes priority over the rest of a batch. Pair the other
-        // calls as deferred without executing them: in particular, a viewed
-        // image must not land between the question and the user's answer.
-        // Keep the original assistant message (including provider signatures)
-        // intact, and leave just one valid question unanswered.
-        LLMToolCall? priorityAsk;
-        if (offered.contains('ask_user')) {
-          for (final call in response.toolCalls) {
-            if (call.name == 'ask_user' &&
-                call.id.isNotEmpty &&
-                AskUserQuestion.tryParse(call.arguments['questions']) != null) {
-              priorityAsk = call;
-              break;
-            }
-          }
-        }
-
-        // Every tool call in the batch MUST get a paired tool result before
-        // this method returns: the assistant message (with its toolCalls) is
-        // already in history, and the finally block persists whatever is
-        // there. An unpaired tool call would poison the session — both
-        // OpenAI-compatible and Gemini endpoints reject such a history — so
-        // on cancellation the remaining calls get a synthetic "cancelled"
-        // result, and a throwing tool becomes an error result instead of
-        // escaping the loop.
-        //
-        // The ONE deliberate exception is the priority ask_user call: it
-        // stays dangling and the turn returns, because its result IS the
-        // user's answer. This is safe — nothing sends the history while it
-        // dangles (the turn has ended), every path back into a turn pairs it
-        // first (answerAskUser, resolvePendingAskUserAsFreeText, or the
-        // self-healing guard at the top of runTurn). All sibling calls are
-        // deferred, so only tool results can follow the owning message and
-        // the user's answer still lands inside its own batch.
-        var cancelledMidBatch = false;
-        String? pendingAskCallId;
-        for (final call in response.toolCalls) {
-          Map<String, dynamic> result;
-          if (cancelledMidBatch || (isCancelled?.call() ?? false)) {
-            cancelledMidBatch = true;
-            result = {
-              'status': 'cancelled',
-              'message': 'The user cancelled the task before this tool ran.',
-            };
-          } else if (priorityAsk != null && !identical(call, priorityAsk)) {
-            result = {
-              'status': 'deferred',
-              'message':
-                  'This call was deferred because ask_user paused the turn. '
-                  'It did not run. Reissue it after the user answers if still needed.',
-            };
-          } else {
-            final dispatched = await _dispatchToolCall(
-              call,
-              priorityAsk == null ? response.toolCalls : [call],
-              session,
-              db: db,
-              offered: offered,
-              modelIdentifier: modelIdentifier,
-              kbSubAgentModelIdentifier: kbSubAgentModelIdentifier,
-              kbSubAgentContextWindow: kbSubAgentContextWindow,
-              knowledgeRoot: knowledgeRoot,
-              delegateKinds: delegateKinds,
-              referenceImages: effectiveRefs,
-              pendingViews: pendingViews,
-              forceView: effectiveForceView,
-              systemPromptText: systemPromptText,
-              contextWindow: contextWindow,
-              contextId: contextId,
-              onLog: onLog,
-              isCancelled: isCancelled,
-              onContextExhausted: () => contextExhausted = true,
-            );
-            if (dispatched == null) {
-              pendingAskCallId = call.id;
-              continue; // Deliberately NO paired result — see comment above.
-            }
-            result = dispatched;
-          }
-          session.history.add(
-            LLMMessage(
-              role: LLMRole.tool,
-              content: jsonEncode(result),
-              toolCallId: call.id,
-              toolName: call.name,
-            ),
-          );
-          if (call.name == _requestImageGenerationTool.name && result['status'] == 'ready') {
-            imageGenerationRequested = true;
-          }
-        }
-
-        for (final view in pendingViews) {
-          session.history.add(
-            LLMMessage(
-              role: LLMRole.user,
-              content:
-                  '$viewResultMarker Reference image #${view['id']} (${view['name']}) is attached.',
-              attachments: [
-                LLMAttachment.fromFile(
-                  File(view['path']!),
-                  _mimeTypeFor(view['path']!),
-                  referenceType: LLMReferenceType.viewOnly,
-                ),
-              ],
-            ),
-          );
-        }
-
-        // Stop only after the batch is fully paired and executed views are
-        // attached, so the persisted history stays valid for the next turn.
-        if (cancelledMidBatch) return;
-        // A staged question ends the turn: the model asked, now the user
-        // answers. The resumed turn (after answerAskUser or a free-text
-        // reply) gets a fresh maxTurns budget.
-        if (pendingAskCallId != null) return;
+        final stop = await _pairToolBatch(
+          session,
+          response.toolCalls,
+          offered: offered,
+          isCancelled: isCancelled,
+          requestImage: () => imageGenerationRequested = true,
+          dispatch: (call, batch, pendingViews) => _dispatchToolCall(
+            call,
+            batch,
+            session,
+            db: db,
+            offered: offered,
+            modelIdentifier: modelIdentifier,
+            kbSubAgentModelIdentifier: kbSubAgentModelIdentifier,
+            kbSubAgentContextWindow: kbSubAgentContextWindow,
+            knowledgeRoot: knowledgeRoot,
+            delegateKinds: delegateKinds,
+            referenceImages: effectiveRefs,
+            pendingViews: pendingViews,
+            forceView: effectiveForceView,
+            systemPromptText: systemPromptText,
+            contextWindow: contextWindow,
+            contextId: contextId,
+            onLog: onLog,
+            isCancelled: isCancelled,
+            onContextExhausted: () => contextExhausted = true,
+          ),
+        );
+        if (stop) return;
       }
       // Only reachable when even the tools-free final round came back with tool
       // calls: those were paired as not offered, so the history is valid, but
@@ -1195,7 +997,7 @@ class PromptOptimizerAgent {
       if (m.role == LLMRole.tool) continue;
       // The image a view_image in the same batch attached: part of the
       // batch's results, not a turn of the user's.
-      if (m.role == LLMRole.user && m.content.startsWith(viewResultMarker)) continue;
+      if (m.role == LLMRole.user && m.assistantOrigin == UserMessageOrigin.viewResult) continue;
       return m.role == LLMRole.assistant &&
           m.toolCalls.any((c) => c.name == 'submit_prompt' && !deferredCalls.contains(c.id));
     }

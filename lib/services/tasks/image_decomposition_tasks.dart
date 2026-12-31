@@ -78,6 +78,10 @@ extension ImageDecompositionQueue on TaskQueueService {
     bool landmarksDetected = false,
   }) => _serializeDecomposition(() async {
     await ready;
+    if (mode == ImageProcessingMode.characterParts &&
+        targets.where((target) => !target.isPreprocess).length > maxEnabledCharacterParts) {
+      throw const FormatException('Too many enabled character parts');
+    }
     final workspace = workspaceId ?? decompositionWorkspaceId(source);
     final rows = await decompositionHistory(workspaceId: workspace);
     final existing = rows

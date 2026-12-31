@@ -86,7 +86,7 @@ class WorkflowNode {
     );
   }
 
-  String get processImageSize => _str('imageSize', '2K');
+  String get processImageSize => processOperation.resolveSize(_str('imageSize'));
   String get processSubject => _str('subject');
 
   List<String> get processSubjects {
@@ -168,7 +168,7 @@ class WorkflowNode {
       copy.putIfAbsent('params', () => const <String, String>{});
     } else if (type == WorkflowNodeType.imageProcess) {
       copy.putIfAbsent('operation', () => WorkflowImageProcessOperation.cutout.name);
-      copy.putIfAbsent('imageSize', () => '2K');
+      copy.putIfAbsent('imageSize', () => WorkflowImageProcessOperation.defaultSize);
       copy.putIfAbsent('subjects', () => const <String>[]);
     } else if (type == WorkflowNodeType.outputPreview) {
       copy.putIfAbsent('autoSaveToGallery', () => true);

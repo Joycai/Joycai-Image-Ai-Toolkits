@@ -16,7 +16,7 @@ import 'widgets/connectivity_section.dart';
 import 'widgets/data_section.dart';
 import 'widgets/keyboard_section.dart';
 
-enum SettingsCategory { appearance, keyboard, connectivity, application, data, about }
+export 'settings_identity.dart' show SettingsCategory;
 
 /// The categories this platform has.
 ///

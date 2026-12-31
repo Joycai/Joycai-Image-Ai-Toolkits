@@ -9,6 +9,7 @@ import '../../../core/app_theme.dart';
 import '../../../core/constants.dart';
 import '../../../core/design_tokens.dart';
 import '../../../core/thumbnail_fit.dart';
+import '../../../core/workbench_tab.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../models/app_image.dart';
 import '../../../services/files/persistent_media_service.dart';
@@ -28,20 +29,7 @@ import '../../../widgets/ui/app_snackbar.dart';
 import '../workbench_layout.dart';
 import 'gallery/gallery_selection_bar.dart';
 
-/// The workbench's tab indices, named.
-abstract final class WorkbenchTab {
-  static const int image = 0;
-  static const int comparator = 1;
-  static const int mask = 2;
-  static const int crop = 3;
-  static const int assistant = 4;
-  static const int video = 5;
-  static const int imageProcessing = AppConstants.workbenchImageProcessingTab;
-
-  /// The two tabs that are the gallery: image and video generation.
-  static bool isGallery(int index) => index == image || index == video;
-  static bool isMode(int index) => isGallery(index) || index == imageProcessing;
-}
+export '../../../core/workbench_tab.dart';
 
 /// Picks images from the system gallery into the temporary workspace.
 Future<void> pickImagesIntoWorkspace(BuildContext context, GalleryState galleryState) async {
@@ -286,15 +274,6 @@ class WorkbenchGlassToolbar extends StatefulWidget {
   /// [_kControlsFloor], whichever is smaller.
   final double toolControlsWidth;
 
-  static const double height = 44;
-  static const double inset = AppSpace.s10;
-
-  /// Space content under the floating bar leaves above itself.
-  static const double clearance = inset + height + inset;
-
-  /// The phone bar's own row height.
-  static const double phoneHeight = 56;
-
   static const double _barPadding = 6;
   static const double _gap = 4;
 
@@ -338,7 +317,7 @@ class _WorkbenchGlassToolbarState extends State<WorkbenchGlassToolbar> {
             edges: GlassEdges.bottom,
             shadow: false,
             child: SizedBox(
-              height: WorkbenchGlassToolbar.phoneHeight,
+              height: WorkbenchToolbarMetrics.phoneHeight,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: WorkbenchGlassToolbar._barPadding),
                 child: row,
@@ -347,7 +326,7 @@ class _WorkbenchGlassToolbarState extends State<WorkbenchGlassToolbar> {
           );
         }
         return SizedBox(
-          height: WorkbenchGlassToolbar.height,
+          height: WorkbenchToolbarMetrics.height,
           child: AppGlass(
             grade: GlassGrade.float,
             borderRadius: BorderRadius.circular(AppRadius.lg),

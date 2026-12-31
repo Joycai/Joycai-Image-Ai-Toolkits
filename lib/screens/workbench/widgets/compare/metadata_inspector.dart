@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../../../core/app_semantic_colors.dart';
 import '../../../../core/app_theme.dart';
 import '../../../../core/design_tokens.dart';
+import '../../../../core/workbench_tab.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../../services/media/image_metadata_service.dart';
 import '../../../../state/app_state.dart';
@@ -115,7 +116,7 @@ class _MetadataInspectorState extends State<MetadataInspector> {
       final scaffold = Scaffold.maybeOf(context);
       if (scaffold != null && scaffold.isEndDrawerOpen) scaffold.closeEndDrawer();
     }
-    appState.setWorkbenchTab(0);
+    appState.setWorkbenchTab(WorkbenchTab.image);
   }
 
   @override

@@ -7,19 +7,19 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
-import '../../../../core/app_theme.dart';
-import '../../../../core/constants.dart';
-import '../../../../core/design_tokens.dart';
-import '../../../../core/responsive.dart';
-import '../../../../l10n/app_localizations.dart';
-import '../../../../models/app_image.dart';
-import '../../../../state/workbench_ui_state.dart';
-import '../../../../widgets/shell/shell_cover.dart';
-import '../../../../widgets/ui/app_action_target.dart';
-import '../../../../widgets/ui/app_control_label.dart';
-import '../../../../widgets/ui/app_snackbar.dart';
-import '../../video_task_actions.dart';
-import 'preview_handler.dart';
+import '../../core/app_theme.dart';
+import '../../core/constants.dart';
+import '../../core/design_tokens.dart';
+import '../../core/responsive.dart';
+import '../../l10n/app_localizations.dart';
+import '../../models/app_image.dart';
+import '../../state/workbench_ui_state.dart';
+import '../shell/shell_cover.dart';
+import '../ui/app_action_target.dart';
+import '../ui/app_control_label.dart';
+import '../ui/app_snackbar.dart';
+import 'preview_registry.dart';
+import 'video_task_actions.dart';
 
 /// Hero scope for thumbnails in the workbench gallery.
 const String kWorkbenchPreviewHeroScope = 'workbench-gallery';
@@ -48,7 +48,10 @@ final Expando<_PendingMediaPreview> _pendingPreviewOpens = Expando<_PendingMedia
   'pendingMediaPreviewOpen',
 );
 
+typedef PreviewVideoAction = Future<void> Function(BuildContext context, String path, String mode);
+
 typedef _PendingMediaPreview = ({
+  PreviewVideoAction onVideoAction,
   BuildContext context,
   ModalRoute<dynamic>? openerRoute,
   List<AppImage> images,
@@ -73,7 +76,14 @@ class MediaPreviewDialog extends StatefulWidget {
   /// Initial page index within [images].
   final int? initialIndex;
 
-  const MediaPreviewDialog({super.key, this.heroScope, this.images, this.initialIndex});
+  final PreviewVideoAction onVideoAction;
+  const MediaPreviewDialog({
+    super.key,
+    this.heroScope,
+    this.images,
+    this.initialIndex,
+    this.onVideoAction = openVideoTask,
+  });
 
   @override
   State<MediaPreviewDialog> createState() => _MediaPreviewDialogState();
@@ -122,7 +132,7 @@ class _MediaPreviewDialogState extends State<MediaPreviewDialog> {
 
   void _openVideoAction(String path, String mode) {
     if (!_isInteractive) return;
-    final action = openVideoTask(context, path, mode);
+    final action = widget.onVideoAction(context, path, mode);
     _close();
     action.ignore();
   }
@@ -542,6 +552,7 @@ void showMediaPreview(
   required List<AppImage> galleryImages,
   required int initialIndex,
   String? heroScope,
+  PreviewVideoAction onVideoAction = openVideoTask,
 }) {
   if (galleryImages.isEmpty) return;
 
@@ -555,6 +566,7 @@ void showMediaPreview(
       _pendingPreviewOpens[navigator] = (
         context: context,
         openerRoute: ModalRoute.of(context),
+        onVideoAction: onVideoAction,
         images: images,
         initialIndex: clampedIndex,
         heroScope: heroScope,
@@ -582,8 +594,12 @@ void showMediaPreview(
     fullscreenDialog: true,
     transitionDuration: AppMotion.durationOf(context, AppMotion.reveal),
     reverseTransitionDuration: AppMotion.durationOf(context, AppMotion.reveal),
-    pageBuilder: (_, _, _) =>
-        MediaPreviewDialog(heroScope: heroScope, images: images, initialIndex: clampedIndex),
+    pageBuilder: (_, _, _) => MediaPreviewDialog(
+      heroScope: heroScope,
+      images: images,
+      initialIndex: clampedIndex,
+      onVideoAction: onVideoAction,
+    ),
     transitionsBuilder: (_, animation, _, child) =>
         FadeTransition(opacity: animation, child: child),
   );
@@ -603,6 +619,7 @@ void showMediaPreview(
         galleryImages: pending.images,
         initialIndex: pending.initialIndex,
         heroScope: pending.heroScope,
+        onVideoAction: pending.onVideoAction,
       );
     }
   });

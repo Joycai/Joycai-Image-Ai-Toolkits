@@ -3,7 +3,7 @@ import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 
-import 'protocols/protocol.dart' show trimBaseUrl;
+import 'endpoint.dart';
 
 final _processScopeKey = (() {
   final random = Random.secure();

@@ -4,8 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:joycai_image_ai_toolkits/l10n/app_localizations.dart';
 import 'package:joycai_image_ai_toolkits/models/app_image.dart';
-import 'package:joycai_image_ai_toolkits/screens/workbench/widgets/preview/media_preview_dialog.dart';
 import 'package:joycai_image_ai_toolkits/state/workbench_ui_state.dart';
+import 'package:joycai_image_ai_toolkits/widgets/media/media_preview_dialog.dart';
 import 'package:joycai_image_ai_toolkits/widgets/shell/shell_cover.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -183,8 +183,10 @@ void main() {
     Navigator.of(context).maybePop();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 30));
+    Future<void> queuedAction(BuildContext context, String path, String mode) async {}
     showMediaPreview(
       context,
+      onVideoAction: queuedAction,
       galleryImages: sampleImages,
       initialIndex: 1,
       heroScope: kWorkbenchPreviewHeroScope,
@@ -194,6 +196,8 @@ void main() {
 
     await tester.pumpAndSettle();
     expect(find.byType(MediaPreviewDialog), findsOneWidget);
+    final reopened = tester.widget<MediaPreviewDialog>(find.byType(MediaPreviewDialog));
+    expect(reopened.onVideoAction, queuedAction);
     expect(uiState.activePreviewIndex, 1);
     expect(find.text('b.png'), findsOneWidget);
     expect(tester.takeException(), isNull);

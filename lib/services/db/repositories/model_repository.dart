@@ -7,8 +7,8 @@ import '../../../models/llm_model.dart';
 import '../../../models/pricing_group.dart';
 import '../../llm/channel_routes.dart';
 import '../../llm/channel_upload_config.dart';
+import '../../llm/endpoint.dart';
 import '../../llm/model_routes.dart';
-import '../../llm/protocols/protocol.dart' show trimBaseUrl;
 import '../../llm/vendors/platforms.dart';
 import '../database_service.dart';
 

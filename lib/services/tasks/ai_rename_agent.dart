@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 
 import '../db/database_service.dart';
 import '../db/repositories/image_layer_repository.dart';
+import '../llm/llm_response_replay.dart';
 import '../llm/llm_service.dart';
 import '../llm/llm_types.dart';
 
@@ -158,6 +159,7 @@ class AiRenameAgent {
     String? instructions,
     String? contextId,
     int batchSize = defaultBatchSize,
+    LLMService? llm,
     void Function(String message)? onLog,
     void Function(int current, int total)? onBatchProgress,
     void Function(List<RenameProposal> collected)? onProposals,
@@ -203,6 +205,7 @@ class AiRenameAgent {
           onLog: onLog,
           isCancelled: isCancelled,
           request: request,
+          llm: llm,
         );
         consecutiveFailures = 0;
         onProposals?.call(proposals.values.toList());
@@ -229,6 +232,7 @@ class AiRenameAgent {
   /// One self-contained agent conversation over [chunk], staging results
   /// into the shared [proposals] map. Throws on provider errors.
   static Future<void> _runBatch({
+    required LLMService? llm,
     required dynamic modelIdentifier,
     required List<Map<String, String>> chunk,
     required Map<String, RenameProposal> proposals,
@@ -263,7 +267,7 @@ class AiRenameAgent {
       try {
         response = request != null
             ? await request(List.of(messages), _tools)
-            : await LLMService().request(
+            : await (llm ?? LLMService()).request(
                 modelIdentifier: modelIdentifier,
                 messages: messages,
                 tools: _tools,
@@ -282,6 +286,11 @@ class AiRenameAgent {
         return;
       }
 
+      // A cut batch may contain valid-looking calls alongside an unfinished
+      // one. Reject the entire reply before any proposal is staged.
+      if (response.outputTruncated) {
+        throw Exception('Rename output was cut off. Increase the model output limit.');
+      }
       if (response.toolCalls.isEmpty) {
         if (response.text.isNotEmpty) onLog?.call('AI: ${response.text}');
         // After a tool round, plain text is the model saying it is done.
@@ -296,7 +305,7 @@ class AiRenameAgent {
           'once more to use the tools.',
         );
         if (response.text.trim().isNotEmpty) {
-          messages.add(LLMMessage(role: LLMRole.assistant, content: response.text));
+          messages.add(response.toAssistantMessage());
         }
         messages.add(
           LLMMessage(
@@ -314,23 +323,7 @@ class AiRenameAgent {
       // Echo the assistant turn (with its tool calls) back into history,
       // reasoning included — DeepSeek-style endpoints 400 on the next request
       // of a tool loop when reasoning_content is not replayed.
-      messages.add(
-        LLMMessage(
-          role: LLMRole.assistant,
-          content: response.text,
-          reasoningContent: response.reasoningContent,
-          reasoningFieldName: response.reasoningFieldName,
-          reasoningSignature: response.reasoningSignature,
-          rawThinkingBlocks: response.rawThinkingBlocks,
-          rawThinkingModelId: response.rawThinkingModelId,
-          rawContentBlocks: response.rawContentBlocks,
-          rawModelParts: response.rawModelParts,
-          rawResponseItems: response.rawResponseItems,
-          rawInteractionSteps: response.rawInteractionSteps,
-          interactionId: response.interactionId,
-          toolCalls: response.toolCalls,
-        ),
-      );
+      messages.add(response.toAssistantMessage());
 
       // Pairing invariant (same rule PromptOptimizerAgent enforces): once the
       // assistant message with tool calls is in [messages], every call gets a

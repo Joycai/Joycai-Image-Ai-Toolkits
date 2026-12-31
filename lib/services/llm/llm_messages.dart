@@ -137,7 +137,12 @@ class ResponsesSessionLink {
   }
 }
 
+/// Local provenance for user-role messages. Never serialized by wire protocols.
+enum UserMessageOrigin { typed, viewResult, summary, kbEditOutcomes, resultFeedback, kbDistill }
+
 class LLMMessage {
+  /// Null for legacy rows and callers that do not classify user messages.
+  final UserMessageOrigin? userOrigin;
   final LLMRole role;
   final String content;
   final List<LLMAttachment> attachments;
@@ -312,6 +317,7 @@ class LLMMessage {
 
   LLMMessage({
     required this.role,
+    this.userOrigin,
     required this.content,
     this.attachments = const [],
     this.generatedImages = const [],
@@ -340,6 +346,7 @@ class LLMMessage {
   /// merge moving a reply's link onto the model it merged into.
   LLMMessage withModelDbId(int? id) => LLMMessage(
     role: role,
+    userOrigin: userOrigin,
     content: content,
     attachments: attachments,
     generatedImages: generatedImages,
@@ -366,6 +373,7 @@ class LLMMessage {
 
   Map<String, dynamic> toJson() => {
     'role': role.name,
+    if (userOrigin != null) 'userOrigin': userOrigin!.name,
     'content': content,
     // The reasoning of a tool-calling turn must survive restarts — the
     // echo-back obligation does not expire with the session.
@@ -413,6 +421,9 @@ class LLMMessage {
     role:
         LLMRole.values.asNameMap()[json['role']] ??
         (throw FormatException('Unknown message role', json['role'])),
+    userOrigin: json.containsKey('userOrigin')
+        ? UserMessageOrigin.values.asNameMap()[json['userOrigin']] ?? UserMessageOrigin.typed
+        : null,
     content: json['content'] as String? ?? '',
     reasoningContent: json['reasoningContent'] as String?,
     reasoningFieldName: json['reasoningFieldName'] as String?,

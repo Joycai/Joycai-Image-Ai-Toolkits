@@ -10,6 +10,7 @@ import '../../models/pricing_group.dart';
 import '../../models/spec_rate.dart';
 import '../privacy/ai_consent_service.dart';
 import 'channel_upload_config.dart';
+import 'endpoint.dart';
 import 'vendors/vendor_profile.dart';
 
 /// The app's own reasoning-intensity vocabulary (playbook 03: never let one
@@ -298,13 +299,7 @@ class LLMModelConfig {
 
   /// Strips surrounding whitespace and trailing slashes from a base URL.
   /// See [endpoint].
-  static String normalizeEndpoint(String raw) {
-    var base = raw.trim();
-    while (base.endsWith('/')) {
-      base = base.substring(0, base.length - 1);
-    }
-    return base;
-  }
+  static String normalizeEndpoint(String raw) => trimBaseUrl(raw);
 
   /// Rate actually charged per cached input token.
   double get effectiveCacheInputFee => cacheInputFee ?? inputFee;

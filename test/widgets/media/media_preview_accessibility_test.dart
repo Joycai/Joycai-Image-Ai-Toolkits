@@ -8,10 +8,10 @@ import 'package:joycai_image_ai_toolkits/models/app_image.dart';
 import 'package:joycai_image_ai_toolkits/models/browser_file.dart';
 import 'package:joycai_image_ai_toolkits/screens/browser/widgets/file_card.dart';
 import 'package:joycai_image_ai_toolkits/screens/workbench/widgets/gallery/image_card_context_menu.dart';
-import 'package:joycai_image_ai_toolkits/screens/workbench/widgets/preview/media_preview_dialog.dart';
 import 'package:joycai_image_ai_toolkits/screens/workbench/widgets/video/video_workbench_view.dart';
 import 'package:joycai_image_ai_toolkits/services/media/video_thumbnail_service.dart';
 import 'package:joycai_image_ai_toolkits/state/app_state.dart';
+import 'package:joycai_image_ai_toolkits/widgets/media/media_preview_dialog.dart';
 import 'package:joycai_image_ai_toolkits/widgets/ui/focus_pane.dart';
 import 'package:material_ui/material_ui.dart';
 

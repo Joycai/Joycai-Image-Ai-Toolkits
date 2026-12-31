@@ -1,12 +1,13 @@
-import '../../models/image_processing.dart';
 import '../../models/llm_channel.dart';
 import '../../models/llm_model.dart';
 import '../../models/workflow/workflow_graph.dart';
 import '../../models/workflow/workflow_node.dart';
 import '../../models/workflow/workflow_port.dart';
 import '../llm/llm_dispatcher.dart';
-import '../llm/llm_types.dart';
 import '../llm/model_routes.dart';
+
+import 'workflow_model_resolver.dart';
+import 'workflow_process_policy.dart';
 
 enum WorkflowValidationCode {
   emptyWorkflow,
@@ -70,95 +71,10 @@ class WorkflowValidationResult {
 class WorkflowValidator {
   const WorkflowValidator._();
 
-  /// Returns true when [model] on [channel] executes [operation] through the
-  /// NB3 prompt-driven image processing workspace ([LLMDispatcher.imageProcessingModes]).
-  static bool imageProcessUsesNb3Workspace({
-    required LLMModel model,
-    required LLMChannel channel,
-    required WorkflowImageProcessOperation operation,
-    String? generationProfile,
-  }) {
-    if (operation == WorkflowImageProcessOperation.upscale) return false;
-    final routed = RoutedChannel.forModel(channel, model);
-    if (routed.missing) return false;
-    final config = LLMModelConfig(
-      modelId: model.modelId,
-      id: model.id,
-      channelId: channel.id,
-      channelType: routed.channelType,
-      endpoint: routed.endpoint,
-      apiKey: channel.apiKey,
-      tag: model.tag,
-      wireProtocol: routed.wireProtocol,
-      faceBases: routed.faceBases,
-      generationProfile: generationProfile,
-    );
-    final modes = LLMDispatcher().imageProcessingModes(config);
-    return switch (operation) {
-      WorkflowImageProcessOperation.cutout => modes.contains(ImageProcessingMode.cutout),
-      WorkflowImageProcessOperation.segment => modes.contains(ImageProcessingMode.segment),
-      WorkflowImageProcessOperation.layers => modes.contains(ImageProcessingMode.layers),
-      WorkflowImageProcessOperation.upscale => false,
-    };
-  }
-
-  /// Checks whether [model] on [channel] supports [operation] via
-  /// [LLMDispatcher] and [GenerationSchema] (zero model-ID sniffing).
-  static bool supportsImageProcessOperation({
-    required LLMModel model,
-    required LLMChannel channel,
-    required WorkflowImageProcessOperation operation,
-    String? generationProfile,
-  }) {
-    final routed = RoutedChannel.forModel(channel, model);
-    if (routed.missing) return false;
-    if (imageProcessUsesNb3Workspace(
-      model: model,
-      channel: channel,
-      operation: operation,
-      generationProfile: generationProfile,
-    )) {
-      return true;
-    }
-    final schema = LLMDispatcher.generationSchemaFor(
-      channelType: routed.channelType,
-      modelId: model.modelId,
-      tag: model.tag,
-      wireProtocol: routed.wireProtocol,
-      profile: generationProfile,
-    );
-    final imageTaskOptions = schema.params
-        .where((p) => p.key == 'imageTask')
-        .firstOrNull
-        ?.legacy
-        .options
-        .map((o) => o.value)
-        .toSet();
-    if (imageTaskOptions == null || imageTaskOptions.isEmpty) return false;
-    return switch (operation) {
-      WorkflowImageProcessOperation.cutout => imageTaskOptions.contains('transparent'),
-      WorkflowImageProcessOperation.upscale => imageTaskOptions.contains('upscale'),
-      WorkflowImageProcessOperation.segment => false,
-      WorkflowImageProcessOperation.layers => imageTaskOptions.contains('layers'),
-    };
-  }
-
-  /// Resolves subjects list from configured [configured] entries or by splitting
-  /// an optional [incomingInstruction] string on newlines / commas.
-  static List<String> parseProcessSubjects(List<String> configured, String? incomingInstruction) {
-    final cleaned = [
-      for (final item in configured)
-        if (item.trim().isNotEmpty) item.trim(),
-    ];
-    if (cleaned.isNotEmpty) return cleaned;
-    if (incomingInstruction == null || incomingInstruction.trim().isEmpty) {
-      return const [];
-    }
-    return [
-      for (final part in incomingInstruction.split(RegExp(r'[\r\n,，、]+')))
-        if (part.trim().isNotEmpty) part.trim(),
-    ];
-  }
+  // Retain the original validator entry points for existing clients.
+  static const supportsImageProcessOperation = WorkflowProcessPolicy.supportsImageProcessOperation;
+  static const imageProcessUsesNb3Workspace = WorkflowProcessPolicy.imageProcessUsesNb3Workspace;
+  static const parseProcessSubjects = WorkflowProcessPolicy.parseProcessSubjects;
 
   static WorkflowValidationResult validate(
     WorkflowDocument doc, {
@@ -387,7 +303,7 @@ class WorkflowValidator {
             } else if (op == WorkflowImageProcessOperation.layers) {
               var requiresSubjects = subjects.isNotEmpty;
               if (models != null && channels != null) {
-                final model = _resolveModel(node, models);
+                final model = resolveWorkflowModel(node, models);
                 final channel = model == null
                     ? null
                     : channels.cast<LLMChannel?>().firstWhere(
@@ -450,7 +366,7 @@ class WorkflowValidator {
       }
       return;
     }
-    final model = _resolveModel(node, models);
+    final model = resolveWorkflowModel(node, models);
     if (model == null) {
       issues.add(
         WorkflowValidationIssue(code: WorkflowValidationCode.missingModel, nodeId: node.id),
@@ -500,20 +416,6 @@ class WorkflowValidator {
         );
       }
     }
-  }
-
-  static LLMModel? _resolveModel(WorkflowNode node, List<LLMModel> models) {
-    if (node.modelDbId != null) {
-      for (final m in models) {
-        if (m.id == node.modelDbId) return m;
-      }
-    }
-    if (node.modelIdFallback.isNotEmpty) {
-      for (final m in models) {
-        if (m.modelId == node.modelIdFallback) return m;
-      }
-    }
-    return null;
   }
 
   /// Returns true if adding an edge from [sourceNodeId] to [targetNodeId]

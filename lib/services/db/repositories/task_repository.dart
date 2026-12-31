@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../../../models/task_item.dart';
+import '../../../models/workflow/workflow_run.dart';
 import '../database_service.dart';
 import 'cookie_repository.dart';
 
@@ -30,7 +31,18 @@ class TaskRepository {
   Future<void> saveTask(TaskItem task) {
     final row = task.toMap();
     row['parameters'] = CookieRepository.withoutCookies(row['parameters'] as String);
+    // Both snapshots must be taken before awaiting the database. The queue
+    // publishes a workflow checkpoint only once this transaction commits.
+    final run = task.workflowRun;
+    if (run != null) return _insertCheckpoint(row, run.toRow());
     return _insertTask(row);
+  }
+
+  Future<void> _insertCheckpoint(Map<String, dynamic> row, Map<String, dynamic> run) async {
+    await (await _db).transaction((txn) async {
+      await txn.insert('workflow_runs', run, conflictAlgorithm: ConflictAlgorithm.replace);
+      await txn.insert('tasks', row, conflictAlgorithm: ConflictAlgorithm.replace);
+    });
   }
 
   Future<void> _insertTask(Map<String, dynamic> row) async {
@@ -176,57 +188,96 @@ class TaskRepository {
     await db.update('tasks', {
       'status': 'pending',
     }, where: "type = 'imageDecomposition' AND status = 'processing'");
-    await _failInterruptedWorkflowRuns(db);
-    await db.update(
-      'tasks',
-      {
-        'status': 'failed',
-        'task_error': '{"code":"interrupted","message":"Application stopped during generation. The provider may have charged for this request.","retrySafe":false}',
-      },
-      where: 'status = ?',
-      whereArgs: ['processing'],
-    );
+    await db.transaction((txn) async {
+      await _recoverWorkflowRuns(txn);
+      await txn.update(
+        'tasks',
+        {
+          'status': 'failed',
+          'task_error': '{"code":"interrupted","message":"Application stopped during generation. The provider may have charged for this request.","retrySafe":false}',
+        },
+        where: 'status = ?',
+        whereArgs: ['processing'],
+      );
+    });
     await _failOrphanedWorkflowRuns(db);
   }
 
-  Future<void> _failInterruptedWorkflowRuns(Database db) async {
+  static WorkflowRunDocument? _readCheckpoint(Map<String, Object?> row) {
+    try {
+      final json = jsonDecode(row['run_json'] as String);
+      if (json is! Map<String, dynamic> || json['status'] != row['status']) return null;
+      final run = WorkflowRunDocument.fromJson(json);
+      if (run.runId == row['id'] && run.status.name == row['status']) return run;
+    } on Object {
+      // A corrupt legacy run may not make a queued task eligible to execute.
+    }
+    return null;
+  }
+
+  /// Older builds saved the run first, then the queue row. Never replay a
+  /// pending task when the other copy already advanced (especially cancelled).
+  Future<void> _recoverWorkflowRuns(Transaction db) async {
     const interruptedMsg = 'Application stopped during workflow execution.';
     final nowIso = DateTime.now().toIso8601String();
     final rows = await db.query(
       'tasks',
-      columns: ['id', 'parameters'],
-      where: "type = 'workflowRun' AND status = 'processing'",
+      columns: ['id', 'type', 'status', 'parameters'],
+      where: "type = 'workflowRun' AND status IN ('processing', 'pending', 'awaitingRemote')",
     );
     for (final row in rows) {
-      final rawParams = row['parameters'];
-      if (rawParams is! String || rawParams.isEmpty) continue;
-      try {
-        final params = jsonDecode(rawParams);
-        if (params is! Map) continue;
-        final rawRun = params['workflowRun'];
-        if (rawRun is! Map) continue;
-        final failedRun = _markRunMapFailed(
-          Map<String, dynamic>.from(rawRun),
-          nowIso: nowIso,
-          message: interruptedMsg,
-        );
-        params['workflowRun'] = failedRun;
-        await db.update(
-          'tasks',
-          {'parameters': jsonEncode(params)},
-          where: 'id = ?',
-          whereArgs: [row['id']],
-        );
-        final runId = failedRun['runId']?.toString();
-        if (runId != null && runId.isNotEmpty) {
+      final task = TaskItem.fromMap(row);
+      final run = task.workflowRun;
+      final matches = run == null
+          ? const <Map<String, Object?>>[]
+          : await db.query(
+              'workflow_runs',
+              where: 'id = ? AND (task_id = ? OR task_id IS NULL)',
+              whereArgs: [run.runId, task.id],
+            );
+      final saved = matches.isEmpty ? null : _readCheckpoint(matches.single);
+      final expected = task.status == TaskStatus.pending
+          ? WorkflowRunStatus.pending
+          : WorkflowRunStatus.pausedForReview;
+      if (task.status != TaskStatus.processing &&
+          run?.status == expected &&
+          saved?.status == expected) {
+        continue;
+      }
+      // A committed terminal checkpoint takes precedence over an older task.
+      final terminal = switch (saved?.status) {
+        WorkflowRunStatus.completed || WorkflowRunStatus.partialFailed => TaskStatus.completed,
+        WorkflowRunStatus.cancelled => TaskStatus.cancelled,
+        WorkflowRunStatus.failed => TaskStatus.failed,
+        _ => null,
+      };
+      final source = saved ?? run;
+      if (source != null) {
+        final recovered = terminal != null
+            ? source.toJson()
+            : _markRunMapFailed(source.toJson(), nowIso: nowIso, message: interruptedMsg);
+        task.parameters[WorkflowRunDocument.taskKey] = recovered;
+        if (terminal == null && matches.isNotEmpty) {
           await db.update(
             'workflow_runs',
-            {'status': 'failed', 'run_json': jsonEncode(failedRun), 'updated_at': nowIso},
+            {'status': 'failed', 'run_json': jsonEncode(recovered), 'updated_at': nowIso},
             where: 'id = ?',
-            whereArgs: [runId],
+            whereArgs: [source.runId],
           );
         }
-      } catch (_) {}
+      }
+      task.status = terminal ?? TaskStatus.failed;
+      task.endTime = source?.finishedAt ?? DateTime.now();
+      if (task.status == TaskStatus.failed) {
+        task.error = {'code': 'interrupted', 'message': interruptedMsg, 'retrySafe': false};
+      }
+      final updated = {
+        'status': task.status.name,
+        'end_time': task.endTime!.toIso8601String(),
+        'task_error': task.error == null ? null : jsonEncode(task.error),
+        'parameters': CookieRepository.withoutCookies(jsonEncode(task.parameters)),
+      };
+      await db.update('tasks', updated, where: 'id = ?', whereArgs: [task.id]);
     }
   }
 

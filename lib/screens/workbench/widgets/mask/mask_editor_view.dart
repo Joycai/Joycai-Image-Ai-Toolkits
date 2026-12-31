@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import '../../../../core/app_theme.dart';
 import '../../../../core/design_tokens.dart';
 import '../../../../core/responsive.dart';
+import '../../../../core/workbench_tab.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../../state/app_state.dart';
 import '../../../../state/workbench_ui_state.dart';
@@ -185,7 +186,8 @@ class _MaskEditorViewState extends State<MaskEditorView> {
         title: l10n.noImagesSelected,
         body: l10n.maskEmptyDesc,
         actionLabel: l10n.goToGallery,
-        onAction: () => Provider.of<AppState>(context, listen: false).setWorkbenchTab(0),
+        onAction: () =>
+            Provider.of<AppState>(context, listen: false).setWorkbenchTab(WorkbenchTab.image),
       );
     }
     if (_isLoading) {

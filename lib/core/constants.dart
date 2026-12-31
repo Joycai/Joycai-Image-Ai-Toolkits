@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'theme_accent.dart';
+import 'workbench_tab.dart';
 
 // Image-generation aspect-ratio / resolution options are now described
 // declaratively per model family in `services/llm/model_capabilities.dart`,
@@ -37,9 +38,9 @@ enum ModelTag {
 class AppConstants {
   // UI Defaults
   static const int maxConcurrency = 8;
-  static const int workbenchTabCount = 7;
+  static const int workbenchTabCount = WorkbenchTab.count;
   // New tabs append persisted IDs; the toolbar controls their visual order.
-  static const int workbenchImageProcessingTab = 6;
+  static const int workbenchImageProcessingTab = WorkbenchTab.imageProcessing;
 
   // Padding, radius, opacity and font-size constants used to live here and
   // had no call sites at all — the app measured itself in literals instead.

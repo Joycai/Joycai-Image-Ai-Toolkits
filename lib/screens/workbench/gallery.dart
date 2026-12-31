@@ -24,13 +24,13 @@ import '../../widgets/dialogs/file_rename_dialog.dart';
 import '../../widgets/drag/app_drop_zone.dart';
 import '../../widgets/files/folder_group_header.dart';
 import '../../widgets/files/folder_outline_bar.dart';
+import '../../widgets/media/media_preview_dialog.dart';
 import '../../widgets/ui/app_snackbar.dart';
 import '../../widgets/ui/focus_pane.dart';
 import '../../widgets/ui/listenable_selector.dart';
 import 'widgets/gallery/gallery_file_actions.dart';
 import 'widgets/gallery/image_card.dart';
 import 'widgets/gallery/permission_placeholder.dart';
-import 'widgets/preview/media_preview_dialog.dart';
 import 'widgets/workbench_glass_toolbar.dart';
 import 'workbench_layout.dart';
 
@@ -303,8 +303,8 @@ class _GalleryState extends State<Gallery> {
   /// Where the outline bar's top edge sits: under the floating toolbar with
   /// 6 between them on a window, 10 under the phone's top bar.
   double _outlineTop(bool phone) => phone
-      ? WorkbenchGlassToolbar.phoneHeight + AppSpace.s10
-      : WorkbenchGlassToolbar.inset + WorkbenchGlassToolbar.height + AppSpace.s6;
+      ? WorkbenchToolbarMetrics.phoneHeight + AppSpace.s10
+      : WorkbenchToolbarMetrics.inset + WorkbenchToolbarMetrics.height + AppSpace.s6;
 
   Future<void> _jumpTo(int index) =>
       _outline.scrollTo(index, duration: AppMotion.sceneOf(context), curve: AppMotion.emphasized);
@@ -433,8 +433,8 @@ class _GalleryState extends State<Gallery> {
             // toolbar (a small float on a phone). Always mounted while the
             // view is grouped; it fades rather than pops (M2).
             Positioned(
-              left: WorkbenchGlassToolbar.inset,
-              right: phone ? null : WorkbenchGlassToolbar.inset,
+              left: WorkbenchToolbarMetrics.inset,
+              right: phone ? null : WorkbenchToolbarMetrics.inset,
               top: outlineTop,
               child: IgnorePointer(
                 ignoring: !showOutline,

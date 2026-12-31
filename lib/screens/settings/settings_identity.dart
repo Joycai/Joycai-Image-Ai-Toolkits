@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'settings_screen.dart';
+enum SettingsCategory { appearance, keyboard, connectivity, application, data, about }
 
 /// The glyph and plate colours of each settings category — `E1` 「分类图标块」.
 ///

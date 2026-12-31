@@ -12,9 +12,9 @@ import '../../../state/app_state.dart';
 import '../../../widgets/drag/app_drag_session.dart';
 import '../../../widgets/files/file_visuals.dart';
 import '../../../widgets/glass/glass_controls.dart' show measureGlassText;
+import '../../../widgets/media/media_preview_dialog.dart' show previewHeroTag;
+import '../../../widgets/media/video_thumbnail.dart';
 import '../../../widgets/ui/focus_pane.dart';
-import '../../workbench/widgets/preview/media_preview_dialog.dart' show previewHeroTag;
-import '../../workbench/widgets/preview/video_thumbnail.dart';
 import 'browser_drag_chip.dart';
 import 'browser_file_list_row.dart' show browserFileTypeColors;
 

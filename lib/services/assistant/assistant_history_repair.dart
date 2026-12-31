@@ -179,7 +179,9 @@ void _pairDanglingAskUser(
     );
     session._carryStaleMarker(owning, history[owner]);
     if (fallback != null) {
-      history.add(LLMMessage(role: LLMRole.user, content: fallback));
+      history.add(
+        LLMMessage(role: LLMRole.user, userOrigin: UserMessageOrigin.typed, content: fallback),
+      );
     }
   }
 }

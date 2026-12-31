@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'workflow_batch.dart';
 import 'workflow_edge.dart';
 import 'workflow_node.dart';
+import 'workflow_port.dart';
 
 /// Saved pan/zoom transform for a workflow canvas.
 class WorkflowViewport {
@@ -219,4 +220,30 @@ class WorkflowDocument {
       updatedAt: DateTime.tryParse(row['updated_at']?.toString() ?? '') ?? DateTime.now(),
     );
   }
+}
+
+/// Applies [row]'s variable overrides onto a copy of [base].
+///
+/// Only overrides non-empty values for `imageInput` (`imagePath`) and
+/// `textInput` (`text`). When [skipPauseForReview] is true, sets
+/// `pauseForReview: false` on every `llmPrompt` node.
+WorkflowDocument applyWorkflowBatchRow(
+  WorkflowDocument base,
+  WorkflowBatchRow row, {
+  bool skipPauseForReview = false,
+}) {
+  final nextNodes = [
+    for (final node in base.nodes)
+      if (node.type == WorkflowNodeType.imageInput &&
+          (row.values[node.id]?.trim().isNotEmpty ?? false))
+        node.withConfigPatch({'imagePath': row.values[node.id]!.trim()})
+      else if (node.type == WorkflowNodeType.textInput &&
+          (row.values[node.id]?.trim().isNotEmpty ?? false))
+        node.withConfigPatch({'text': row.values[node.id]!})
+      else if (skipPauseForReview && node.type == WorkflowNodeType.llmPrompt)
+        node.withConfigPatch({'pauseForReview': false})
+      else
+        node,
+  ];
+  return base.copyWith(nodes: nextNodes);
 }

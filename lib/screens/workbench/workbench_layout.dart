@@ -10,7 +10,18 @@ import '../../state/workbench_ui_state.dart';
 import '../../widgets/glass/app_glass.dart';
 import '../../widgets/glass/glass_controls.dart';
 import '../../widgets/ui/panel_resizer.dart';
-import 'widgets/workbench_glass_toolbar.dart';
+
+/// Geometry shared by the toolbar and the surfaces that reserve room for it.
+abstract final class WorkbenchToolbarMetrics {
+  static const double height = 44;
+  static const double inset = AppSpace.s10;
+
+  /// Space content under the floating bar leaves above itself.
+  static const double clearance = inset + height + inset;
+
+  /// The phone bar's own row height.
+  static const double phoneHeight = 56;
+}
 
 /// Narrowest the centre column is allowed to get. Below this the gallery
 /// cards stop being cards; the two side columns are what has to give.
@@ -337,7 +348,7 @@ class _WorkbenchLayoutState extends State<WorkbenchLayout> {
       leftInDrawer: leftInDrawer,
       rightInDrawer: rightInDrawer,
       canShowRightPanel: _canShowRight,
-      topClearance: widget.toolbarBuilder != null ? WorkbenchGlassToolbar.clearance : 0,
+      topClearance: widget.toolbarBuilder != null ? WorkbenchToolbarMetrics.clearance : 0,
       bottomClearance: widget.centerOverlay != null ? _overlayClearance : 0,
     );
 
@@ -350,7 +361,7 @@ class _WorkbenchLayoutState extends State<WorkbenchLayout> {
             child: widget.centerScrollsUnderToolbar || widget.toolbarBuilder == null
                 ? widget.centerContent
                 : Padding(
-                    padding: const EdgeInsets.only(top: WorkbenchGlassToolbar.clearance),
+                    padding: const EdgeInsets.only(top: WorkbenchToolbarMetrics.clearance),
                     child: widget.centerContent,
                   ),
           ),
@@ -380,9 +391,9 @@ class _WorkbenchLayoutState extends State<WorkbenchLayout> {
                     Positioned.fill(child: _buildColumns(context, panels, center)),
                     if (widget.toolbarBuilder != null)
                       Positioned(
-                        left: WorkbenchGlassToolbar.inset,
-                        right: WorkbenchGlassToolbar.inset,
-                        top: WorkbenchGlassToolbar.inset,
+                        left: WorkbenchToolbarMetrics.inset,
+                        right: WorkbenchToolbarMetrics.inset,
+                        top: WorkbenchToolbarMetrics.inset,
                         child: widget.toolbarBuilder!(false),
                       ),
                   ],
@@ -418,7 +429,7 @@ class _WorkbenchLayoutState extends State<WorkbenchLayout> {
   Widget _underToolbar(Widget child) => widget.toolbarBuilder == null
       ? child
       : Padding(
-          padding: const EdgeInsets.only(top: WorkbenchGlassToolbar.clearance),
+          padding: const EdgeInsets.only(top: WorkbenchToolbarMetrics.clearance),
           child: child,
         );
 
@@ -550,7 +561,7 @@ class _WorkbenchLayoutState extends State<WorkbenchLayout> {
       leftInDrawer: _hasLeft,
       rightInDrawer: false,
       canShowRightPanel: _canShowRight,
-      topClearance: widget.toolbarBuilder != null ? WorkbenchGlassToolbar.phoneHeight : 0,
+      topClearance: widget.toolbarBuilder != null ? WorkbenchToolbarMetrics.phoneHeight : 0,
       bottomClearance: widget.centerOverlay != null ? _overlayClearance : 0,
       rightSheetOpener: _hasRight ? _openRightSheet : null,
     );
@@ -588,7 +599,7 @@ class _WorkbenchLayoutState extends State<WorkbenchLayout> {
                                 ? widget.centerContent
                                 : Padding(
                                     padding: const EdgeInsets.only(
-                                      top: WorkbenchGlassToolbar.phoneHeight,
+                                      top: WorkbenchToolbarMetrics.phoneHeight,
                                     ),
                                     child: widget.centerContent,
                                   ),

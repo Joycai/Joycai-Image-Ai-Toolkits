@@ -3,7 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../state/app_state.dart';
-import '../../widgets/ui/app_snackbar.dart';
+import '../ui/app_snackbar.dart';
 
 /// Shared presentation for all result-to-workbench entrances. Route choice and
 /// source ownership stay in AppState; no entry silently chooses a paid model.

@@ -72,7 +72,7 @@ extension _UsageRecording on LLMService {
     // *Images* API (`input_tokens`) — gpt-image-1 reports only the third, so
     // reading the first two alone recorded every image generation as zero
     // tokens and only request-billed channels came out right.
-    final promptTokens = _asTokenCount(
+    final promptTokens = LLMUsagePolicy.asTokenCount(
       metadata['promptTokenCount'] ?? metadata['prompt_tokens'] ?? metadata['input_tokens'],
     );
     final outputTokens = LLMService.outputTokensOf(metadata);
@@ -167,16 +167,7 @@ extension _UsageRecording on LLMService {
         metadata['cachedContentTokenCount'] ??
         metadata['cache_read_input_tokens'] ??
         (details is Map ? details['cached_tokens'] : null);
-    return _asTokenCount(raw).clamp(0, promptTokens);
-  }
-
-  /// Token counts arrive as int, double or String depending on provider and
-  /// transport; anything unparseable counts as zero.
-  int _asTokenCount(dynamic value) {
-    final count = value is num && value.isFinite
-        ? value.toInt()
-        : (value is String ? int.tryParse(value) : null);
-    return (count == null || count < 0) ? 0 : count;
+    return LLMUsagePolicy.asTokenCount(raw).clamp(0, promptTokens);
   }
 }
 
@@ -184,10 +175,3 @@ String _missingUsageWarning(LLMModelConfig config) =>
     'The provider reported no token usage for ${config.modelId} on a '
     'token-billed channel; this request is recorded as 0 tokens although '
     'it was probably billed; accounting is incomplete.';
-
-int _asTokenCountStatic(dynamic value) {
-  final count = value is num && value.isFinite
-      ? value.toInt()
-      : (value is String ? int.tryParse(value) : null);
-  return (count == null || count < 0) ? 0 : count;
-}

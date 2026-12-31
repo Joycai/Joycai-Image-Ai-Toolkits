@@ -10,6 +10,7 @@ import '../../../../core/design_tokens.dart';
 import '../../../../core/responsive.dart';
 import '../../../../core/thumbnail_decode.dart';
 import '../../../../core/thumbnail_fit.dart';
+import '../../../../core/workbench_tab.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../../models/app_image.dart';
 import '../../../../services/db/repositories/image_layer_repository.dart';
@@ -21,9 +22,9 @@ import '../../../../widgets/drag/app_drag_follower.dart';
 import '../../../../widgets/drag/app_drag_session.dart';
 import '../../../../widgets/files/file_visuals.dart';
 import '../../../../widgets/glass/app_glass.dart';
+import '../../../../widgets/media/media_preview_dialog.dart' show previewHeroTag;
 import '../../../../widgets/ui/focus_pane.dart';
 import '../layers/layer_canvas_page.dart';
-import '../preview/media_preview_dialog.dart' show previewHeroTag;
 import 'gallery_file_actions.dart';
 import 'image_card_context_menu.dart';
 
@@ -714,13 +715,13 @@ class _ImageCardState extends State<ImageCard> {
     final appState = Provider.of<AppState>(context, listen: false);
     final workbenchUIState = Provider.of<WorkbenchUIState>(context, listen: false);
     workbenchUIState.setMaskEditorSourceImage(widget.imageFile);
-    appState.setWorkbenchTab(2); // Mask Editor
+    appState.setWorkbenchTab(WorkbenchTab.mask); // Mask Editor
   }
 
   void _handleCrop(BuildContext context) {
     final appState = Provider.of<AppState>(context, listen: false);
     final workbenchUIState = Provider.of<WorkbenchUIState>(context, listen: false);
     workbenchUIState.setCropResizeSourceImage(widget.imageFile);
-    appState.setWorkbenchTab(3); // Crop Tab
+    appState.setWorkbenchTab(WorkbenchTab.crop); // Crop Tab
   }
 }

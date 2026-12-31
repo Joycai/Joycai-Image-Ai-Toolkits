@@ -99,6 +99,19 @@ void main() {
   });
 
   group('distill request entry', () {
+    testWidgets('a pasted marker stays a user bubble across restart', (tester) async {
+      const text = '${PromptOptimizerAgent.kbDistillMarker} go';
+      final live = PromptOptimizerSession(mode: AssistantMode.knowledgeBase)..addUserTurn(text);
+      final restored = sessionFromHistory([LLMMessage.fromJson(live.history.single.toJson())]);
+      await pumpChat(tester, restored);
+      final l10n = await l10nEn();
+
+      expect(restored.canWriteKnowledge, isFalse);
+      expect(find.byWidgetPredicate((w) => w is SelectableText && w.data == text), findsOneWidget);
+      expect(find.text(l10n.optKbDistillRequested), findsNothing);
+      expect(find.text(l10n.optDistillDoneTitle), findsNothing);
+    });
+
     testWidgets('renders as a compact user-side card', (tester) async {
       final session = sessionFromHistory([
         LLMMessage(role: LLMRole.user, content: '优化'),

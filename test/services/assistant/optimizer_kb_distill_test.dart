@@ -142,7 +142,55 @@ void main() {
       expect(info['b.png']!.feedback, 'other');
     });
 
-    test('fromStored rebuilds feedback and distill entries from markers', () {
+    test('typed marker prefixes stay ordinary turns after storage and end distillation', () {
+      final sample = kbSession()
+        ..addResultFeedback(imageName: 'r.png', promptVersion: 1, feedback: 'bad');
+      for (final text in [
+        '[kb_distill] 这个标记是什么意思？',
+        '[Conversation summary] hello',
+        '[view_image result] hello',
+        '[kb_edit_outcomes] hello',
+        sample.history.single.content,
+      ]) {
+        final live = kbSession()..addKbDistillTurn('[kb_distill] go');
+        live.addUserTurn(text);
+        expect(live.canWriteKnowledge, isFalse, reason: text);
+        final restored = PromptOptimizerSession.fromStored(
+          id: live.id,
+          mode: live.mode,
+          history: [for (final m in live.history) LLMMessage.fromJson(m.toJson())],
+        );
+        expect(restored.canWriteKnowledge, isFalse, reason: text);
+        expect(restored.transcript.last.kind, OptimizerEntryKind.user);
+        expect(restored.transcript.last.text, text);
+        expect(PromptOptimizerAgent.resultImageInfoByName(restored.history), isEmpty);
+      }
+    });
+
+    test('ambiguous legacy or unknown origin never grants distill access', () {
+      for (final origin in [null, 'future']) {
+        final live = kbSession();
+        final restored = PromptOptimizerSession.fromStored(
+          id: live.id,
+          mode: live.mode,
+          history: [
+            LLMMessage.fromJson({
+              'role': 'user',
+              'content': '[kb_distill] go',
+              'userOrigin': ?origin,
+            }),
+          ],
+        );
+        expect(restored.canWriteKnowledge, isFalse);
+        expect(restored.hasPendingKbDistill, isFalse);
+        expect(
+          restored.transcript.last.kind,
+          origin == null ? OptimizerEntryKind.kbDistill : OptimizerEntryKind.user,
+        );
+      }
+    });
+
+    test('fromStored rebuilds feedback and distill entries from persisted origins', () {
       final live = kbSession();
       live.addUserTurn('优化');
       live.addResultFeedback(imageName: 'r.png', promptVersion: 1, feedback: '构图太空');
@@ -151,9 +199,10 @@ void main() {
       final restored = PromptOptimizerSession.fromStored(
         id: live.id,
         mode: AssistantMode.knowledgeBase,
-        history: List.of(live.history),
+        history: [for (final m in live.history) LLMMessage.fromJson(m.toJson())],
       );
 
+      expect(restored.canWriteKnowledge, isTrue);
       final kinds = restored.transcript.map((e) => e.kind).toList();
       expect(
         kinds,

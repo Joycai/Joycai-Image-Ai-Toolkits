@@ -21,7 +21,6 @@ import '../../models/prompt.dart';
 import '../../models/task_item.dart';
 import '../../models/workflow/workflow_batch.dart';
 import '../../models/workflow/workflow_graph.dart';
-import '../../models/workflow/workflow_node.dart';
 import '../../models/workflow/workflow_port.dart';
 import '../../models/workflow/workflow_run.dart';
 import '../assistant/knowledge_base_service.dart';
@@ -53,6 +52,10 @@ import '../media/image_processing_workspace_service.dart';
 import '../media/layer_quality_validator.dart';
 import '../media/web_scraper_service.dart';
 import '../privacy/ai_consent_service.dart';
+import '../workflow/execution/workflow_batch_executor.dart';
+import '../workflow/execution/workflow_dag_executor.dart';
+import '../workflow/execution/workflow_execution_context.dart';
+import '../workflow/execution/workflow_run_reducer.dart';
 import '../workflow/workflow_node_runner.dart';
 import '../workflow/workflow_signature.dart';
 import '../workflow/workflow_validator.dart';
@@ -81,6 +84,7 @@ class TaskQueueService extends ChangeNotifier {
   final Set<String> _batchCancels = {};
   Future<void> _decompositionSerial = Future.value();
   final _taskRuns = <String, _TaskRun>{};
+  final _cancellingWorkflows = <String>{};
   final _taskActions = <String, Future<void>>{};
   final _taskRetries = <String, Future<void>>{};
   DateTime? _lastBatchSubmit;
@@ -457,15 +461,20 @@ class TaskQueueService extends ChangeNotifier {
       await _cancelBatchTask(task);
       return;
     }
-    if (task.type == TaskType.workflowRun &&
-        (task.status == TaskStatus.awaitingRemote || task.status == TaskStatus.pending)) {
+    if (task.type == TaskType.workflowRun && !task.isTerminal) {
       final activeRun = _taskRuns[taskId];
       if (activeRun != null) {
-        activeRun.cancelled = true;
+        if (!activeRun.finishing) activeRun.cancelled = true;
         await activeRun.done.future;
+        if (activeRun.cancellationError case final error?) throw error;
       }
       if (!task.isTerminal) {
-        await _cancelPausedWorkflowTask(task);
+        _cancellingWorkflows.add(task.id);
+        try {
+          await _cancelWorkflowTask(task);
+        } finally {
+          _cancellingWorkflows.remove(task.id);
+        }
       }
       return;
     }
@@ -573,9 +582,6 @@ class TaskQueueService extends ChangeNotifier {
     prepare(pending);
     _prepareRequeue(pending);
     await _db.saveTask(pending);
-    if (pending.type == TaskType.workflowRun && pending.workflowRun != null) {
-      await _db.saveWorkflowRun(pending.workflowRun!);
-    }
     task
       ..status = pending.status
       ..logs = pending.logs
@@ -648,7 +654,12 @@ class TaskQueueService extends ChangeNotifier {
   void _attemptNextExecution() {
     while (!_disposed && _runningCount < _concurrencyLimit) {
       final nextTask = _queue
-          .where((task) => task.status == TaskStatus.pending && !_taskRuns.containsKey(task.id))
+          .where(
+            (task) =>
+                task.status == TaskStatus.pending &&
+                !_taskRuns.containsKey(task.id) &&
+                !_cancellingWorkflows.contains(task.id),
+          )
           .firstOrNull;
       if (nextTask == null) return;
       final run = _TaskRun();
@@ -662,6 +673,28 @@ class TaskQueueService extends ChangeNotifier {
   }
 
   Future<void> _executeTask(TaskItem task, _TaskRun run) async {
+    try {
+      if (task.type == TaskType.workflowRun) {
+        await _executeWorkflowRunTask(task, run);
+      } else {
+        await _executeOrdinaryTask(task, run);
+      }
+    } finally {
+      _runningCount--;
+      _taskRuns.remove(task.id);
+      run.done.complete();
+      if (task.isBatch) {
+        if (task.canRefresh && task.batchState?['cancelRequested'] == true) {
+          unawaited(refreshBatchTask(task.id).catchError((Object _) {}));
+        }
+        _scheduleBatchPoll();
+      }
+      _notify();
+      _attemptNextExecution();
+    }
+  }
+
+  Future<void> _executeOrdinaryTask(TaskItem task, _TaskRun run) async {
     var succeeded = false;
     var batchCheckpointed = false;
     task.error = null;
@@ -679,19 +712,7 @@ class TaskQueueService extends ChangeNotifier {
       // A provider must never receive work still marked pending on disk: a
       // restart would otherwise resubmit a potentially billed request.
       await _db.saveTask(task);
-      if (run.cancelled || _disposed) {
-        if (run.cancelled && !_disposed && task.type == TaskType.workflowRun) {
-          final wfRun = task.workflowRun;
-          if (wfRun != null &&
-              (wfRun.status == WorkflowRunStatus.pending ||
-                  wfRun.status == WorkflowRunStatus.running ||
-                  wfRun.status == WorkflowRunStatus.pausedForReview)) {
-            final cancelledRun = _markWorkflowRunTerminal(wfRun, WorkflowRunStatus.cancelled);
-            await _persistWorkflowRun(task, cancelledRun);
-          }
-        }
-        return;
-      }
+      if (run.cancelled || _disposed) return;
       if (task.type == TaskType.imageProcess) {
         if (task.isBatch) {
           await _submitBatchTask(task);
@@ -709,12 +730,6 @@ class TaskQueueService extends ChangeNotifier {
         await _executeVideoGenerateTask(task);
       } else if (task.type == TaskType.imageDecomposition) {
         await _executeImageDecompositionTask(task);
-      } else if (task.type == TaskType.workflowRun) {
-        final paused = await _executeWorkflowRunTask(task);
-        if (paused) {
-          batchCheckpointed = true;
-          return;
-        }
       }
 
       succeeded = !run.cancelled && !_disposed;
@@ -755,72 +770,51 @@ class TaskQueueService extends ChangeNotifier {
       task.imagePreview = null;
       if (task.isTerminal) task.endTime ??= DateTime.now();
 
+      var saved = false;
       try {
-        var saved = false;
-        try {
-          if (succeeded) {
-            final isPartialWorkflow =
-                task.type == TaskType.workflowRun &&
-                task.workflowRun?.status == WorkflowRunStatus.partialFailed;
-            final completed = TaskItem.fromMap(task.toMap())
-              ..status = TaskStatus.completed
-              ..endTime = DateTime.now()
-              ..addLog(
-                isPartialWorkflow
-                    ? 'Workflow finished with partial failures.'
-                    : 'Task completed successfully.',
-              );
-            if (task.type == TaskType.imageDecomposition) _completeDecomposition(completed);
-            await _db.saveTask(completed);
-            task
-              ..status = completed.status
-              ..endTime = completed.endTime
-              ..logs = completed.logs;
-            task.parameters
-              ..clear()
-              ..addAll(completed.parameters);
-          } else if (!batchCheckpointed) {
-            await _db.saveTask(task);
-          }
-          saved = true;
-        } catch (error) {
-          if (!run.cancelled) {
-            task.status = task.isBatch && task.batchState?['settled'] != true
-                ? TaskStatus.awaitingRemote
-                : TaskStatus.failed;
-          }
-          if (task.isTerminal) task.endTime ??= DateTime.now();
-          task.error = taskFailure(error);
-          task.addLog('Could not save task state: $error');
+        if (succeeded) {
+          final completed = TaskItem.fromMap(task.toMap())
+            ..status = TaskStatus.completed
+            ..endTime = DateTime.now()
+            ..addLog('Task completed successfully.');
+          if (task.type == TaskType.imageDecomposition) _completeDecomposition(completed);
+          await _db.saveTask(completed);
+          task
+            ..status = completed.status
+            ..endTime = completed.endTime
+            ..logs = completed.logs;
+          task.parameters
+            ..clear()
+            ..addAll(completed.parameters);
+        } else if (!batchCheckpointed) {
+          await _db.saveTask(task);
+        }
+        saved = true;
+      } catch (error) {
+        if (!run.cancelled) {
+          task.status = task.isBatch && task.batchState?['settled'] != true
+              ? TaskStatus.awaitingRemote
+              : TaskStatus.failed;
+        }
+        if (task.isTerminal) task.endTime ??= DateTime.now();
+        task.error = taskFailure(error);
+        task.addLog('Could not save task state: $error');
+        _emit(task.id, TaskEventType.statusChanged, task.status);
+        _emit(task.id, TaskEventType.error, error.toString());
+      }
+      if (saved && task.isTerminal) {
+        if (succeeded) {
           _emit(task.id, TaskEventType.statusChanged, task.status);
-          _emit(task.id, TaskEventType.error, error.toString());
-        }
-        if (saved && task.isTerminal) {
-          if (succeeded) {
-            _emit(task.id, TaskEventType.statusChanged, task.status);
-            _reportTaskCompletion(task);
-            if (task.modelDbId case final id? when task.type != TaskType.imageDecomposition) {
-              unawaited(
-                _handleEstimationCheckpoint(id).catchError((Object error) {
-                  debugPrint('Could not save task timing for model $id: $error');
-                }),
-              );
-            }
+          _reportTaskCompletion(task);
+          if (task.modelDbId case final id? when task.type != TaskType.imageDecomposition) {
+            unawaited(
+              _handleEstimationCheckpoint(id).catchError((Object error) {
+                debugPrint('Could not save task timing for model $id: $error');
+              }),
+            );
           }
-          if (!_disposed) onTaskFinished?.call(task);
         }
-      } finally {
-        _runningCount--;
-        _taskRuns.remove(task.id);
-        run.done.complete();
-        if (task.isBatch) {
-          if (task.canRefresh && task.batchState?['cancelRequested'] == true) {
-            unawaited(refreshBatchTask(task.id).catchError((Object _) {}));
-          }
-          _scheduleBatchPoll();
-        }
-        _notify();
-        _attemptNextExecution();
+        if (!_disposed) onTaskFinished?.call(task);
       }
     }
   }
@@ -927,6 +921,7 @@ class TaskQueueService extends ChangeNotifier {
 }
 
 class _TaskRun {
+  Object? cancellationError;
   final done = Completer<void>();
   bool cancelled = false;
   bool finishing = false;

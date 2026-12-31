@@ -5,10 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
-import '../../../../core/constants.dart';
-import '../../../../core/design_tokens.dart';
-import '../../../../l10n/app_localizations.dart';
-import '../../../../widgets/ui/app_control_label.dart';
+import '../../core/constants.dart';
+import '../../core/design_tokens.dart';
+import '../../l10n/app_localizations.dart';
+import '../ui/app_control_label.dart';
 import 'preview_handler.dart';
 import 'video_thumbnail.dart';
 

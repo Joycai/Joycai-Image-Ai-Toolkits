@@ -9,7 +9,6 @@ import '../../core/file_utils.dart';
 import '../../core/image_magic.dart';
 import '../../models/image_layer.dart';
 import '../../models/image_processing.dart';
-import '../../models/llm_model.dart';
 import '../../models/prompt.dart';
 import '../../models/workflow/workflow_node.dart';
 import '../../models/workflow/workflow_port.dart';
@@ -30,7 +29,8 @@ import '../llm/llm_types.dart';
 import '../llm/model_routes.dart';
 import '../llm/output_spec.dart' show reportedCostOf;
 import '../media/image_processing_workspace_service.dart' as ws_ip;
-import 'workflow_validator.dart';
+import 'workflow_model_resolver.dart';
+import 'workflow_process_policy.dart';
 
 class WorkflowLlmResult {
   const WorkflowLlmResult({required this.text, this.modelLabel = '', this.reportedCost});
@@ -85,7 +85,7 @@ class WorkflowNodeRunner {
     required void Function(String chunk) onTextChunk,
     required void Function(String message) onLog,
   }) async {
-    final model = await _resolveModel(node);
+    final model = resolveWorkflowModel(node, await _db.getModels());
     if (model == null || model.id == null) {
       throw StateError('No model configured for LLM node "${node.title}".');
     }
@@ -262,7 +262,7 @@ class WorkflowNodeRunner {
     required void Function(File file) onImageSaved,
     required void Function(String message) onLog,
   }) async {
-    final model = await _resolveModel(node);
+    final model = resolveWorkflowModel(node, await _db.getModels());
     if (model == null || model.id == null) {
       throw StateError('No model configured for image node "${node.title}".');
     }
@@ -390,7 +390,7 @@ class WorkflowNodeRunner {
     required void Function(File file) onImageSaved,
     required void Function(String message) onLog,
   }) async {
-    final model = await _resolveModel(node);
+    final model = resolveWorkflowModel(node, await _db.getModels());
     if (model == null || model.id == null) {
       throw StateError('No model configured for image process node "${node.title}".');
     }
@@ -405,7 +405,7 @@ class WorkflowNodeRunner {
 
     final operation = node.processOperation;
     final profile = await GenerationProfileStore.read(_db, model.id);
-    if (!WorkflowValidator.supportsImageProcessOperation(
+    if (!WorkflowProcessPolicy.supportsImageProcessOperation(
       model: model,
       channel: channel,
       operation: operation,
@@ -439,7 +439,7 @@ class WorkflowNodeRunner {
       return saved;
     }
 
-    final usesNb3 = WorkflowValidator.imageProcessUsesNb3Workspace(
+    final usesNb3 = WorkflowProcessPolicy.imageProcessUsesNb3Workspace(
       model: model,
       channel: channel,
       operation: operation,
@@ -497,7 +497,10 @@ class WorkflowNodeRunner {
         targets = [ImageProcessingTarget(slot: 0, subject: subject)];
         correction = node.processCorrection.trim();
       } else if (operation == WorkflowImageProcessOperation.segment) {
-        final subjects = WorkflowValidator.parseProcessSubjects(node.processSubjects, instruction);
+        final subjects = WorkflowProcessPolicy.parseProcessSubjects(
+          node.processSubjects,
+          instruction,
+        );
         if (subjects.length < 2 || subjects.length > 8) {
           throw StateError('Segmentation requires between 2 and 8 subjects.');
         }
@@ -507,7 +510,10 @@ class WorkflowNodeRunner {
         ];
         correction = node.processCorrection.trim();
       } else {
-        final subjects = WorkflowValidator.parseProcessSubjects(node.processSubjects, instruction);
+        final subjects = WorkflowProcessPolicy.parseProcessSubjects(
+          node.processSubjects,
+          instruction,
+        );
         if (subjects.length < 3 || subjects.length > 6) {
           throw StateError('Layer decomposition requires between 3 and 6 subjects.');
         }
@@ -700,21 +706,6 @@ class WorkflowNodeRunner {
       layerSetId: layerSetId,
       itemLabels: itemLabels,
     );
-  }
-
-  Future<LLMModel?> _resolveModel(WorkflowNode node) async {
-    final models = await _db.getModels();
-    if (node.modelDbId != null) {
-      for (final m in models) {
-        if (m.id == node.modelDbId) return m;
-      }
-    }
-    if (node.modelIdFallback.isNotEmpty) {
-      for (final m in models) {
-        if (m.modelId == node.modelIdFallback) return m;
-      }
-    }
-    return null;
   }
 
   Future<String> _resolveOutputDir(String? requested) async {

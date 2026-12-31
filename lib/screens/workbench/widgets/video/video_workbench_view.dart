@@ -13,11 +13,11 @@ import '../../../../core/responsive.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../../state/workbench_ui_state.dart';
 import '../../../../widgets/glass/glass_controls.dart';
+import '../../../../widgets/media/video_task_actions.dart';
 import '../../../../widgets/ui/app_action_target.dart';
 import '../../../../widgets/ui/app_button.dart';
 import '../../../../widgets/ui/app_icon_button.dart';
 import '../../../../widgets/ui/app_menu_anchor.dart';
-import '../../video_task_actions.dart';
 
 /// The gap between the player panel and the gallery area's edges
 /// (`A2` 「与画廊间距 10」).

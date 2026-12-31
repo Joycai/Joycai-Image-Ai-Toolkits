@@ -222,7 +222,7 @@ extension _AssistantActions on _WorkbenchScreenState {
         ? null
         : AppliedAssistantPrompt(sessionId: session.id, version: version, text: prompt);
     _appState!.updateWorkbenchConfig(prompt: prompt);
-    _appState!.setWorkbenchTab(0);
+    _appState!.setWorkbenchTab(WorkbenchTab.image);
     AppSnackBar.info(context, AppLocalizations.of(context)!.promptApplied);
   }
 }

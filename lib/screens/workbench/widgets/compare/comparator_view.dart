@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/app_theme.dart';
 import '../../../../core/design_tokens.dart';
+import '../../../../core/workbench_tab.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../../services/media/image_metadata_service.dart';
 import '../../../../state/app_state.dart';
@@ -78,7 +79,8 @@ class _ComparatorViewState extends State<ComparatorView> {
   /// Hands the user to the gallery — the comparator is filled from an image's
   /// context menu there, so this goes to the place that can do it rather than
   /// opening a second, parallel picker.
-  void _openLibrary() => Provider.of<AppState>(context, listen: false).setWorkbenchTab(0);
+  void _openLibrary() =>
+      Provider.of<AppState>(context, listen: false).setWorkbenchTab(WorkbenchTab.image);
 
   @override
   void dispose() {

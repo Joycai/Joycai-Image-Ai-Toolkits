@@ -147,7 +147,10 @@ class _FrameDropTargetState extends State<_FrameDropTarget> {
 
                 void onTap() {
                   if (isMobile) {
-                    Provider.of<AppState>(context, listen: false).setWorkbenchTab(0);
+                    Provider.of<AppState>(
+                      context,
+                      listen: false,
+                    ).setWorkbenchTab(WorkbenchTab.image);
                   } else {
                     _pickFrame();
                   }

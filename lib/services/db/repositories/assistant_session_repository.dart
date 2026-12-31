@@ -6,7 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../../../core/image_magic.dart';
-import '../../assistant/prompt_optimizer_agent.dart';
+import '../../../models/assistant_mode.dart';
 import '../../files/persistent_media_service.dart';
 import '../../llm/llm_types.dart';
 import '../database_service.dart';

@@ -227,6 +227,9 @@ class CharacterLandmarks {
   };
 }
 
+/// Preprocessing the source, when requested, occupies a separate slot.
+const maxEnabledCharacterParts = 16;
+
 class CharacterPartDraft {
   const CharacterPartDraft({
     this.id,

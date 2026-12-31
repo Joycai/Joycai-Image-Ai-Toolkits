@@ -11,7 +11,6 @@ import '../../../l10n/app_localizations.dart';
 import '../../../models/app_image.dart';
 import '../../../models/workflow/workflow_port.dart';
 import '../../../services/workflow/workflow_templates.dart';
-import '../../../services/workflow/workflow_validator.dart';
 import '../../../state/app_state.dart';
 import '../../../state/gallery_state.dart';
 import '../../../state/workflow_state.dart';
@@ -160,23 +159,10 @@ class _NodesTab extends StatelessWidget {
                         config['modelIdFallback'] = img.modelId;
                       }
                     } else if (type == WorkflowNodeType.imageProcess) {
-                      config['operation'] = WorkflowImageProcessOperation.cutout.name;
-                      config['imageSize'] = '2K';
-                      for (final model in appState.imageModels) {
-                        final ch = appState.allChannels
-                            .where((c) => c.id == model.channelId)
-                            .firstOrNull;
-                        if (ch == null) continue;
-                        if (WorkflowValidator.supportsImageProcessOperation(
-                          model: model,
-                          channel: ch,
-                          operation: WorkflowImageProcessOperation.cutout,
-                          generationProfile: appState.generationProfileFor(model.id),
-                        )) {
-                          config['modelDbId'] = model.id;
-                          config['modelIdFallback'] = model.modelId;
-                          break;
-                        }
+                      final model = resolveWorkflowProcessModels(appState).firstOrNull;
+                      if (model != null) {
+                        config['modelDbId'] = model.id;
+                        config['modelIdFallback'] = model.modelId;
                       }
                     }
                     workflowState.addNode(

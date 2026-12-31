@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import '../../../../core/app_theme.dart';
 import '../../../../core/design_tokens.dart';
 import '../../../../core/responsive.dart';
+import '../../../../core/workbench_tab.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../../services/media/image_metadata_service.dart';
 import '../../../../services/media/image_processing_service.dart';
@@ -315,7 +316,8 @@ class _CropResizeViewState extends State<CropResizeView> {
           AppButton(
             label: l10n.goToGallery,
             variant: AppButtonVariant.text,
-            onPressed: () => Provider.of<AppState>(context, listen: false).setWorkbenchTab(0),
+            onPressed: () =>
+                Provider.of<AppState>(context, listen: false).setWorkbenchTab(WorkbenchTab.image),
           ),
         ],
       ),

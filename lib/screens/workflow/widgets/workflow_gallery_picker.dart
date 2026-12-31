@@ -10,26 +10,21 @@ import '../../../core/app_theme.dart';
 import '../../../core/constants.dart';
 import '../../../core/design_tokens.dart';
 import '../../../core/responsive.dart';
-import '../../../core/thumbnail_decode.dart';
 import '../../../core/thumbnail_fit.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../models/app_image.dart';
 import '../../../services/files/directory_access_service.dart';
-import '../../../services/media/image_metadata_service.dart';
 import '../../../state/app_state.dart';
 import '../../../state/gallery_state.dart';
-import '../../../widgets/files/file_visuals.dart';
-import '../../../widgets/files/folder_group_header.dart';
 import '../../../widgets/ui/app_action_target.dart';
 import '../../../widgets/ui/app_button.dart';
 import '../../../widgets/ui/app_dialog.dart';
-import '../../../widgets/ui/app_empty_state.dart';
 import '../../../widgets/ui/app_search_field.dart';
-import '../../../widgets/ui/app_section_label.dart';
 import '../../../widgets/ui/app_segmented_control.dart';
 import '../../../widgets/ui/app_snackbar.dart';
-import '../../../widgets/ui/scroll_edge_fade.dart';
-import '../../workbench/widgets/preview/media_preview_dialog.dart';
+import 'workflow_gallery_grid.dart';
+import 'workflow_gallery_rail.dart';
+import 'workflow_gallery_selection.dart';
 
 /// Opens the Workbench-style Gallery Image Picker in single-select mode.
 ///
@@ -84,10 +79,6 @@ Future<List<String>?> _showPicker(
         _WorkflowGalleryPickerDialog(multiSelect: multiSelect, initialPaths: initialPaths),
   );
 }
-
-/// Which gallery collection the picker is currently browsing (kept local so
-/// [GalleryState.viewMode] in the Workbench is never mutated).
-enum _PickerSource { sources, results, workspace }
 
 typedef _PickerGalleryInputs = ({
   List<AppImage> sources,
@@ -193,11 +184,10 @@ class _WorkflowGalleryPickerContent extends StatefulWidget {
 class _WorkflowGalleryPickerContentState extends State<_WorkflowGalleryPickerContent> {
   final TextEditingController _searchCtrl = TextEditingController();
   String _searchQuery = '';
-  late _PickerSource _source;
+  late WorkflowGallerySource _source;
   String? _selectedFolder;
-  final List<String> _selectedPaths = [];
-  String? _lastTapPath;
-  DateTime? _lastTapAt;
+  late final WorkflowGallerySelection _selection;
+  List<String> get _selectedPaths => _selection.paths;
   bool _didPop = false;
 
   void _popWith(List<String>? result) {
@@ -217,25 +207,20 @@ class _WorkflowGalleryPickerContentState extends State<_WorkflowGalleryPickerCon
 
     final firstInitial = widget.initialPaths.where((p) => p.isNotEmpty).firstOrNull;
     if (firstInitial != null && results.any((img) => img.path == firstInitial)) {
-      _source = _PickerSource.results;
+      _source = WorkflowGallerySource.results;
     } else if (firstInitial != null && workspace.any((img) => img.path == firstInitial)) {
-      _source = _PickerSource.workspace;
+      _source = WorkflowGallerySource.workspace;
     } else if (sources.isNotEmpty) {
-      _source = _PickerSource.sources;
+      _source = WorkflowGallerySource.sources;
     } else if (results.isNotEmpty) {
-      _source = _PickerSource.results;
+      _source = WorkflowGallerySource.results;
     } else if (workspace.isNotEmpty) {
-      _source = _PickerSource.workspace;
+      _source = WorkflowGallerySource.workspace;
     } else {
-      _source = _PickerSource.sources;
+      _source = WorkflowGallerySource.sources;
     }
 
-    for (final path in widget.initialPaths) {
-      if (path.isNotEmpty && !_selectedPaths.contains(path)) {
-        _selectedPaths.add(path);
-        if (!widget.multiSelect) break;
-      }
-    }
+    _selection = WorkflowGallerySelection(widget.multiSelect, widget.initialPaths);
   }
 
   @override
@@ -244,43 +229,21 @@ class _WorkflowGalleryPickerContentState extends State<_WorkflowGalleryPickerCon
     super.dispose();
   }
 
-  void _setSource(_PickerSource next) {
-    if (_source == next && _selectedFolder == null) return;
+  void _setSource(WorkflowGallerySource next, [String? folder]) {
+    if (_source == next && _selectedFolder == folder) return;
     setState(() {
       _source = next;
-      _selectedFolder = null;
+      _selectedFolder = folder;
     });
   }
 
   void _toggleSelection(String path) {
-    if (!widget.multiSelect) {
-      final now = DateTime.now();
-      final isQuickRepeat =
-          _lastTapPath == path &&
-          _lastTapAt != null &&
-          now.difference(_lastTapAt!) < const Duration(milliseconds: 350) &&
-          _selectedPaths.length == 1 &&
-          _selectedPaths.first == path;
-      _lastTapPath = path;
-      _lastTapAt = now;
-      if (isQuickRepeat) {
-        _popWith([path]);
-        return;
-      }
+    final confirm = _selection.toggle(path, DateTime.now());
+    if (confirm) {
+      _popWith([path]);
+    } else {
+      setState(() {});
     }
-    setState(() {
-      if (widget.multiSelect) {
-        if (_selectedPaths.contains(path)) {
-          _selectedPaths.remove(path);
-        } else {
-          _selectedPaths.add(path);
-        }
-      } else {
-        _selectedPaths
-          ..clear()
-          ..add(path);
-      }
-    });
   }
 
   Future<void> _pickFromDisk() async {
@@ -319,11 +282,12 @@ class _WorkflowGalleryPickerContentState extends State<_WorkflowGalleryPickerCon
     }
   }
 
-  List<AppImage> _itemsForSource(_PickerGalleryInputs inputs, _PickerSource src) => switch (src) {
-    _PickerSource.sources => _imagesOnly(inputs.sources),
-    _PickerSource.results => _imagesOnly(inputs.results),
-    _PickerSource.workspace => _imagesOnly(inputs.workspace),
-  };
+  List<AppImage> _itemsForSource(_PickerGalleryInputs inputs, WorkflowGallerySource src) =>
+      switch (src) {
+        WorkflowGallerySource.sources => _imagesOnly(inputs.sources),
+        WorkflowGallerySource.results => _imagesOnly(inputs.results),
+        WorkflowGallerySource.workspace => _imagesOnly(inputs.workspace),
+      };
 
   List<AppImage> _filterItems(List<AppImage> items) {
     final q = _searchQuery.trim().toLowerCase();
@@ -354,9 +318,9 @@ class _WorkflowGalleryPickerContentState extends State<_WorkflowGalleryPickerCon
     final inputs = context.select<GalleryState, _PickerGalleryInputs>(_selectGalleryInputs);
     final thumbFit = context.select<AppState, ThumbnailFit>((s) => s.thumbnailFit);
 
-    final sourceImages = _itemsForSource(inputs, _PickerSource.sources);
-    final resultImages = _itemsForSource(inputs, _PickerSource.results);
-    final workspaceImages = _itemsForSource(inputs, _PickerSource.workspace);
+    final sourceImages = _itemsForSource(inputs, WorkflowGallerySource.sources);
+    final resultImages = _itemsForSource(inputs, WorkflowGallerySource.results);
+    final workspaceImages = _itemsForSource(inputs, WorkflowGallerySource.workspace);
     final activeBase = _itemsForSource(inputs, _source);
     final filtered = _filterItems(activeBase);
     final sourceFolderCounts = _folderCounts(sourceImages);
@@ -369,14 +333,31 @@ class _WorkflowGalleryPickerContentState extends State<_WorkflowGalleryPickerCon
     return LayoutBuilder(
       builder: (context, constraints) {
         final wide = !widget.isSheet && constraints.maxWidth >= 680;
+        final grid = buildWorkflowGalleryGrid(
+          context,
+          l10n: l10n,
+          scheme: scheme,
+          items: filtered,
+          isScanning: inputs.isScanning,
+          thumbFit: thumbFit,
+          wide: wide,
+          source: _source,
+          shouldGroup:
+              _source != WorkflowGallerySource.workspace &&
+              _selectedFolder == null &&
+              _searchQuery.trim().isEmpty,
+          selection: _selection,
+          pickFromDisk: _pickFromDisk,
+          toggleSelection: _toggleSelection,
+        );
         final activeFolderCounts = switch (_source) {
-          _PickerSource.sources => sourceFolderCounts,
-          _PickerSource.results => resultFolderCounts,
-          _PickerSource.workspace => const <String, int>{},
+          WorkflowGallerySource.sources => sourceFolderCounts,
+          WorkflowGallerySource.results => resultFolderCounts,
+          WorkflowGallerySource.workspace => const <String, int>{},
         };
         final folderKeys = [
           ...activeFolderCounts.keys,
-          if (_source == _PickerSource.sources)
+          if (_source == WorkflowGallerySource.sources)
             for (final d in inputs.sourceDirectories)
               if (!activeFolderCounts.containsKey(d)) d,
         ]..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
@@ -412,7 +393,7 @@ class _WorkflowGalleryPickerContentState extends State<_WorkflowGalleryPickerCon
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    AppSegmentedControl<_PickerSource>(
+                    AppSegmentedControl<WorkflowGallerySource>(
                       value: _source,
                       style: AppSegmentStyle.raised,
                       compact: true,
@@ -420,15 +401,15 @@ class _WorkflowGalleryPickerContentState extends State<_WorkflowGalleryPickerCon
                       tightLabels: true,
                       segments: [
                         AppSegment(
-                          value: _PickerSource.sources,
+                          value: WorkflowGallerySource.sources,
                           label: '${l10n.sectionSources} (${sourceImages.length})',
                         ),
                         AppSegment(
-                          value: _PickerSource.results,
+                          value: WorkflowGallerySource.results,
                           label: '${l10n.sectionResults} (${resultImages.length})',
                         ),
                         AppSegment(
-                          value: _PickerSource.workspace,
+                          value: WorkflowGallerySource.workspace,
                           label: '${l10n.sectionWorkspace} (${workspaceImages.length})',
                         ),
                       ],
@@ -477,8 +458,12 @@ class _WorkflowGalleryPickerContentState extends State<_WorkflowGalleryPickerCon
                   ? Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        _buildSideRail(
+                        buildWorkflowGalleryRail(
                           context,
+                          source: _source,
+                          folder: _selectedFolder,
+                          select: _setSource,
+                          addSourceFolder: _addSourceFolder,
                           l10n: l10n,
                           scheme: scheme,
                           sourceCount: sourceImages.length,
@@ -489,28 +474,10 @@ class _WorkflowGalleryPickerContentState extends State<_WorkflowGalleryPickerCon
                           resultFolderCounts: resultFolderCounts,
                         ),
                         VerticalDivider(width: 1, color: scheme.outlineVariant),
-                        Expanded(
-                          child: _buildGrid(
-                            context,
-                            l10n: l10n,
-                            scheme: scheme,
-                            items: filtered,
-                            isScanning: inputs.isScanning,
-                            thumbFit: thumbFit,
-                            wide: true,
-                          ),
-                        ),
+                        Expanded(child: grid),
                       ],
                     )
-                  : _buildGrid(
-                      context,
-                      l10n: l10n,
-                      scheme: scheme,
-                      items: filtered,
-                      isScanning: inputs.isScanning,
-                      thumbFit: thumbFit,
-                      wide: false,
-                    ),
+                  : grid,
             ),
             Divider(height: 1, color: scheme.outlineVariant),
             _buildFooter(context, l10n: l10n, scheme: scheme, wide: wide),
@@ -607,210 +574,6 @@ class _WorkflowGalleryPickerContentState extends State<_WorkflowGalleryPickerCon
     );
   }
 
-  Widget _buildSideRail(
-    BuildContext context, {
-    required AppLocalizations l10n,
-    required ColorScheme scheme,
-    required int sourceCount,
-    required int resultCount,
-    required int workspaceCount,
-    required List<String> sourceDirs,
-    required Map<String, int> sourceFolderCounts,
-    required Map<String, int> resultFolderCounts,
-  }) {
-    final sourceFolders = <String>{...sourceDirs, ...sourceFolderCounts.keys}.toList()
-      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-    final resultFolders = resultFolderCounts.keys.toList()
-      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-
-    return SizedBox(
-      width: 204,
-      child: ColoredBox(
-        color: scheme.surfaceContainerLow,
-        child: ListView(
-          padding: const EdgeInsets.all(AppSpace.s10),
-          children: [
-            AppSectionLabel(l10n.sectionSources, padding: const EdgeInsets.only(bottom: 4)),
-            _RailItem(
-              icon: Icons.photo_library_outlined,
-              label: l10n.allSources,
-              count: sourceCount,
-              selected: _source == _PickerSource.sources && _selectedFolder == null,
-              onTap: () => _setSource(_PickerSource.sources),
-            ),
-            for (final dir in sourceFolders)
-              _RailItem(
-                icon: Icons.folder_outlined,
-                label: p.basename(dir),
-                tooltip: dir,
-                count: sourceFolderCounts[dir] ?? 0,
-                indent: true,
-                selected: _source == _PickerSource.sources && _selectedFolder == dir,
-                onTap: () => setState(() {
-                  _source = _PickerSource.sources;
-                  _selectedFolder = dir;
-                }),
-              ),
-            const SizedBox(height: AppSpace.s6),
-            AppButton(
-              label: l10n.addFolder,
-              icon: Icons.create_new_folder_outlined,
-              variant: AppButtonVariant.secondary,
-              size: AppButtonSize.compact,
-              accentLabel: true,
-              fullWidth: true,
-              onPressed: _addSourceFolder,
-            ),
-            const SizedBox(height: AppSpace.s16),
-            AppSectionLabel(l10n.sectionResults, padding: const EdgeInsets.only(bottom: 4)),
-            _RailItem(
-              icon: Icons.auto_awesome_motion_outlined,
-              label: l10n.allResults,
-              count: resultCount,
-              selected: _source == _PickerSource.results && _selectedFolder == null,
-              onTap: () => _setSource(_PickerSource.results),
-            ),
-            for (final dir in resultFolders)
-              _RailItem(
-                icon: Icons.folder_outlined,
-                label: p.basename(dir),
-                tooltip: dir,
-                count: resultFolderCounts[dir] ?? 0,
-                indent: true,
-                selected: _source == _PickerSource.results && _selectedFolder == dir,
-                onTap: () => setState(() {
-                  _source = _PickerSource.results;
-                  _selectedFolder = dir;
-                }),
-              ),
-            const SizedBox(height: AppSpace.s16),
-            AppSectionLabel(l10n.sectionWorkspace, padding: const EdgeInsets.only(bottom: 4)),
-            _RailItem(
-              icon: Icons.inbox_outlined,
-              label: l10n.tempWorkspace,
-              count: workspaceCount,
-              selected: _source == _PickerSource.workspace,
-              onTap: () => _setSource(_PickerSource.workspace),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildGrid(
-    BuildContext context, {
-    required AppLocalizations l10n,
-    required ColorScheme scheme,
-    required List<AppImage> items,
-    required bool isScanning,
-    required ThumbnailFit thumbFit,
-    required bool wide,
-  }) {
-    if (items.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpace.s22),
-          child: isScanning
-              ? Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SizedBox(
-                      width: 28,
-                      height: 28,
-                      child: CircularProgressIndicator(strokeWidth: 3, color: scheme.primary),
-                    ),
-                    const SizedBox(height: AppSpace.s10),
-                    Text(
-                      l10n.galleryScanning,
-                      style: Theme.of(context).textTheme.bodySmall
-                          ?.copyWith(color: scheme.onSurfaceVariant),
-                    ),
-                  ],
-                )
-              : AppEmptyState(
-                  icon: Icons.photo_library_outlined,
-                  label: _source == _PickerSource.results ? l10n.noResultsYet : l10n.noImagesFound,
-                  description: l10n.workflowGalleryEmptyHint,
-                  action: AppButton(
-                    label: l10n.workflowPickFromFiles,
-                    icon: Icons.folder_open_outlined,
-                    variant: AppButtonVariant.secondary,
-                    onPressed: _pickFromDisk,
-                  ),
-                ),
-        ),
-      );
-    }
-
-    final shouldGroup =
-        _source != _PickerSource.workspace &&
-        _selectedFolder == null &&
-        _searchQuery.trim().isEmpty;
-
-    final grouped = <String, List<AppImage>>{};
-    if (shouldGroup) {
-      for (final img in items) {
-        grouped.putIfAbsent(p.dirname(img.path), () => []).add(img);
-      }
-    }
-    final showHeaders = shouldGroup && grouped.length > 1;
-    final sortedFolders = showHeaders
-        ? (grouped.keys.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase())))
-        : const <String>[''];
-    final globalIndex = {for (var i = 0; i < items.length; i++) items[i].path: i};
-
-    return ScrollEdgeFade(
-      child: CustomScrollView(
-        slivers: [
-          for (final folder in sortedFolders) ...[
-            if (showHeaders)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.only(top: AppSpace.s10),
-                  child: FolderGroupHeader(path: folder, count: grouped[folder]!.length),
-                ),
-              ),
-            SliverPadding(
-              padding: EdgeInsets.all(wide ? AppSpace.s16 : AppSpace.s10),
-              sliver: SliverGrid(
-                gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: wide ? 152 : 124,
-                  crossAxisSpacing: AppSpace.s10,
-                  mainAxisSpacing: AppSpace.s10,
-                  childAspectRatio: 1,
-                ),
-                delegate: SliverChildBuilderDelegate(
-                  (context, index) {
-                    final groupItems = showHeaders ? grouped[folder]! : items;
-                    final image = groupItems[index];
-                    final selIdx = _selectedPaths.indexOf(image.path);
-                    final isSelected = selIdx >= 0;
-                    return _GalleryPickerTile(
-                      key: ValueKey('picker_tile_${image.path}'),
-                      image: image,
-                      thumbFit: thumbFit,
-                      selected: isSelected,
-                      selectionOrdinal: widget.multiSelect && isSelected ? selIdx + 1 : null,
-                      onTap: () => _toggleSelection(image.path),
-                      onPreview: () => showMediaPreview(
-                        context,
-                        galleryImages: items,
-                        initialIndex: globalIndex[image.path] ?? 0,
-                      ),
-                    );
-                  },
-                  childCount: showHeaders ? grouped[folder]!.length : items.length,
-                  addAutomaticKeepAlives: false,
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
   Widget _buildFooter(
     BuildContext context, {
     required AppLocalizations l10n,
@@ -902,78 +665,6 @@ class _WorkflowGalleryPickerContentState extends State<_WorkflowGalleryPickerCon
   }
 }
 
-class _RailItem extends StatelessWidget {
-  const _RailItem({
-    required this.icon,
-    required this.label,
-    required this.count,
-    required this.selected,
-    required this.onTap,
-    this.indent = false,
-    this.tooltip,
-  });
-
-  final IconData icon;
-  final String label;
-  final int count;
-  final bool selected;
-  final bool indent;
-  final String? tooltip;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-    final row = Padding(
-      padding: const EdgeInsets.only(bottom: 2),
-      child: AppActionTarget(
-        label: label,
-        selected: selected,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        onTap: onTap,
-        child: Container(
-          height: AppSize.control,
-          padding: EdgeInsets.fromLTRB(indent ? AppSpace.s22 : AppSpace.s10, 0, AppSpace.s10, 0),
-          decoration: BoxDecoration(
-            color: selected ? scheme.accentTint : Colors.transparent,
-            borderRadius: BorderRadius.circular(AppRadius.sm),
-          ),
-          child: Row(
-            children: [
-              Icon(
-                icon,
-                size: AppSize.iconMd,
-                color: selected ? scheme.onAccentTint : scheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: AppSpace.s6),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: textTheme.bodySmall?.copyWith(
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                    color: selected ? scheme.onAccentTint : scheme.onSurface,
-                  ),
-                ),
-              ),
-              const SizedBox(width: AppSpace.s4),
-              Text(
-                '$count',
-                style: textTheme.labelSmall?.mono.copyWith(
-                  color: selected ? scheme.onAccentTint : scheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    return tooltip == null ? row : Tooltip(message: tooltip!, child: row);
-  }
-}
-
 class _FolderFilterPill extends StatelessWidget {
   const _FolderFilterPill({
     required this.label,
@@ -1025,221 +716,6 @@ class _FolderFilterPill extends StatelessWidget {
               ),
             ],
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _GalleryPickerTile extends StatefulWidget {
-  const _GalleryPickerTile({
-    super.key,
-    required this.image,
-    required this.thumbFit,
-    required this.selected,
-    required this.onTap,
-    required this.onPreview,
-    this.selectionOrdinal,
-  });
-
-  final AppImage image;
-  final ThumbnailFit thumbFit;
-  final bool selected;
-  final int? selectionOrdinal;
-  final VoidCallback onTap;
-  final VoidCallback onPreview;
-
-  @override
-  State<_GalleryPickerTile> createState() => _GalleryPickerTileState();
-}
-
-class _GalleryPickerTileState extends State<_GalleryPickerTile> {
-  String _dimensions = '';
-  bool _hovering = false;
-
-  static String _compactDimensions(String raw) => raw.split('·').first.trim();
-
-  @override
-  void initState() {
-    super.initState();
-    final raw = ImageMetadataService().peek(widget.image.path)?.displayString ?? '';
-    _dimensions = raw.isEmpty ? '' : _compactDimensions(raw);
-    if (_dimensions.isEmpty) _loadDimensions();
-  }
-
-  @override
-  void didUpdateWidget(_GalleryPickerTile oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.image.path != widget.image.path ||
-        oldWidget.image.version != widget.image.version) {
-      final known = ImageMetadataService().peek(widget.image.path);
-      _dimensions = known == null ? '' : _compactDimensions(known.displayString);
-      if (known == null) _loadDimensions();
-    }
-  }
-
-  Future<void> _loadDimensions() async {
-    final image = widget.image;
-    final meta = await ImageMetadataService().getMetadata(image.path);
-    if (meta != null &&
-        mounted &&
-        widget.image.path == image.path &&
-        widget.image.version == image.version) {
-      setState(() => _dimensions = _compactDimensions(meta.displayString));
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-    final isMobile = Responsive.isMobile(context);
-    final showPreview = _hovering || widget.selected;
-    final previewDim = isMobile ? AppSize.touch : 24.0;
-
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovering = true),
-      onExit: (_) => setState(() => _hovering = false),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          AppActionTarget(
-            label: widget.image.name,
-            selected: widget.selected,
-            borderRadius: BorderRadius.circular(AppRadius.control),
-            onTap: widget.onTap,
-            child: AnimatedContainer(
-              duration: AppMotion.durationOf(context, AppMotion.hover),
-              curve: AppMotion.quick,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(AppRadius.control),
-                color: scheme.surfaceContainerHighest,
-                boxShadow: widget.selected
-                    ? [
-                        BoxShadow(color: scheme.accentRing, spreadRadius: 4),
-                        BoxShadow(color: scheme.primary, spreadRadius: 2),
-                      ]
-                    : null,
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Image(
-                    image: ResizeImage(
-                      widget.image.imageProvider,
-                      width: thumbnailDecodeWidth(context, 160),
-                    ),
-                    fit: widget.thumbFit.boxFit,
-                    errorBuilder: (_, _, _) => ColoredBox(
-                      color: scheme.surfaceContainerHighest,
-                      child: Icon(Icons.broken_image_outlined, color: scheme.onSurfaceVariant),
-                    ),
-                  ),
-                  Positioned(
-                    left: AppSpace.s6,
-                    right: AppSpace.s6,
-                    bottom: AppSpace.s6,
-                    child: Align(
-                      alignment: Alignment.bottomLeft,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _PlateBadge(text: widget.image.name, mono: false),
-                          if (_dimensions.isNotEmpty) ...[
-                            const SizedBox(height: AppSpace.s4),
-                            _PlateBadge(text: _dimensions, mono: true),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                  if (widget.selected)
-                    Positioned(
-                      top: AppSpace.s6,
-                      left: AppSpace.s6,
-                      child: Container(
-                        width: 20,
-                        height: 20,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(color: scheme.primary, shape: BoxShape.circle),
-                        child: widget.selectionOrdinal != null
-                            ? Text(
-                                '${widget.selectionOrdinal}',
-                                style: textTheme.labelSmall?.mono.copyWith(
-                                  color: scheme.onPrimary,
-                                  fontWeight: FontWeight.w600,
-                                  height: 1,
-                                  letterSpacing: 0,
-                                ),
-                              )
-                            : Icon(Icons.check, size: AppSize.iconSm, color: scheme.onPrimary),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          if (showPreview)
-            Positioned(
-              top: AppSpace.s6,
-              right: AppSpace.s6,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: AppOverlay.imagePlate,
-                  borderRadius: BorderRadius.circular(AppRadius.xs),
-                ),
-                child: IconButton(
-                  icon: const Icon(
-                    Icons.fullscreen,
-                    size: AppSize.iconMd,
-                    color: AppOverlay.onImagePlate,
-                  ),
-                  tooltip: l10n.preview,
-                  constraints: BoxConstraints.tightFor(width: previewDim, height: previewDim),
-                  padding: EdgeInsets.zero,
-                  style: IconButton.styleFrom(
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  onPressed: widget.onPreview,
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PlateBadge extends StatelessWidget {
-  const _PlateBadge({required this.text, required this.mono});
-
-  final String text;
-  final bool mono;
-
-  @override
-  Widget build(BuildContext context) {
-    final base = Theme.of(context).textTheme.labelSmall;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: AppOverlay.imagePlate,
-        borderRadius: BorderRadius.circular(AppRadius.xs),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-        child: Text(
-          text,
-          maxLines: 1,
-          softWrap: false,
-          overflow: TextOverflow.ellipsis,
-          style: (mono ? base?.mono : base)?.copyWith(
-            color: AppOverlay.onImagePlate,
-            height: AppType.tightHeight,
-          ),
         ),
       ),
     );

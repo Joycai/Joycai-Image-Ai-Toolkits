@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/app_theme.dart';
 import '../../../../core/design_tokens.dart';
+import '../../../../core/workbench_tab.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../../models/app_image.dart';
 import '../../../../state/app_state.dart';
@@ -160,7 +161,7 @@ class _BarContent extends StatelessWidget {
             label: l10n.selectionSendToAssistant,
             onTap: () {
               context.read<WorkbenchUIState>().addAssistantImages(List.of(selected));
-              context.read<AppState>().setWorkbenchTab(4);
+              context.read<AppState>().setWorkbenchTab(WorkbenchTab.assistant);
             },
             danger: false,
           ),

@@ -18,6 +18,7 @@ import '../../services/tasks/task_queue_service.dart';
 import '../../state/app_state.dart';
 import '../../widgets/glass/app_glass_menu.dart';
 import '../../widgets/glass/glass_controls.dart';
+import '../../widgets/media/video_task_actions.dart';
 import '../../widgets/shell/app_destinations.dart';
 import '../../widgets/tasks/decomposition_retry_dialog.dart';
 import '../../widgets/tasks/smooth_progress.dart';
@@ -28,7 +29,6 @@ import '../../widgets/ui/app_section_label.dart';
 import '../../widgets/ui/app_snackbar.dart';
 import '../../widgets/ui/dashed_border.dart';
 import '../../widgets/ui/scroll_edge_fade.dart';
-import '../workbench/video_task_actions.dart';
 import '../workbench/widgets/generation_params/generation_param_texts.dart';
 import 'task_log_dialog.dart';
 

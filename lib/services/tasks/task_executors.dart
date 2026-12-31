@@ -551,6 +551,7 @@ extension TaskExecutors on TaskQueueService {
           .toList();
 
       proposals = await AiRenameAgent.collectProposals(
+        llm: _llm,
         modelIdentifier: task.modelDbId ?? task.modelId,
         filesData: filesData,
         systemPrompt: task.parameters['system_prompt'],

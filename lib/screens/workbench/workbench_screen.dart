@@ -13,7 +13,6 @@ import 'package:uuid/uuid.dart';
 import '../../core/app_paths.dart';
 import '../../core/app_shortcuts.dart';
 import '../../core/app_theme.dart';
-import '../../core/constants.dart';
 import '../../core/design_tokens.dart';
 import '../../core/responsive.dart';
 import '../../core/text_editing_focus.dart';
@@ -80,7 +79,7 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> with SingleTickerProv
   late TabController _tabController;
   AppState? _appState;
   WorkbenchUIState? _workbenchUIState;
-  int _lastKnownTabIndex = 0;
+  int _lastKnownTabIndex = WorkbenchTab.image;
 
   /// The gallery tab 画廊 returns to — image or video, whichever was open
   /// last. UI-only memory, deliberately not persisted: it answers "where was
@@ -327,7 +326,7 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> with SingleTickerProv
 
       // Re-validate the knowledge base whenever the assistant tab is opened
       // (the user may have just changed the folder in Settings).
-      if (_tabController.index == 4) _refreshKbStatus();
+      if (_tabController.index == WorkbenchTab.assistant) _refreshKbStatus();
     }
   }
 
@@ -399,7 +398,7 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> with SingleTickerProv
       if (selectAfterSave) {
         _appState!.galleryState.toggleImageSelection(maskFile);
         _appState!.galleryState.setViewMode(GalleryViewMode.temp);
-        _appState!.setWorkbenchTab(0); // Return to gallery
+        _appState!.setWorkbenchTab(WorkbenchTab.image); // Return to gallery
       }
 
       if (mounted) {
@@ -418,10 +417,10 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> with SingleTickerProv
 
   void _initTabController() {
     if (_appState == null) return;
-    _lastKnownTabIndex = _appState!.workbenchTabIndex.clamp(0, AppConstants.workbenchTabCount - 1);
+    _lastKnownTabIndex = _appState!.workbenchTabIndex.clamp(0, WorkbenchTab.count - 1);
 
     _tabController = TabController(
-      length: AppConstants.workbenchTabCount,
+      length: WorkbenchTab.count,
       vsync: this,
       initialIndex: _lastKnownTabIndex,
     );
@@ -429,7 +428,8 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> with SingleTickerProv
     _tabController.addListener(() {
       if (!_tabController.indexIsChanging) {
         if (_tabController.index != _lastKnownTabIndex) {
-          _lastKnownTabIndex = _tabController.index;
+          // Let the synchronous AppState notification own post-switch
+          // effects for both toolbar changes and external navigation.
           _appState!.setWorkbenchTab(_tabController.index);
         }
       }
@@ -535,12 +535,12 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> with SingleTickerProv
     double toolControlsWidth = 0;
 
     switch (appState.workbenchTabIndex) {
-      case 0: // Image Processing
+      case WorkbenchTab.image: // Image Processing
         // The gallery scrolls under the floating toolbar and above the
         // selection bar (`A1 · 1a`), so it takes the whole column.
         centerContent = const Gallery();
         showRightPanel = !isNarrow; // Only show on desktop by default
-      case 1: // Comparator
+      case WorkbenchTab.comparator: // Comparator
         // `A5`: the tool's controls sit in the glass bar's slot, so the images
         // take the whole column below it.
         centerContent = const ComparatorView();
@@ -550,7 +550,7 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> with SingleTickerProv
         // the panel is a drawer the same button opens instead.
         showRightPanel = !isNarrow && context.watch<WorkbenchUIState>().comparatorShowMetadata;
         showLeftPanel = false; // Auto-hide sidebar
-      case 2: // Mask Editor
+      case WorkbenchTab.mask: // Mask Editor
         // `A6`: the brush, the colours and the saves sit in the glass bar's
         // slot, so the canvas takes the whole column below it.
         toolControls = MaskEditorToolbar(
@@ -602,7 +602,7 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> with SingleTickerProv
         );
         showRightPanel = false;
         showLeftPanel = false;
-      case 3: // Crop & Resize
+      case WorkbenchTab.crop: // Crop & Resize
         // `A4`: the tool's controls sit in the glass bar's slot, so the canvas
         // takes the whole column below it.
         centerContent = const CropResizeView();
@@ -610,7 +610,7 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> with SingleTickerProv
         toolControlsWidth = CropResizeToolbar.preferredWidth(context);
         showRightPanel = false;
         showLeftPanel = false;
-      case 4: // Prompt Optimizer
+      case WorkbenchTab.assistant: // Prompt Optimizer
         centerContent = _buildAssistantChat();
         // `10h` gives this column to the knowledge tree in maintenance mode
         // (`A3d 4e`: beside the references, not instead of them);
@@ -641,7 +641,7 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> with SingleTickerProv
         // draws the chat column `#F5F7FD`, a recess between the `#FAFBFF`
         // panels either side. Every other tab leaves the column bare.
         centerGround = Theme.of(context).colorScheme.surface;
-      case 5: // Video Generation
+      case WorkbenchTab.video: // Video Generation
         // The gallery with the last result's player over its bottom edge,
         // padded so the grid's last row clears it (`A2 · 1a`).
         centerContent = const VideoGalleryArea();
@@ -723,15 +723,15 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> with SingleTickerProv
       // is const for the same reason.
       rightPanelBuilder: (scrollController) {
         switch (appState.workbenchTabIndex) {
-          case 0:
+          case WorkbenchTab.image:
             return scrollController == null
                 ? const WorkbenchConfigPanel()
                 : WorkbenchConfigPanel(scrollController: scrollController);
-          case 1:
+          case WorkbenchTab.comparator:
             return scrollController == null
                 ? const MetadataInspector()
                 : MetadataInspector(scrollController: scrollController);
-          case 4:
+          case WorkbenchTab.assistant:
             // Two listeners, both needed. The Consumer catches the picker
             // and mode changes: the enclosing build reads WorkbenchUIState
             // with listen: false, so without it nothing rebuilds this panel
@@ -740,7 +740,7 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> with SingleTickerProv
             // against it. The ListenableBuilder catches what moves during a
             // turn: the cited files and the context usage.
             return _buildAssistantConfigPanel(scrollController, appState);
-          case 5:
+          case WorkbenchTab.video:
             // Const on the inline path, like cases 0 and 1 — see the note
             // above this builder. A freshly allocated widget is never
             // identical to the last one, so returning one unconditionally
