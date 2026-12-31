@@ -589,7 +589,7 @@ thinking / server tool 一起加。
    `reasoningFieldName` 永远是 null，① 的 payload builder 才不会替它编一个字段名。
    **三族的回传载体都按产出模型限定**（2026-09-14）：`rawThinkingModelId` 记录
    产出者——④ 的块、①/百炼原生的推理字段、③ 调用上的 `thoughtSignature`
-   一视同仁（同步路径由协议记，流式路径由 `LLMService._streamOnce` 记），
+   一视同仁（同步路径由协议记，流式路径由 `execution/stream_response_collector.dart` 的 `collectStreamResponse` 记），
    payload builder 只回传给同一个模型：换了模型，① 官方对未知字段 400，中转照
    input 计费。④ 的原始块要求匹配；其余载体在 `rawThinkingModelId` 为 null 时
    照旧回传，这是记录产出者之前持久化的旧会话能继续用的原因。
@@ -728,8 +728,16 @@ dispatcher 的 anthropic 分支从"整族抛 UnsupportedError"改成先看 vendo
 
 ## ② OpenAI Responses 的不变量（2026-09-14）
 
-协议事实见 [`docs/api/responses.md`](../api/responses.md)；实现在
-`protocols/openai_responses_protocol.dart`。`WireProtocol.openaiResponses`
+协议事实见 [`docs/api/responses.md`](../api/responses.md)。`protocols/` 下的四个文件分工如下。
+
+| 文件 | 职责 |
+|---|---|
+| `openai_responses_protocol.dart` | 保留外部导入入口，发送 HTTP 请求、读取 SSE 事件、管理连接和调试日志。 |
+| `openai_responses_payload.dart` | 将历史消息与工具转换成输入条目，编码完整请求体。 |
+| `openai_responses_session.dart` | 校验存储授权与历史前缀，生成增量请求和回放链接，区分过期锚点、服务端不支持与普通错误。 |
+| `openai_responses_assembler.dart` | 同步和流式共用一套组装逻辑，还原输出条目、工具调用、图片及用量证据。 |
+
+`WireProtocol.openaiResponses`
 （`openai-responses`）是 **`openai` 家族的一个 chat 面**，不是新家族：base、
 bearer、`/models` 与 ① 完全相同，所以没有 `protocolBases` 项、discovery 不变
 （standard 01 §3.1 的判据是 auth/发现形状，这两样没变）。它出现在
@@ -768,7 +776,7 @@ Grok 4.5/4.6 在该面上「关闭」必 400（见第 8 条），编辑器提示
    `function_call` + assistant 文本；**原样条目与裸调用绝不同时发**（call_id
    重复）。只有当每个组装出的调用都能在收集到的条目里找到同 `call_id` 的
    `function_call` 时才发出载体：只靠 delta 拼出的调用没有条目，只回放推理不回放
-   调用会破坏配对。转发点与 `rawModelParts` 相同（`LLMService._streamOnce`、
+   调用会破坏配对。转发点与 `rawModelParts` 相同（`execution/stream_response_collector.dart` 的 `collectStreamResponse`、
    `mergeTurnParts`、助手两处写入、子代理、AI 重命名、网页抓取）；助手的
    `write_knowledge_file` 省略、`ask_user` 剥调用、配对修复三处改写**丢掉**它。
    回传缺失不报错（官方与 xAI 实测四种回传方式都 200 且答对），只能靠调试日志

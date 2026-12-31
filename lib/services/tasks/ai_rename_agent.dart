@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 
 import '../db/database_service.dart';
 import '../db/repositories/image_layer_repository.dart';
+import '../files/windows_name_rules.dart';
 import '../llm/llm_response_replay.dart';
 import '../llm/llm_service.dart';
 import '../llm/llm_types.dart';
@@ -68,32 +69,6 @@ class AiRenameNoToolCallsException implements Exception {
 /// apply them — the dialog shows a preview for user confirmation, the task
 /// queue applies them at the end of the task.
 class AiRenameAgent {
-  static const String _windowsIllegal = r'<>:"/\|?*';
-  static const Set<String> _windowsReserved = {
-    'CON',
-    'PRN',
-    'AUX',
-    'NUL',
-    'COM1',
-    'COM2',
-    'COM3',
-    'COM4',
-    'COM5',
-    'COM6',
-    'COM7',
-    'COM8',
-    'COM9',
-    'LPT1',
-    'LPT2',
-    'LPT3',
-    'LPT4',
-    'LPT5',
-    'LPT6',
-    'LPT7',
-    'LPT8',
-    'LPT9',
-  };
-
   static const int _maxTurns = 16;
 
   /// Files are fed to the model in chunks of this size. Small local models
@@ -513,11 +488,12 @@ class AiRenameAgent {
 
     if (windows ?? Platform.isWindows) {
       if (name.endsWith('.') || name.endsWith(' ')) return false;
-      if (name.runes.any((rune) => _windowsIllegal.contains(String.fromCharCode(rune)))) {
+      if (name.runes.any(
+        (rune) => WindowsNameRules.illegalChars.contains(String.fromCharCode(rune)),
+      )) {
         return false;
       }
-      final stem = name.split('.').first.toUpperCase();
-      if (_windowsReserved.contains(stem)) return false;
+      if (WindowsNameRules.isReserved(name)) return false;
     }
     return true;
   }

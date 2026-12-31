@@ -48,6 +48,10 @@ void main() {
       expect(check('a${String.fromCharCode(1)}b'), FolderNameError.illegalChars);
       expect(check('CON'), FolderNameError.reservedName);
       expect(check('lpt1.txt'), FolderNameError.reservedName);
+      expect(check('  cOm9.preview.png. '), FolderNameError.reservedName);
+      expect(check('LPT9.:txt'), FolderNameError.illegalChars);
+      expect(check('COM10.png'), isNull);
+      expect(check('safe..png'), isNull);
       // Reserved names are a Windows thing.
       expect(check('CON', windows: false), isNull);
       expect(check('taken'), FolderNameError.exists);

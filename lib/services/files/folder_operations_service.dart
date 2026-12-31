@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import '../db/repositories/image_layer_repository.dart';
 import 'file_transfer_service.dart';
 import 'trash_service.dart';
+import 'windows_name_rules.dart';
 
 /// Why a folder name cannot be used. First match wins, in this order.
 enum FolderNameError {
@@ -94,39 +95,13 @@ class FolderTransferOutcome {
 class FolderOperationsService {
   const FolderOperationsService._();
 
-  static const String _windowsIllegal = r'<>:"/\|?*';
   static const String _posixIllegal = r'/\';
-
-  static const Set<String> _windowsReserved = {
-    'CON',
-    'PRN',
-    'AUX',
-    'NUL',
-    'COM1',
-    'COM2',
-    'COM3',
-    'COM4',
-    'COM5',
-    'COM6',
-    'COM7',
-    'COM8',
-    'COM9',
-    'LPT1',
-    'LPT2',
-    'LPT3',
-    'LPT4',
-    'LPT5',
-    'LPT6',
-    'LPT7',
-    'LPT8',
-    'LPT9',
-  };
 
   /// The characters a name may not contain on this platform, for the error
   /// message. Backslash is refused everywhere: legal on POSIX, but a name the
   /// user will one day sync to a Windows disk.
   static String illegalChars({bool? windows}) =>
-      (windows ?? Platform.isWindows) ? _windowsIllegal : _posixIllegal;
+      (windows ?? Platform.isWindows) ? WindowsNameRules.illegalChars : _posixIllegal;
 
   /// Trims, and on Windows drops the trailing dots and spaces the shell would
   /// silently strip anyway. Applied before validation so the user is not told
@@ -163,10 +138,7 @@ class FolderOperationsService {
       }
     }
 
-    if (isWindows) {
-      final stem = clean.split('.').first.toUpperCase();
-      if (_windowsReserved.contains(stem)) return FolderNameError.reservedName;
-    }
+    if (isWindows && WindowsNameRules.isReserved(clean)) return FolderNameError.reservedName;
 
     final candidate = p.join(parent, clean);
     final unchanged = currentPath != null && _sameName(candidate, currentPath);

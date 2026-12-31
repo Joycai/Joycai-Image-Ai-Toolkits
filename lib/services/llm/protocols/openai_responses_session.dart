@@ -1,4 +1,40 @@
-part of 'openai_responses_protocol.dart';
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
+
+import '../llm_types.dart';
+import '../responses_session_scope.dart';
+import 'openai_responses_payload.dart';
+import 'protocol.dart';
+
+/// The `POST /responses` body for [target].
+///
+/// Rules that fail silently when broken (protocol 02 §7.1):
+/// * `instructions` always, even `""`;
+/// * `store: false` by default. The model's server session opt-in allows
+///   storage and resumes only a verified Responses history prefix;
+/// * function tools flat with an explicit `strict: false` — omitted, the
+///   official host promotes the tool to strict and rewrites every schema
+///   with optional fields into an "all required or 400" contract;
+/// * `tool_choice` only beside function tools;
+/// * `max_output_tokens` only when the caller capped the output;
+/// * `include: ["reasoning.encrypted_content"]` only where the vendor
+///   declares it needs asking.
+Map<String, dynamic> buildResponsesPayload(
+  LLMTarget target,
+  List<LLMMessage> history, {
+  Map<String, dynamic>? options,
+  required bool isStreaming,
+  List<LLMTool>? tools,
+}) {
+  return ResponsesRequest(
+    target,
+    history,
+    isStreaming: isStreaming,
+    options: options,
+    tools: tools,
+  ).payload;
+}
 
 /// Fingerprint the wire input, including any images and opaque replay items.
 /// Sort object keys so a JSON round trip cannot invalidate a valid anchor.
@@ -16,13 +52,14 @@ Object? _ordered(Object? value) => switch (value) {
 String _replyDigest(String text, List<LLMToolCall> calls, List<Map<String, dynamic>>? items) =>
     _digest([calls.isEmpty ? text.trim() : text, calls.map((c) => c.toJson()).toList(), items]);
 
-class _ResponsesRequest {
+/// A full, replayable body plus the optional continuation for this request.
+final class ResponsesRequest {
   final Map<String, dynamic> fullPayload;
   final String scope;
   final String? historyDigest;
   final Map<String, dynamic> payload;
 
-  factory _ResponsesRequest(
+  factory ResponsesRequest(
     LLMTarget target,
     List<LLMMessage> history, {
     required bool isStreaming,
@@ -56,7 +93,7 @@ class _ResponsesRequest {
       sessionScope: scope,
       messageOffsets: offsets,
     );
-    final full = _buildResponsesPayload(
+    final full = encodeResponsesPayload(
       target,
       history,
       isStreaming: isStreaming,
@@ -65,7 +102,7 @@ class _ResponsesRequest {
       options: options,
       tools: tools,
     );
-    if (offsets == null) return _ResponsesRequest._(full, scope, null, full);
+    if (offsets == null) return ResponsesRequest._(full, scope, null, full);
 
     // Hash each serialized item once. Prefix validation and the new link
     // then hash only its short hashes, even when old items include images.
@@ -78,10 +115,10 @@ class _ResponsesRequest {
             'previous_response_id': history[anchor].responsesSession!.id,
             'input': input.sublist(offsets[anchor + 1]),
           };
-    return _ResponsesRequest._(full, scope, _digest(itemDigests), payload);
+    return ResponsesRequest._(full, scope, _digest(itemDigests), payload);
   }
 
-  _ResponsesRequest._(this.fullPayload, this.scope, this.historyDigest, this.payload);
+  ResponsesRequest._(this.fullPayload, this.scope, this.historyDigest, this.payload);
 
   static int? _matchingAnchor(
     List<LLMMessage> history,
@@ -115,6 +152,14 @@ class _ResponsesRequest {
     return index;
   }
 
+  bool get storesHistory => historyDigest != null;
+
+  bool rejectsSessionBody(Map<String, dynamic> body) =>
+      storesHistory && _unsupportedResponsesSession(_responsesErrorField(body));
+
+  bool rejectsSessionEvent(Map<String, dynamic> event) =>
+      storesHistory && _unsupportedResponsesSession(_responsesEventError(event));
+
   ResponsesSessionLink? replayLink(
     Map<String, dynamic> body,
     String text,
@@ -141,6 +186,24 @@ class _ResponsesRequest {
       replyDigest: _replyDigest(text, calls, items),
     );
   }
+}
+
+/// A plain HTTP failure must never trigger a replay of a potentially billed turn.
+enum ResponsesSessionFailure { unsupported, staleAnchor, other }
+
+ResponsesSessionFailure classifyResponsesFailure(
+  int statusCode,
+  List<int> bytes,
+  Object? previousId,
+) {
+  final error = _responsesError(bytes);
+  if (_unsupportedResponsesSession(error)) return ResponsesSessionFailure.unsupported;
+  if ((statusCode == 400 || statusCode == 404) &&
+      previousId is String &&
+      _rejectedResponsesAnchor(error, previousId)) {
+    return ResponsesSessionFailure.staleAnchor;
+  }
+  return ResponsesSessionFailure.other;
 }
 
 Map<String, dynamic>? _responsesError(List<int> bytes) {
