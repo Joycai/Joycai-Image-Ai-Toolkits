@@ -80,10 +80,7 @@ extension _RouteSections on _ModelEditDialogState {
       _parked = ModelRoutes.parked(moved);
       reasoningEffort = moved.reasoningEffort;
       serverSession = moved.serverSession;
-      final cap = moved.maxOutputTokens;
-      outputCapSpecified = cap != null && cap > 0;
-      outputCapCtrl.text = outputCapSpecified ? '$cap' : '';
-      _outputCapTouched = false;
+      _tokens.loadOutputCap(moved.maxOutputTokens);
       _switchTarget = null;
     });
   }
@@ -213,7 +210,8 @@ extension _RouteSections on _ModelEditDialogState {
     String? valueText(RouteParamField f, Object? v, {required bool onOff}) {
       if (v == null || v == false) return null;
       return switch (f) {
-        RouteParamField.reasoningEffort => _rungLabel(
+        RouteParamField.reasoningEffort => reasoningRungLabel(
+          l10n,
           ReasoningEffort.tryParse(v as String),
           short: false,
           onOff: onOff,

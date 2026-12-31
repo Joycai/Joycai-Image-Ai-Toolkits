@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -20,18 +19,19 @@ import '../../../widgets/files/file_visuals.dart';
 import '../../../widgets/ui/app_breathing_dot.dart';
 import '../../../widgets/ui/app_button.dart';
 import '../../../widgets/ui/app_markdown.dart';
-import '../../../widgets/ui/app_neutral_marker.dart';
 import '../../../widgets/ui/app_snackbar.dart';
-import '../../../widgets/ui/dashed_border.dart';
-import 'optimizer_config/preset_summary.dart';
+import 'optimizer/optimizer_ask_user_card.dart';
+import 'optimizer/optimizer_composer.dart';
+import 'optimizer/optimizer_elapsed_label.dart';
+import 'optimizer/optimizer_empty_state.dart';
+import 'optimizer/optimizer_layout.dart';
 import 'result_feedback_labels.dart';
 
+export 'optimizer/optimizer_empty_state.dart' show OptimizerPresetChoices;
+
 part 'optimizer/optimizer_agent_timeline.dart';
-part 'optimizer/optimizer_ask_user_card.dart';
 part 'optimizer/optimizer_card_chrome.dart';
-part 'optimizer/optimizer_composer.dart';
 part 'optimizer/optimizer_distill_cards.dart';
-part 'optimizer/optimizer_empty_state.dart';
 part 'optimizer/optimizer_feedback_card.dart';
 part 'optimizer/optimizer_kb_edit_card.dart';
 part 'optimizer/optimizer_prompt_card.dart';
@@ -180,20 +180,11 @@ class _PromptOptimizerChatViewState extends State<PromptOptimizerChatView> {
   /// Reply text and cards stop at 720 (`A3a` 「正文最大宽 720」).
   static const double _bodyMaxWidth = 720;
 
-  /// The conversation and the composer stop here on a very wide column and
-  /// centre, so the user's bubble does not drift a monitor's width away from
-  /// the reply it answers. Wider than any column the three-pane layout
-  /// produces at 1440, where the design runs full width.
-  static const double _transcriptMaxWidth = 960;
-
   static const double _userBubbleMaxWidth = 560;
   static const double _userBubbleMaxWidthPhone = 300;
 
   static const double _entryGap = 14;
   static const double _cardHeaderHeight = 40;
-
-  /// Phone card actions: two equal buttons at this height (`A3a · 1d`).
-  static const double _phoneActionHeight = 36;
 
   /// The user bubble's corners: 16 everywhere but the one pointing back at
   /// the right edge it is aligned to.
@@ -281,7 +272,13 @@ class _PromptOptimizerChatViewState extends State<PromptOptimizerChatView> {
 
   @override
   Widget build(BuildContext context) {
-    final session = context.watch<WorkbenchUIState>().optimizerSession;
+    final workbench = context.watch<WorkbenchUIState>();
+    final session = workbench.optimizerSession;
+    // Analysis presets answer in chat, so the empty state and input hint
+    // both describe an analysis request rather than a prompt.
+    final analysis =
+        session.mode == AssistantMode.systemPrompt &&
+        widget.presetChoices?.selectedKind == PresetOutputKind.analysis;
     _attachSession(session);
     final l10n = AppLocalizations.of(context)!;
     final colorScheme = Theme.of(context).colorScheme;
@@ -305,10 +302,26 @@ class _PromptOptimizerChatViewState extends State<PromptOptimizerChatView> {
             children: [
               Expanded(
                 child: session.transcript.isEmpty
-                    ? _buildEmptyState(session, l10n, colorScheme)
+                    ? OptimizerEmptyState(
+                        mode: session.mode,
+                        inputCtrl: widget.inputCtrl,
+                        presetChoices: widget.presetChoices,
+                        analysis: analysis,
+                        gutter: _gutter,
+                      )
                     : _buildTranscript(session, l10n, colorScheme),
               ),
-              _buildInputBar(session, l10n, colorScheme, composerLines),
+              OptimizerComposer(
+                session: session,
+                maxLines: composerLines,
+                inputCtrl: widget.inputCtrl,
+                attachedCount: workbench.optimizerReferenceImages.length,
+                analysis: analysis,
+                busy: widget.isBusy,
+                onSend: widget.onSend,
+                onAbort: widget.onAbort,
+                onDistill: widget.onDistill,
+              ),
             ],
           );
         },
@@ -406,7 +419,7 @@ class _PromptOptimizerChatViewState extends State<PromptOptimizerChatView> {
         return Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: _transcriptMaxWidth),
+            constraints: const BoxConstraints(maxWidth: OptimizerLayout.transcriptMaxWidth),
             child: Padding(
               padding: const EdgeInsets.only(bottom: _entryGap),
               child: child,
@@ -417,165 +430,19 @@ class _PromptOptimizerChatViewState extends State<PromptOptimizerChatView> {
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // Shared pieces
-  // ---------------------------------------------------------------------------
-
   Widget _buildEntry(
     OptimizerChatEntry entry,
     bool isLast,
     AppLocalizations l10n,
     ColorScheme colorScheme,
   ) {
-    final textTheme = Theme.of(context).textTheme;
-    final semantic = context.semantic;
-
     switch (entry.kind) {
       case OptimizerEntryKind.user:
-        return Align(
-          alignment: Alignment.centerRight,
-          child: Container(
-            constraints: BoxConstraints(
-              maxWidth: _phone ? _userBubbleMaxWidthPhone : _userBubbleMaxWidth,
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
-              color: colorScheme.surfaceContainerHigh,
-              borderRadius: const BorderRadius.only(
-                topLeft: _bubbleRadius,
-                topRight: _bubbleRadius,
-                bottomLeft: _bubbleRadius,
-                bottomRight: _tailRadius,
-              ),
-            ),
-            child: SelectableText(
-              entry.text,
-              style: textTheme.bodyMedium?.copyWith(
-                color: colorScheme.onSurface,
-                height: AppType.proseHeight,
-              ),
-            ),
-          ),
-        );
-
+        return _buildUserBubble(entry, colorScheme);
       case OptimizerEntryKind.assistant:
-        // No bubble: the reply is plain text on the panel, owned by its avatar.
-        return _besideAvatar(
-          _avatar(Icons.auto_awesome, ground: colorScheme.accentTint, ink: colorScheme.primary),
-          Padding(
-            // Centres the first 13px line on the 26px avatar.
-            padding: const EdgeInsets.only(top: 3),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (entry.text.isNotEmpty)
-                  AppMarkdown(
-                    data: entry.text,
-                    selectable: true,
-                    style: textTheme.bodyMedium?.copyWith(
-                      color: colorScheme.onSurface,
-                      height: AppType.proseHeight,
-                    ),
-                  ),
-                for (final image in entry.generatedImages)
-                  Padding(
-                    padding: const EdgeInsets.only(top: AppSpace.s6),
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height / 3),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(AppRadius.md),
-                        child: Image(
-                          image: image.path != null
-                              ? FileImage(File(image.path!))
-                              : MemoryImage(image.bytes!),
-                          fit: BoxFit.contain,
-                          semanticLabel: l10n.optGeneratedImage,
-                          errorBuilder: (context, error, stackTrace) =>
-                              Text(l10n.optGeneratedImageUnavailable, style: textTheme.bodySmall),
-                        ),
-                      ),
-                    ),
-                  ),
-                if (entry.generatedImageUnavailable)
-                  Padding(
-                    padding: const EdgeInsets.only(top: AppSpace.s6),
-                    child: Text(
-                      l10n.optGeneratedImageUnavailable,
-                      style: textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
-                    ),
-                  ),
-                if (entry.generatedImageUnsaved ||
-                    entry.generatedImages.any((image) => image.path == null))
-                  Padding(
-                    padding: const EdgeInsets.only(top: AppSpace.s6),
-                    child: Text(
-                      l10n.optGeneratedImageUnsaved,
-                      style: textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
-                    ),
-                  ),
-                // `A3e 5e`: an analysis preset's answer is the deliverable, and
-                // this row is all the chrome it gets — no card, no version, no
-                // "apply": there is nowhere for an analysis to be applied to.
-                if (entry.deliverable && entry.text.isNotEmpty)
-                  _buildResultActions(entry.text, l10n, colorScheme, textTheme),
-                // The reply ends where the host cut it, not where the model
-                // stopped: said at the tail, in the caption tone, with the
-                // one place the fix lives.
-                if (entry.truncated)
-                  Padding(
-                    padding: const EdgeInsets.only(top: AppSpace.s6),
-                    child: Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: AppSpace.s6,
-                      children: [
-                        Icon(
-                          Icons.keyboard_tab,
-                          size: AppSize.iconSm,
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                        Text(
-                          l10n.optTruncatedTail,
-                          style: textTheme.labelSmall?.copyWith(
-                            color: colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                        if (widget.onOpenModelSettings != null)
-                          AppButton(
-                            label: l10n.optOpenModelSettings,
-                            variant: AppButtonVariant.text,
-                            size: AppButtonSize.compact,
-                            onPressed: () => widget.onOpenModelSettings!(entry.modelDbId),
-                          ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        );
-
+        return _buildReply(entry, l10n, colorScheme);
       case OptimizerEntryKind.tool:
-        // Reached only for a lone tool call with no neighbours; a run of them
-        // is grouped into the timeline card by _groupRows before this.
-        return _besideAvatar(
-          _avatar(
-            Icons.build_outlined,
-            ground: colorScheme.surfaceContainerHigh,
-            ink: colorScheme.onSurfaceVariant,
-          ),
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(
-              _toolLabel(entry, l10n),
-              style: textTheme.bodySmall?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-                height: AppType.proseHeight,
-              ),
-            ),
-          ),
-        );
-
+        return _buildTool(entry, l10n, colorScheme);
       case OptimizerEntryKind.prompt:
         return _buildPromptCard(entry, l10n, colorScheme);
 
@@ -586,7 +453,7 @@ class _PromptOptimizerChatViewState extends State<PromptOptimizerChatView> {
         // Keyed by call id so the draft selections survive the transcript
         // rebuilds that copyWith state flips trigger.
         return _underAvatar(
-          _AskUserCard(
+          OptimizerAskUserCard(
             key: ValueKey('ask_${entry.askCallId}'),
             entry: entry,
             enabled: !widget.isBusy,
@@ -601,154 +468,318 @@ class _PromptOptimizerChatViewState extends State<PromptOptimizerChatView> {
         return _buildKbDistillRequestCard(l10n, colorScheme);
 
       case OptimizerEntryKind.notice:
-        if (entry.text == PromptOptimizerAgent.kbUseMaintainNoticeToken ||
-            entry.text == PromptOptimizerAgent.kbUseWriteNoticeToken) {
-          // A line across the conversation, not a remark in it (`A3d 4d`):
-          // what is above was said under one use, what is below under another.
-          final rule = Expanded(child: Divider(height: 1, color: colorScheme.outlineVariant));
-          return Padding(
-            padding: const EdgeInsets.symmetric(vertical: AppSpace.s4),
-            child: Row(
-              children: [
-                rule,
-                const SizedBox(width: AppSpace.s10),
-                Flexible(
-                  flex: 6,
-                  child: Text(
-                    entry.text == PromptOptimizerAgent.kbUseMaintainNoticeToken
-                        ? l10n.optKbUseMaintainNotice
-                        : l10n.optKbUseWriteNotice,
-                    textAlign: TextAlign.center,
-                    style: textTheme.labelSmall?.copyWith(
-                      fontWeight: FontWeight.w400,
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: AppSpace.s10),
-                rule,
-              ],
-            ),
-          );
-        }
-        if (entry.text == PromptOptimizerAgent.imagesNotOfferedNoticeToken) {
-          return _buildImagesNotOfferedCard(entry, l10n, colorScheme, textTheme);
-        }
-        {
-          // The notices that ask the user to do something wear the warning
-          // container; the compaction note is information.
-          final warn =
-              entry.text == PromptOptimizerAgent.imageMissingNoticeToken ||
-              entry.text == PromptOptimizerAgent.kbEntryTooLargeNoticeToken ||
-              entry.text == PromptOptimizerAgent.roundLimitNoticeToken;
-          final noticeText = switch (entry.text) {
-            PromptOptimizerAgent.compactedNoticeToken => l10n.optCompactedNotice,
-            PromptOptimizerAgent.imageMissingNoticeToken => l10n.optImageMissing,
-            PromptOptimizerAgent.kbEntryTooLargeNoticeToken => l10n.optKbEntryTooLarge,
-            PromptOptimizerAgent.roundLimitNoticeToken => l10n.optRoundLimitNotice,
-            _ => entry.text,
-          };
-          return _besideAvatar(
-            _avatar(
-              warn ? Icons.warning_amber_rounded : Icons.info_outline,
-              ground: warn ? semantic.warningContainer : semantic.infoContainer,
-              ink: warn ? semantic.warning : semantic.info,
-            ),
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                noticeText,
-                style: textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                  height: AppType.proseHeight,
-                ),
-              ),
-            ),
-          );
-        }
-
+        return _buildNotice(entry, l10n, colorScheme);
       case OptimizerEntryKind.error:
-        // Two cut deliveries in a row stop the turn with their own card: the
-        // generic "request failed" would send the user to retry, and a retry
-        // is exactly what just failed twice. The fix is the model's cap.
-        final truncationStop = entry.text == PromptOptimizerAgent.truncationStopNoticeToken;
-        final errorBody = switch (entry.text) {
-          PromptOptimizerAgent.truncationStopNoticeToken => l10n.optTruncatedBody,
-          PromptOptimizerAgent.unsupportedServerSessionNoticeToken =>
-            l10n.responsesServerSessionUnsupported,
-          _ => entry.text,
-        };
-        return _besideAvatar(
-          _avatar(Icons.error_outline, ground: colorScheme.errorContainer, ink: colorScheme.error),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: colorScheme.errorContainer,
-              borderRadius: BorderRadius.circular(AppRadius.lg),
-              // `A3a`: the error at 40% — between the ring and the edge rungs.
-              border: Border.all(color: colorScheme.error.withValues(alpha: 0.4)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  truncationStop ? l10n.optTruncatedTitle : l10n.optErrorTitle,
-                  style: textTheme.bodySmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: colorScheme.onErrorContainer,
-                  ),
-                ),
-                const SizedBox(height: AppSpace.s4),
-                SelectableText(
-                  errorBody,
-                  style: textTheme.labelSmall?.mono.copyWith(
-                    fontWeight: FontWeight.w400,
-                    color: colorScheme.onErrorContainer,
-                    height: AppType.proseHeight,
-                  ),
-                ),
-                // The failed turn's context (user message, tool results) is
-                // still in the session history — retrying just re-runs the
-                // agent turn without re-reading knowledge or images. After a
-                // truncation stop the primary action is the setting instead;
-                // retry stays, second, for the user who has just raised it.
-                if (isLast && !widget.isBusy)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 10),
-                    child: Wrap(
-                      spacing: AppSpace.s10,
-                      runSpacing: AppSpace.s6,
-                      children: [
-                        if (truncationStop && widget.onOpenModelSettings != null)
-                          AppButton(
-                            label: l10n.optAdjustOutputCap,
-                            icon: Icons.tune,
-                            variant: AppButtonVariant.destructive,
-                            size: AppButtonSize.compact,
-                            onPressed: () => widget.onOpenModelSettings!(entry.modelDbId),
-                          ),
-                        AppButton(
-                          label: l10n.optRetry,
-                          icon: Icons.refresh,
-                          variant: truncationStop && widget.onOpenModelSettings != null
-                              ? AppButtonVariant.text
-                              : AppButtonVariant.destructive,
-                          size: AppButtonSize.compact,
-                          onPressed: widget.onRetry,
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        );
+        return _buildError(entry, isLast, l10n, colorScheme);
     }
   }
 
-  // ---------------------------------------------------------------------------
-  // Knowledge edits
-  // ---------------------------------------------------------------------------
+  Widget _buildUserBubble(OptimizerChatEntry entry, ColorScheme colorScheme) {
+    final textTheme = Theme.of(context).textTheme;
+
+    return Align(
+      alignment: Alignment.centerRight,
+      child: Container(
+        constraints: BoxConstraints(
+          maxWidth: _phone ? _userBubbleMaxWidthPhone : _userBubbleMaxWidth,
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: colorScheme.surfaceContainerHigh,
+          borderRadius: const BorderRadius.only(
+            topLeft: _bubbleRadius,
+            topRight: _bubbleRadius,
+            bottomLeft: _bubbleRadius,
+            bottomRight: _tailRadius,
+          ),
+        ),
+        child: SelectableText(
+          entry.text,
+          style: textTheme.bodyMedium?.copyWith(
+            color: colorScheme.onSurface,
+            height: AppType.proseHeight,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildReply(OptimizerChatEntry entry, AppLocalizations l10n, ColorScheme colorScheme) {
+    final textTheme = Theme.of(context).textTheme;
+
+    // No bubble: the reply is plain text on the panel, owned by its avatar.
+    return _besideAvatar(
+      _avatar(Icons.auto_awesome, ground: colorScheme.accentTint, ink: colorScheme.primary),
+      Padding(
+        // Centres the first 13px line on the 26px avatar.
+        padding: const EdgeInsets.only(top: 3),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (entry.text.isNotEmpty)
+              AppMarkdown(
+                data: entry.text,
+                selectable: true,
+                style: textTheme.bodyMedium?.copyWith(
+                  color: colorScheme.onSurface,
+                  height: AppType.proseHeight,
+                ),
+              ),
+            for (final image in entry.generatedImages)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpace.s6),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height / 3),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    child: Image(
+                      image: image.path != null
+                          ? FileImage(File(image.path!))
+                          : MemoryImage(image.bytes!),
+                      fit: BoxFit.contain,
+                      semanticLabel: l10n.optGeneratedImage,
+                      errorBuilder: (context, error, stackTrace) =>
+                          Text(l10n.optGeneratedImageUnavailable, style: textTheme.bodySmall),
+                    ),
+                  ),
+                ),
+              ),
+            if (entry.generatedImageUnavailable)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpace.s6),
+                child: Text(
+                  l10n.optGeneratedImageUnavailable,
+                  style: textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
+                ),
+              ),
+            if (entry.generatedImageUnsaved ||
+                entry.generatedImages.any((image) => image.path == null))
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpace.s6),
+                child: Text(
+                  l10n.optGeneratedImageUnsaved,
+                  style: textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
+                ),
+              ),
+            // `A3e 5e`: an analysis preset's answer is the deliverable, and
+            // this row is all the chrome it gets — no card, no version, no
+            // "apply": there is nowhere for an analysis to be applied to.
+            if (entry.deliverable && entry.text.isNotEmpty)
+              _buildResultActions(entry.text, l10n, colorScheme, textTheme),
+            // The reply ends where the host cut it, not where the model
+            // stopped: said at the tail, in the caption tone, with the
+            // one place the fix lives.
+            if (entry.truncated)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpace.s6),
+                child: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: AppSpace.s6,
+                  children: [
+                    Icon(
+                      Icons.keyboard_tab,
+                      size: AppSize.iconSm,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                    Text(
+                      l10n.optTruncatedTail,
+                      style: textTheme.labelSmall?.copyWith(color: colorScheme.onSurfaceVariant),
+                    ),
+                    if (widget.onOpenModelSettings != null)
+                      AppButton(
+                        label: l10n.optOpenModelSettings,
+                        variant: AppButtonVariant.text,
+                        size: AppButtonSize.compact,
+                        onPressed: () => widget.onOpenModelSettings!(entry.modelDbId),
+                      ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTool(OptimizerChatEntry entry, AppLocalizations l10n, ColorScheme colorScheme) {
+    final textTheme = Theme.of(context).textTheme;
+
+    // Reached only for a lone tool call with no neighbours; a run of them
+    // is grouped into the timeline card by _groupRows before this.
+    return _besideAvatar(
+      _avatar(
+        Icons.build_outlined,
+        ground: colorScheme.surfaceContainerHigh,
+        ink: colorScheme.onSurfaceVariant,
+      ),
+      Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Text(
+          _toolLabel(entry, l10n),
+          style: textTheme.bodySmall?.copyWith(
+            color: colorScheme.onSurfaceVariant,
+            height: AppType.proseHeight,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNotice(OptimizerChatEntry entry, AppLocalizations l10n, ColorScheme colorScheme) {
+    final textTheme = Theme.of(context).textTheme;
+    final semantic = context.semantic;
+    if (entry.text == PromptOptimizerAgent.kbUseMaintainNoticeToken ||
+        entry.text == PromptOptimizerAgent.kbUseWriteNoticeToken) {
+      // A line across the conversation, not a remark in it (`A3d 4d`):
+      // what is above was said under one use, what is below under another.
+      final rule = Expanded(child: Divider(height: 1, color: colorScheme.outlineVariant));
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpace.s4),
+        child: Row(
+          children: [
+            rule,
+            const SizedBox(width: AppSpace.s10),
+            Flexible(
+              flex: 6,
+              child: Text(
+                entry.text == PromptOptimizerAgent.kbUseMaintainNoticeToken
+                    ? l10n.optKbUseMaintainNotice
+                    : l10n.optKbUseWriteNotice,
+                textAlign: TextAlign.center,
+                style: textTheme.labelSmall?.copyWith(
+                  fontWeight: FontWeight.w400,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            const SizedBox(width: AppSpace.s10),
+            rule,
+          ],
+        ),
+      );
+    }
+    if (entry.text == PromptOptimizerAgent.imagesNotOfferedNoticeToken) {
+      return _buildImagesNotOfferedCard(entry, l10n, colorScheme, textTheme);
+    }
+    {
+      // The notices that ask the user to do something wear the warning
+      // container; the compaction note is information.
+      final warn =
+          entry.text == PromptOptimizerAgent.imageMissingNoticeToken ||
+          entry.text == PromptOptimizerAgent.kbEntryTooLargeNoticeToken ||
+          entry.text == PromptOptimizerAgent.roundLimitNoticeToken;
+      final noticeText = switch (entry.text) {
+        PromptOptimizerAgent.compactedNoticeToken => l10n.optCompactedNotice,
+        PromptOptimizerAgent.imageMissingNoticeToken => l10n.optImageMissing,
+        PromptOptimizerAgent.kbEntryTooLargeNoticeToken => l10n.optKbEntryTooLarge,
+        PromptOptimizerAgent.roundLimitNoticeToken => l10n.optRoundLimitNotice,
+        _ => entry.text,
+      };
+      return _besideAvatar(
+        _avatar(
+          warn ? Icons.warning_amber_rounded : Icons.info_outline,
+          ground: warn ? semantic.warningContainer : semantic.infoContainer,
+          ink: warn ? semantic.warning : semantic.info,
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(
+            noticeText,
+            style: textTheme.bodySmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+              height: AppType.proseHeight,
+            ),
+          ),
+        ),
+      );
+    }
+  }
+
+  Widget _buildError(
+    OptimizerChatEntry entry,
+    bool isLast,
+    AppLocalizations l10n,
+    ColorScheme colorScheme,
+  ) {
+    final textTheme = Theme.of(context).textTheme;
+
+    // Two cut deliveries in a row stop the turn with their own card: the
+    // generic "request failed" would send the user to retry, and a retry
+    // is exactly what just failed twice. The fix is the model's cap.
+    final truncationStop = entry.text == PromptOptimizerAgent.truncationStopNoticeToken;
+    final errorBody = switch (entry.text) {
+      PromptOptimizerAgent.truncationStopNoticeToken => l10n.optTruncatedBody,
+      PromptOptimizerAgent.unsupportedServerSessionNoticeToken =>
+        l10n.responsesServerSessionUnsupported,
+      _ => entry.text,
+    };
+    return _besideAvatar(
+      _avatar(Icons.error_outline, ground: colorScheme.errorContainer, ink: colorScheme.error),
+      Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: colorScheme.errorContainer,
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          // `A3a`: the error at 40% — between the ring and the edge rungs.
+          border: Border.all(color: colorScheme.error.withValues(alpha: 0.4)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              truncationStop ? l10n.optTruncatedTitle : l10n.optErrorTitle,
+              style: textTheme.bodySmall?.copyWith(
+                fontWeight: FontWeight.w600,
+                color: colorScheme.onErrorContainer,
+              ),
+            ),
+            const SizedBox(height: AppSpace.s4),
+            SelectableText(
+              errorBody,
+              style: textTheme.labelSmall?.mono.copyWith(
+                fontWeight: FontWeight.w400,
+                color: colorScheme.onErrorContainer,
+                height: AppType.proseHeight,
+              ),
+            ),
+            // The failed turn's context (user message, tool results) is
+            // still in the session history — retrying just re-runs the
+            // agent turn without re-reading knowledge or images. After a
+            // truncation stop the primary action is the setting instead;
+            // retry stays, second, for the user who has just raised it.
+            if (isLast && !widget.isBusy)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Wrap(
+                  spacing: AppSpace.s10,
+                  runSpacing: AppSpace.s6,
+                  children: [
+                    if (truncationStop && widget.onOpenModelSettings != null)
+                      AppButton(
+                        label: l10n.optAdjustOutputCap,
+                        icon: Icons.tune,
+                        variant: AppButtonVariant.destructive,
+                        size: AppButtonSize.compact,
+                        onPressed: () => widget.onOpenModelSettings!(entry.modelDbId),
+                      ),
+                    AppButton(
+                      label: l10n.optRetry,
+                      icon: Icons.refresh,
+                      variant: truncationStop && widget.onOpenModelSettings != null
+                          ? AppButtonVariant.text
+                          : AppButtonVariant.destructive,
+                      size: AppButtonSize.compact,
+                      onPressed: widget.onRetry,
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }

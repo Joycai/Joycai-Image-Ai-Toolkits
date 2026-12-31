@@ -1,15 +1,49 @@
-part of 'video_config_panel.dart';
+import 'dart:async';
+import 'dart:io';
 
-class _SourceVideoSlot extends StatefulWidget {
-  const _SourceVideoSlot({required this.model, required this.operation, this.captionStyle});
+import 'package:desktop_drop/desktop_drop.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+import 'package:provider/provider.dart';
+
+import '../../../../core/app_theme.dart';
+import '../../../../core/constants.dart';
+import '../../../../core/design_tokens.dart';
+import '../../../../core/responsive.dart';
+import '../../../../l10n/app_localizations.dart';
+import '../../../../models/app_image.dart';
+import '../../../../models/llm_model.dart';
+import '../../../../services/files/persistent_media_service.dart';
+import '../../../../services/llm/generation/generation_schema.dart';
+import '../../../../services/llm/protocols/generation_contract.dart';
+import '../../../../services/media/video_thumbnail_service.dart';
+import '../../../../state/app_state.dart';
+import '../../../../state/workbench_ui_state.dart';
+import '../../../../widgets/drag/app_drop_zone.dart';
+import '../../../../widgets/media/media_preview_dialog.dart';
+import '../../../../widgets/ui/app_action_target.dart';
+import '../../../../widgets/ui/app_icon_button.dart';
+import '../../../../widgets/ui/app_segmented_control.dart';
+import '../../../../widgets/ui/app_snackbar.dart';
+import '../generation_params/generation_param_texts.dart';
+import 'video_drop_parts.dart';
+
+class SourceVideoSlot extends StatefulWidget {
+  const SourceVideoSlot({
+    super.key,
+    required this.model,
+    required this.operation,
+    this.captionStyle,
+  });
   final LLMModel model;
   final GenerationOperation operation;
   final TextStyle? captionStyle;
   @override
-  State<_SourceVideoSlot> createState() => _SourceVideoSlotState();
+  State<SourceVideoSlot> createState() => _SourceVideoSlotState();
 }
 
-class _SourceVideoSlotState extends State<_SourceVideoSlot> {
+class _SourceVideoSlotState extends State<SourceVideoSlot> {
   bool _osHover = false;
   int _importGeneration = 0;
   Object? _confirmToken;
@@ -31,7 +65,7 @@ class _SourceVideoSlotState extends State<_SourceVideoSlot> {
       if (!mounted || generation != _importGeneration) return;
       final state = context.read<WorkbenchUIState>();
       setState(() => _confirmToken = Object());
-      _announceDrop(context, l10n.sourceVideo);
+      announceVideoDrop(context, l10n.sourceVideo);
       await state.setVideoSourceVideo(imported);
     } catch (error) {
       if (mounted) AppSnackBar.error(context, l10n.importFailed('$error'));

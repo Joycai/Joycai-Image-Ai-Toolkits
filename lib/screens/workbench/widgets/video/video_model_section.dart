@@ -1,30 +1,62 @@
-part of 'video_config_panel.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../../core/app_theme.dart';
+import '../../../../core/design_tokens.dart';
+import '../../../../l10n/app_localizations.dart';
+import '../../../../models/llm_channel.dart';
+import '../../../../models/llm_model.dart';
+import '../../../../services/llm/model_capabilities.dart';
+import '../../../../state/app_state.dart';
+import '../../../../widgets/models/model_picker_options.dart';
+import '../../../../widgets/ui/app_field_size.dart';
+import '../../../../widgets/ui/searchable_picker.dart';
+import '../generation_params/generation_param_panel.dart';
+import 'video_panel_chrome.dart';
 
 /// The model card: the picker and, expanded, the model's declared settings.
-extension _ModelSection on _VideoConfigPanelState {
-  Widget _buildModelSection({
-    required AppLocalizations l10n,
-    required List<LLMModel> videoModels,
-    required List<LLMChannel> videoChannels,
-    required LLMChannel? selectedChannel,
-    required LLMModel? selectedModel,
-    required LLMModel? modelInChannel,
-    required ModelCapabilities caps,
-    required AppState appState,
-    required TextStyle? captionStyle,
-  }) {
+class VideoModelSection extends StatelessWidget {
+  const VideoModelSection({
+    super.key,
+    required this.expanded,
+    required this.onToggle,
+    required this.videoModels,
+    required this.videoChannels,
+    required this.selectedChannel,
+    required this.selectedModel,
+    required this.modelInChannel,
+    required this.caps,
+    required this.appState,
+    required this.captionStyle,
+  });
+
+  final bool expanded;
+  final VoidCallback onToggle;
+  final List<LLMModel> videoModels;
+  final List<LLMChannel> videoChannels;
+  final LLMChannel? selectedChannel;
+  final LLMModel? selectedModel;
+  final LLMModel? modelInChannel;
+  final ModelCapabilities caps;
+  final AppState appState;
+  final TextStyle? captionStyle;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final selectedChannel = this.selectedChannel;
+    final modelInChannel = this.modelInChannel;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final textTheme = theme.textTheme;
     final selectedChannelId = selectedChannel?.id;
-    final collapsedModelName = _isModelSettingsExpanded ? null : selectedModel?.modelName;
+    final collapsedModelName = expanded ? null : selectedModel?.modelName;
 
     // `A2 · 1a`: the 11/500 caption and the chevron that folds the card.
     // Collapsed, the header still names the model.
     final header = Semantics(
-      expanded: _isModelSettingsExpanded,
+      expanded: expanded,
       child: InkWell(
-        onTap: () => _rebuild(() => _isModelSettingsExpanded = !_isModelSettingsExpanded),
+        onTap: onToggle,
         borderRadius: BorderRadius.circular(AppRadius.sm),
         child: SizedBox(
           height: AppSize.iconLg,
@@ -47,7 +79,7 @@ extension _ModelSection on _VideoConfigPanelState {
               ),
               const SizedBox(width: AppSpace.s4),
               Icon(
-                _isModelSettingsExpanded ? Icons.expand_less : Icons.expand_more,
+                expanded ? Icons.expand_less : Icons.expand_more,
                 size: AppSize.iconMd,
                 color: colorScheme.onSurfaceVariant,
               ),
@@ -96,7 +128,7 @@ extension _ModelSection on _VideoConfigPanelState {
               ),
             ),
           ),
-          const SizedBox(height: _kCardInnerGap),
+          const SizedBox(height: videoCardInnerGap),
           MergeSemantics(
             child: Semantics(
               label: l10n.model,
@@ -118,7 +150,7 @@ extension _ModelSection on _VideoConfigPanelState {
             ),
           ),
           if (modelInChannel != null && caps.videoParams.isNotEmpty) ...[
-            const SizedBox(height: _kCardInnerGap),
+            const SizedBox(height: videoCardInnerGap),
             GenerationParamPanel(
               specs: caps.videoParams,
               video: true,
@@ -144,9 +176,9 @@ extension _ModelSection on _VideoConfigPanelState {
           duration: AppMotion.durationOf(context, AppMotion.reveal),
           curve: AppMotion.enter,
           alignment: AlignmentDirectional.topStart,
-          child: _isModelSettingsExpanded
+          child: expanded
               ? Padding(
-                  padding: const EdgeInsets.only(top: _kCardInnerGap),
+                  padding: const EdgeInsets.only(top: videoCardInnerGap),
                   child: body,
                 )
               : const SizedBox(width: double.infinity),

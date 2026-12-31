@@ -247,12 +247,12 @@ extension _IdentitySection on _ModelEditDialogState {
         _rememberedMultimodal = spec.tag == 'multimodal';
       }
       if (spec.contextWindow != null) {
-        contextMode = ContextWindowMode.specified;
-        contextCtrl.text = '${spec.contextWindow}';
+        _tokens.contextMode = ContextWindowMode.specified;
+        _tokens.contextCtrl.text = '${spec.contextWindow}';
       }
       if (spec.maxOutputTokens != null && spec.tag != 'image' && spec.tag != 'video') {
-        outputCapSpecified = true;
-        outputCapCtrl.text = '${spec.maxOutputTokens}';
+        _tokens.outputCapSpecified = true;
+        _tokens.outputCapCtrl.text = '${spec.maxOutputTokens}';
       }
       if (spec.supportsThinking) {
         if (spec.defaultReasoningEffort != null) {

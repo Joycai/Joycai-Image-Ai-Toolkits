@@ -1,9 +1,29 @@
-part of 'video_config_panel.dart';
+import 'dart:async';
+
+import 'package:desktop_drop/desktop_drop.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+import 'package:provider/provider.dart';
+
+import '../../../../core/constants.dart';
+import '../../../../core/design_tokens.dart';
+import '../../../../l10n/app_localizations.dart';
+import '../../../../models/app_image.dart';
+import '../../../../services/files/persistent_media_service.dart';
+import '../../../../services/llm/protocols/generation_contract.dart';
+import '../../../../state/workbench_ui_state.dart';
+import '../../../../widgets/drag/app_drop_zone.dart';
+import '../../../../widgets/ui/app_button.dart';
+import '../../../../widgets/ui/app_icon_button.dart';
+import '../../../../widgets/ui/app_snackbar.dart';
+import 'video_drop_parts.dart';
 
 /// The native video wire's additional reference inputs. Selection belongs to
 /// WorkbenchUIState, including parked files after switching to another model.
-class _ReferenceFilesSection extends StatelessWidget {
-  const _ReferenceFilesSection({
+class VideoReferenceFilesSection extends StatelessWidget {
+  const VideoReferenceFilesSection({
+    super.key,
     required this.contract,
     required this.maxImages,
     this.captionStyle,
@@ -49,7 +69,7 @@ class _ReferenceFilesSection extends StatelessWidget {
         );
         if (!context.mounted) return;
         state.addVideoReferenceFiles([path], audio: false);
-        _announceDrop(context, l10n.generationAddReferenceVideo);
+        announceVideoDrop(context, l10n.generationAddReferenceVideo);
       } catch (error) {
         if (context.mounted) AppSnackBar.error(context, l10n.importFailed('$error'));
       }

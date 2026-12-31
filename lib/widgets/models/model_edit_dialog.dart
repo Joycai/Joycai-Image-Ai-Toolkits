@@ -28,7 +28,6 @@ import '../glass/app_glass.dart';
 import '../ui/app_action_target.dart';
 import '../ui/app_button.dart';
 import '../ui/app_dialog.dart';
-import '../ui/app_disclosure_chevron.dart';
 import '../ui/app_dropdown.dart';
 import '../ui/app_field_size.dart';
 import '../ui/app_labelled_field.dart';
@@ -39,6 +38,9 @@ import '../ui/searchable_picker.dart';
 import 'app_route_badge.dart';
 import 'context_window_slider.dart';
 import 'fee_group_summary.dart';
+import 'model_edit/model_reasoning_section.dart';
+import 'model_edit/model_token_draft.dart';
+import 'model_edit/model_transport_section.dart';
 import 'model_edit_controls.dart';
 import 'model_picker_options.dart';
 import 'model_protocol_section.dart';
@@ -90,19 +92,7 @@ class _ModelEditDialogState extends State<ModelEditDialog> {
   late TextEditingController idCtrl;
   late TextEditingController nameCtrl;
 
-  /// The Specify figure, typed rather than picked off a preset ladder (`1d`).
-  late TextEditingController contextCtrl;
-
-  /// Focus on the Specify field, watched so a `128k` typed there becomes
-  /// `131072` once the user moves on.
-  final FocusNode _contextFocus = FocusNode();
-
-  /// The output cap's Specify field. Two states only (Auto = no cap sent),
-  /// so a bool rather than a mode enum; see `_OutputCapSection`.
-  late TextEditingController outputCapCtrl;
-  final FocusNode _outputCapFocus = FocusNode();
-  late bool outputCapSpecified;
-  bool _outputCapTouched = false;
+  late final ModelTokenDraft _tokens;
 
   int? channelId;
   late String tag;
@@ -117,7 +107,6 @@ class _ModelEditDialogState extends State<ModelEditDialog> {
   /// shown only on that wire and parked with the rest on a route switch.
   late bool serverSession;
   Map<String, String> _responsesSessionGrants = const {};
-  late ContextWindowMode contextMode;
 
   /// Stored wire-protocol selection (`WireProtocol.id` string), null = auto.
   /// Kept verbatim while editing — a stale value is *shown* as stale but not
@@ -151,7 +140,6 @@ class _ModelEditDialogState extends State<ModelEditDialog> {
   /// Whether the fee group was picked by hand. Until it is, a new model's
   /// group follows its channel's default as the channel changes.
   bool _feeGroupTouched = false;
-  bool _contextTouched = false;
 
   /// Remembers whether a chat-surface model was marked multimodal while
   /// switching away to `image` or `video` and back.
@@ -219,47 +207,18 @@ class _ModelEditDialogState extends State<ModelEditDialog> {
     activeRoute = model?.activeRoute;
     _parked = model == null ? const {} : ModelRoutes.parked(model);
 
-    // Context window: null = not set, 0 = unlimited, >0 = token limit. A new
-    // model starts unset — this number budgets the Prompt Assistant, and a
-    // default nobody chose would silently pass for a real answer.
-    final cw = model?.contextWindow;
-    contextMode = ContextBudget.modeOf(cw);
-    contextCtrl = TextEditingController(text: cw != null && cw > 0 ? '$cw' : '');
-    _contextFocus.addListener(_normaliseContextOnBlur);
-
-    // Output cap: null = Auto (nothing sent). A new model starts on Auto for
-    // the same reason the window starts unset — a cap nobody chose would be
-    // sent as a fact.
-    final cap = model?.maxOutputTokens;
-    outputCapSpecified = cap != null && cap > 0;
-    outputCapCtrl = TextEditingController(text: outputCapSpecified ? '$cap' : '');
-    _outputCapFocus.addListener(_normaliseOutputCapOnBlur);
-  }
-
-  void _normaliseOutputCapOnBlur() {
-    if (_outputCapFocus.hasFocus) return;
-    final tokens = _outputCapTokens;
-    if (tokens != null && outputCapCtrl.text != '$tokens') {
-      setState(() => outputCapCtrl.text = '$tokens');
-    }
-  }
-
-  void _normaliseContextOnBlur() {
-    if (_contextFocus.hasFocus) return;
-    final tokens = _contextTokens;
-    if (tokens != null && contextCtrl.text != '$tokens') {
-      setState(() => contextCtrl.text = '$tokens');
-    }
+    _tokens = ModelTokenDraft(
+      contextWindow: model?.contextWindow,
+      outputCap: model?.maxOutputTokens,
+      onNormalized: () => setState(() {}),
+    );
   }
 
   @override
   void dispose() {
     idCtrl.dispose();
     nameCtrl.dispose();
-    contextCtrl.dispose();
-    _contextFocus.dispose();
-    outputCapCtrl.dispose();
-    _outputCapFocus.dispose();
+    _tokens.dispose();
     super.dispose();
   }
 
@@ -272,36 +231,43 @@ class _ModelEditDialogState extends State<ModelEditDialog> {
   /// Top-level kind shown in the 3-way segmented control (`chat`, `image`, `video`).
   String get _primaryKind => _isChatGroup ? 'chat' : tag;
 
-  /// The Specify figure — digits, or the `128k` / `1m` shorthand the labels use.
-  int? get _contextTokens => ContextWindowScale.parse(contextCtrl.text);
+  /// The model as it would be saved right now, for route/protocol queries.
+  LLMModel get _draftModel => _buildModel(id: widget.model?.id);
 
-  /// Specify needs a positive whole number; hidden on media kinds so it never
-  /// blocks saving an image or video model.
-  bool get _contextValid =>
-      !_isChatGroup || contextMode != ContextWindowMode.specified || (_contextTokens ?? 0) > 0;
-
-  /// The output cap's Specify figure, in the context field's grammar.
-  int? get _outputCapTokens => OutputCapScale.parse(outputCapCtrl.text);
-
-  /// An image or video model has no reply to cap: the section is absent for
-  /// those kinds, and so is everything that reads it — a hidden field must
-  /// neither block Save nor be stored.
-  bool get _hasOutputCap => tag != 'image' && tag != 'video';
-
-  /// Same rule as the window: Specify with nothing savable blocks Save.
-  bool get _outputCapValid => !_hasOutputCap || !outputCapSpecified || (_outputCapTokens ?? 0) > 0;
-
-  /// What the row stores: null on Auto (and for a kind without the
-  /// section), the figure on Specify.
-  int? get _storedOutputCap => _hasOutputCap && outputCapSpecified ? _outputCapTokens : null;
+  // Preview retains the row ID and raw pin. Persistence takes the ID separately
+  // and clears stale pins and route state on non-routed models.
+  LLMModel _buildModel({int? id, bool clearRoute = false}) {
+    final modelId = idCtrl.text.trim();
+    final name = nameCtrl.text.trim();
+    return LLMModel(
+      id: id,
+      modelId: modelId,
+      modelName: name.isEmpty ? modelId : name,
+      tag: tag,
+      supportsStream: supportsStream,
+      supportsStandard: supportsStandard,
+      channelId: channelId,
+      feeGroupId: feeGroupId,
+      contextWindow: _isChatGroup ? _tokens.storedContext : widget.model?.contextWindow,
+      maxOutputTokens: _isChatGroup ? _tokens.storedOutputCap : null,
+      forceViewAllImages: forceViewAllImages,
+      enableThinking: reasoningEffort != null && reasoningEffort != 'off',
+      reasoningEffort: reasoningEffort,
+      enableWebSearch: enableWebSearch,
+      serverSession: serverSession,
+      responsesSessionGrants: _responsesSessionGrants,
+      wireProtocol: clearRoute ? _activePin?.id : wireProtocol,
+      activeRoute: clearRoute ? null : activeRoute,
+      routeParams: clearRoute ? null : ModelRoutes.encodeParked(_parked),
+    );
+  }
 
   /// The ID is the only required field — a blank name saves as the ID.
   bool get _canSave =>
       channelId != null &&
       idCtrl.text.trim().isNotEmpty &&
       !_idTaken &&
-      _contextValid &&
-      _outputCapValid;
+      (!_isChatGroup || (_tokens.contextValid && _tokens.outputCapValid));
 
   /// The ID is already on the selected channel, under another model.
   bool get _idTaken => isModelIdTaken(
@@ -376,45 +342,10 @@ class _ModelEditDialogState extends State<ModelEditDialog> {
 
   Future<void> _save() async {
     if (!_canSave) return;
-    final id = idCtrl.text.trim();
-    final name = nameCtrl.text.trim();
-
-    // A chat model saves on its route: the one rule for per-route
-    // parameters applied, the route written explicitly (`RouteSwitching`).
     final routes = _routes;
-    final saved = routes != null && _usesRoutes
-        ? RouteSwitching.normalizedForSave(_draftModel, routes)
-        : null;
-
-    final data = LLMModel(
-      modelId: id,
-      // A blank name is the ID.
-      modelName: name.isEmpty ? id : name,
-      tag: tag,
-      supportsStream: supportsStream,
-      supportsStandard: supportsStandard,
-      forceViewAllImages: forceViewAllImages,
-      // The legacy flag is kept in sync so a backup restored into an older
-      // build (which only reads the boolean) preserves thinking behavior.
-      enableThinking: saved != null
-          ? saved.enableThinking
-          : (reasoningEffort != null && reasoningEffort != 'off'),
-      reasoningEffort: saved != null ? saved.reasoningEffort : reasoningEffort,
-      enableWebSearch: enableWebSearch,
-      serverSession: saved != null ? saved.serverSession : serverSession,
-      responsesSessionGrants: _responsesSessionGrants,
-      // Auto stores null; a stale value is silently cleared *here* — on the
-      // user's own save, never behind their back.
-      wireProtocol: saved != null ? saved.wireProtocol : _activePin?.id,
-      activeRoute: saved?.activeRoute,
-      routeParams: saved?.routeParams,
-      feeGroupId: feeGroupId,
-      channelId: channelId,
-      contextWindow: _isChatGroup
-          ? ContextBudget.store(contextMode, _contextTokens ?? 0)
-          : widget.model?.contextWindow,
-      maxOutputTokens: saved != null ? saved.maxOutputTokens : _storedOutputCap,
-    );
+    final routed = routes != null && _usesRoutes;
+    final draft = _buildModel(clearRoute: !routed);
+    final data = routed ? RouteSwitching.normalizedForSave(draft, routes) : draft;
 
     final int savedId;
     if (widget.model == null) {

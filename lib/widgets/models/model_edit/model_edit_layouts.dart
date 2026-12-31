@@ -458,7 +458,7 @@ extension _Layouts on _ModelEditDialogState {
         if (_showGenerationProfile) _generationProfileSection(context),
         if (_onInteractionsFace) _sessionSwitchCard(context),
         ModelEditHelperText(widget.l10n.mediaModelChatControlsHiddenNote),
-        _transportSection(context),
+        _transportSection(),
       ];
     }
     return [
@@ -468,9 +468,9 @@ extension _Layouts on _ModelEditDialogState {
         _protocolSection(context),
       if (_showGenerationProfile) _generationProfileSection(context),
       _tokenBudgetSection(context),
-      _reasoningSection(context),
+      _reasoningSection(),
       _behaviorSection(context),
-      _transportSection(context),
+      _transportSection(),
     ];
   }
 
