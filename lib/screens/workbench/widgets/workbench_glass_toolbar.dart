@@ -1,74 +1,27 @@
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../../core/app_theme.dart';
-import '../../../core/constants.dart';
 import '../../../core/design_tokens.dart';
 import '../../../core/thumbnail_fit.dart';
 import '../../../core/workbench_tab.dart';
 import '../../../l10n/app_localizations.dart';
-import '../../../models/app_image.dart';
-import '../../../services/files/persistent_media_service.dart';
 import '../../../state/app_state.dart';
 import '../../../state/gallery_state.dart';
-import '../../../state/workbench_ui_state.dart';
-import '../../../widgets/dialogs/thumbnail_size_dialog.dart';
 import '../../../widgets/files/thumbnail_fit_toggle.dart';
 import '../../../widgets/glass/app_glass.dart';
-import '../../../widgets/glass/app_glass_menu.dart';
 import '../../../widgets/glass/glass_controls.dart';
 import '../../../widgets/ui/app_action_target.dart';
-import '../../../widgets/ui/app_button.dart';
-import '../../../widgets/ui/app_dialog.dart';
 import '../../../widgets/ui/app_menu_anchor.dart';
-import '../../../widgets/ui/app_snackbar.dart';
 import '../workbench_layout.dart';
-import 'gallery/gallery_selection_bar.dart';
+import 'gallery/gallery_toolbar_actions.dart';
 
 export '../../../core/workbench_tab.dart';
-
-/// Picks images from the system gallery into the temporary workspace.
-Future<void> pickImagesIntoWorkspace(BuildContext context, GalleryState galleryState) async {
-  try {
-    final picked = await ImagePicker().pickMultiImage();
-    for (final file in picked) {
-      final path = await PersistentMediaService.instance.importFile(file.path);
-      final image = await AppImage.fromPathAsync(path, name: file.name);
-      galleryState.addDroppedFiles([image]);
-      galleryState.setViewMode(GalleryViewMode.temp);
-    }
-  } catch (error) {
-    if (context.mounted) {
-      AppSnackBar.error(context, AppLocalizations.of(context)!.importFailed('$error'));
-    }
-  }
-}
-
-/// Takes a photo into durable app storage (touch platforms).
-Future<void> takePhotoIntoWorkspace(BuildContext context, GalleryState galleryState) async {
-  try {
-    final photo = await ImagePicker().pickImage(source: ImageSource.camera);
-    if (photo == null) return;
-    final path = await PersistentMediaService.instance.importFile(photo.path);
-    final image = await AppImage.fromPathAsync(path, name: photo.name);
-    galleryState.addDroppedFiles([image]);
-    galleryState.setViewMode(GalleryViewMode.temp);
-  } catch (error) {
-    if (context.mounted) {
-      AppSnackBar.error(context, AppLocalizations.of(context)!.importFailed('$error'));
-    }
-  }
-}
+export 'gallery/gallery_toolbar_actions.dart' show pickImagesIntoWorkspace, takePhotoIntoWorkspace;
 
 enum _View { sources, results, workspace }
-
-/// Icon actions the gallery bar folds into its overflow menu, cheapest-meaning
-/// first (`A1` spec: 导入 → 刷新 → 填充 → 尺寸 → 排序).
-enum _Fold { import, refresh, fit, size, sort }
 
 /// Which of the three gallery views [GalleryState] is currently showing.
 _View _currentView(GalleryState s) {
@@ -211,7 +164,7 @@ bool _tabLabelsFit(BuildContext context, double width) {
         GlassSegmented.widthFor(context, _modeSegments(l10n), showLabels: true),
         GlassSegmented.widthFor(context, _viewSegments(l10n, phone: false), showLabels: true),
         GlassDivider.extent,
-        ..._Fold.values.map((_) => AppSize.control),
+        ...GalleryToolbarAction.values.map((_) => AppSize.control),
         AppSize.control, // more
       ]) <=
       width;
@@ -444,7 +397,7 @@ class _GalleryRow extends StatelessWidget {
     bool labels = true;
     bool toolsInline = !phone;
     bool toolsMenuCompact = false;
-    final folded = <_Fold>{if (phone || processing) ..._Fold.values};
+    final folded = <GalleryToolbarAction>{if (phone || processing) ...GalleryToolbarAction.values};
     // The way back to the parameter column: when it is a drawer, and also
     // when `⇧⌘\` has collapsed it inline. A column you can only bring back
     // with a shortcut you already know about is a trap.
@@ -463,7 +416,7 @@ class _GalleryRow extends StatelessWidget {
     final barIcon = phone ? _kPhoneIcon : AppSize.control;
 
     double measure() {
-      final inlineIcons = _Fold.values.where((f) => !folded.contains(f)).length;
+      final inlineIcons = GalleryToolbarAction.values.where((f) => !folded.contains(f)).length;
       final widths = <double>[
         barIcon, // sidebar
         if (toolsInline)
@@ -483,7 +436,7 @@ class _GalleryRow extends StatelessWidget {
 
     if (measure() > width) labels = false;
     if (!phone) {
-      for (final f in _Fold.values) {
+      for (final f in GalleryToolbarAction.values) {
         if (measure() <= width) break;
         folded.add(f);
       }
@@ -556,10 +509,10 @@ class _GalleryRow extends StatelessWidget {
             ),
           ),
         ),
-      if (_Fold.values.any((f) => !folded.contains(f))) const GlassDivider(),
-      if (!folded.contains(_Fold.sort)) const _GallerySortButton(),
-      if (!folded.contains(_Fold.size)) const _ThumbnailSizeButton(),
-      if (!folded.contains(_Fold.fit))
+      if (GalleryToolbarAction.values.any((f) => !folded.contains(f))) const GlassDivider(),
+      if (!folded.contains(GalleryToolbarAction.sort)) const GallerySortButton(),
+      if (!folded.contains(GalleryToolbarAction.size)) const GalleryThumbnailSizeButton(),
+      if (!folded.contains(GalleryToolbarAction.fit))
         GlassIconButton(
           icon: thumbnailFitIcon(fit),
           active: fit == ThumbnailFit.fill,
@@ -568,19 +521,19 @@ class _GalleryRow extends StatelessWidget {
             fit == ThumbnailFit.fill ? ThumbnailFit.fit : ThumbnailFit.fill,
           ),
         ),
-      if (!folded.contains(_Fold.refresh))
+      if (!folded.contains(GalleryToolbarAction.refresh))
         GlassIconButton(
           icon: Icons.refresh,
           tooltip: l10n.refresh,
           onPressed: gallery.refreshImages,
         ),
-      if (!folded.contains(_Fold.import))
+      if (!folded.contains(GalleryToolbarAction.import))
         GlassIconButton(
           icon: Icons.add_photo_alternate_outlined,
           tooltip: l10n.importFromGallery,
           onPressed: () => pickImagesIntoWorkspace(context, gallery),
         ),
-      if (!processing) _GalleryOverflowMenu(folded: folded, phone: phone, size: barIcon),
+      if (!processing) GalleryOverflowMenu(folded: folded, phone: phone, size: barIcon),
       if (showTune)
         GlassIconButton(
           icon: Icons.tune,
@@ -789,360 +742,6 @@ class _ToolsMenuButton extends StatelessWidget {
           ),
         );
       },
-    );
-  }
-}
-
-String _gallerySortFieldLabel(GallerySortField field, AppLocalizations l10n) {
-  switch (field) {
-    case GallerySortField.name:
-      return l10n.sortName;
-    case GallerySortField.date:
-      return l10n.sortDate;
-    case GallerySortField.type:
-      return l10n.sortType;
-  }
-}
-
-WorkbenchUIState? _workbenchUIStateOf(BuildContext context) {
-  try {
-    return Provider.of<WorkbenchUIState>(context, listen: false);
-  } on ProviderNotFoundException {
-    return null;
-  }
-}
-
-const double _kGallerySortMenuWidth = 220;
-const double _kGallerySortMenuWidthPhone = 260;
-
-/// Opens the gallery sort menu (`B1a · 1f` parity): field radios, direction
-/// radios, and folder-grouping toggle in a G2 glass float under [anchorContext].
-Future<void> _showGallerySortMenu(
-  BuildContext context, {
-  required BuildContext anchorContext,
-  bool phone = false,
-}) async {
-  final l10n = AppLocalizations.of(context)!;
-  final gallery = context.read<GalleryState>();
-  final workbenchUI = _workbenchUIStateOf(context);
-  final field = gallery.sortField;
-  final ascending = gallery.sortAscending;
-  final groupByFolder = gallery.groupByFolder;
-
-  workbenchUI?.setGalleryMenuOpen(true);
-  try {
-    await showAppGlassMenuBelow(
-      anchorContext,
-      width: phone ? _kGallerySortMenuWidthPhone : _kGallerySortMenuWidth,
-      entries: [
-        for (final option in GallerySortField.values)
-          AppGlassMenuItem(
-            label: _gallerySortFieldLabel(option, l10n),
-            checked: field == option,
-            radio: true,
-            onSelected: () => gallery.setSortField(option),
-          ),
-        const AppGlassMenuDivider(),
-        AppGlassMenuItem(
-          label: l10n.sortAsc,
-          checked: ascending,
-          radio: true,
-          onSelected: () => gallery.setSortAscending(true),
-        ),
-        AppGlassMenuItem(
-          label: l10n.sortDesc,
-          checked: !ascending,
-          radio: true,
-          onSelected: () => gallery.setSortAscending(false),
-        ),
-        const AppGlassMenuDivider(),
-        AppGlassMenuItem(
-          label: l10n.browserGroupByFolder,
-          hint: l10n.browserGroupByFolderHint,
-          checked: groupByFolder,
-          onSelected: () => gallery.setGroupByFolder(!groupByFolder),
-        ),
-      ],
-    );
-  } finally {
-    workbenchUI?.setGalleryMenuOpen(false);
-  }
-}
-
-typedef _GallerySortSnapshot = ({GallerySortField field, bool ascending});
-
-/// Sort trigger on the floating gallery toolbar: opens the glass sort menu
-/// matching the file browser's sort control (`B1a · 1f`).
-class _GallerySortButton extends StatefulWidget {
-  const _GallerySortButton();
-
-  @override
-  State<_GallerySortButton> createState() => _GallerySortButtonState();
-}
-
-class _GallerySortButtonState extends State<_GallerySortButton> {
-  bool _open = false;
-
-  Future<void> _openMenu() async {
-    if (_open) return;
-    setState(() => _open = true);
-    try {
-      await _showGallerySortMenu(context, anchorContext: context);
-    } finally {
-      if (mounted) setState(() => _open = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final sort = context.select<GalleryState, _GallerySortSnapshot>(
-      (s) => (field: s.sortField, ascending: s.sortAscending),
-    );
-    final tooltip = l10n.gallerySortTooltip(
-      _gallerySortFieldLabel(sort.field, l10n),
-      sort.ascending ? l10n.sortAsc : l10n.sortDesc,
-    );
-    return GlassIconButton(icon: Icons.sort, tooltip: tooltip, active: _open, onPressed: _openMenu);
-  }
-}
-
-/// Thumbnail size as a popover slider (`A1 · 1a`: a G2 panel under the button,
-/// 80–400 with mono end labels).
-class _ThumbnailSizeButton extends StatelessWidget {
-  const _ThumbnailSizeButton();
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    return AppMenuAnchor(
-      menuChildren: [
-        Consumer<GalleryState>(
-          builder: (context, gallery, _) {
-            final textTheme = Theme.of(context).textTheme;
-            final scheme = Theme.of(context).colorScheme;
-            final mono = textTheme.labelSmall!.mono.copyWith(
-              color: scheme.onSurfaceVariant,
-              fontWeight: FontWeight.w400,
-            );
-            return SizedBox(
-              width: 220,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            l10n.thumbnailSize,
-                            style: textTheme.bodySmall!.copyWith(fontWeight: FontWeight.w600),
-                          ),
-                        ),
-                        Text(gallery.thumbnailSize.round().toString(), style: mono),
-                      ],
-                    ),
-                    Slider(
-                      value: gallery.thumbnailSize.clamp(80, 400),
-                      min: 80,
-                      max: 400,
-                      onChanged: gallery.setThumbnailSize,
-                      onChangeEnd: (_) => gallery.persistThumbnailSize(),
-                    ),
-                    Row(
-                      children: [
-                        Text('80', style: mono),
-                        const Spacer(),
-                        Text('400', style: mono),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        ),
-      ],
-      builder: (context, controller, _) => GlassIconButton(
-        icon: Icons.photo_size_select_large,
-        tooltip: l10n.thumbnailSize,
-        active: controller.isOpen,
-        onPressed: () => controller.isOpen ? controller.close() : controller.open(),
-      ),
-    );
-  }
-}
-
-/// Everything that did not fit on the bar, plus the actions that only ever
-/// live here (select all, clearing the workspace, capture on touch, the
-/// concurrency limit on a phone).
-class _GalleryOverflowMenu extends StatefulWidget {
-  const _GalleryOverflowMenu({
-    required this.folded,
-    required this.phone,
-    this.size = AppSize.control,
-  });
-
-  final Set<_Fold> folded;
-  final bool phone;
-  final double size;
-
-  @override
-  State<_GalleryOverflowMenu> createState() => _GalleryOverflowMenuState();
-}
-
-class _GalleryOverflowMenuState extends State<_GalleryOverflowMenu> {
-  final GlobalKey _anchorKey = GlobalKey();
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final gallery = context.read<GalleryState>();
-    final appState = context.read<AppState>();
-    final fit = context.select<AppState, ThumbnailFit>((s) => s.thumbnailFit);
-    final sort = context.select<GalleryState, _GallerySortSnapshot>(
-      (s) => (field: s.sortField, ascending: s.sortAscending),
-    );
-    final isTouch = Platform.isAndroid || Platform.isIOS;
-    // The one gallery fact the closed button's menu turns on. Everything else
-    // it reads — the size to open the slider at, the actions — is one-shot.
-    final canClearWorkspace = context.select<GalleryState, bool>(
-      (s) => s.viewMode == GalleryViewMode.temp && s.droppedImages.isNotEmpty,
-    );
-
-    return AppMenuAnchor(
-      menuChildren: [
-        MenuItemButton(
-          leadingIcon: const Icon(Icons.select_all, size: AppSize.iconLg),
-          onPressed: gallery.selectAllImages,
-          child: Text(l10n.selectAll),
-        ),
-        if (widget.folded.contains(_Fold.sort))
-          MenuItemButton(
-            leadingIcon: const Icon(Icons.sort, size: AppSize.iconLg),
-            trailingIcon: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  _gallerySortFieldLabel(sort.field, l10n),
-                  style: Theme.of(context).textTheme.bodySmall
-                      ?.copyWith(color: scheme.onSurfaceVariant),
-                ),
-                const SizedBox(width: AppSpace.s4),
-                Icon(
-                  sort.ascending ? Icons.arrow_upward : Icons.arrow_downward,
-                  size: AppSize.iconSm,
-                  color: scheme.onSurfaceVariant,
-                  semanticLabel: sort.ascending ? l10n.sortAsc : l10n.sortDesc,
-                ),
-              ],
-            ),
-            onPressed: () {
-              final anchor = _anchorKey.currentContext ?? context;
-              _showGallerySortMenu(context, anchorContext: anchor, phone: widget.phone);
-            },
-            child: Text(l10n.sortBy),
-          ),
-        if (widget.folded.contains(_Fold.size))
-          MenuItemButton(
-            leadingIcon: const Icon(Icons.photo_size_select_large, size: AppSize.iconLg),
-            onPressed: () => showThumbnailSizeDialog(
-              context,
-              initialSize: gallery.thumbnailSize,
-              onChanged: gallery.setThumbnailSize,
-              onChangeEnd: gallery.persistThumbnailSize,
-            ),
-            child: Text(l10n.thumbnailSize),
-          ),
-        if (widget.folded.contains(_Fold.fit))
-          for (final option in ThumbnailFit.values)
-            MenuItemButton(
-              leadingIcon: Icon(
-                option == fit ? Icons.check : thumbnailFitIcon(option),
-                size: AppSize.iconLg,
-                color: option == fit ? scheme.primary : null,
-              ),
-              onPressed: () => appState.setThumbnailFit(option),
-              child: Text(thumbnailFitLabel(l10n, option)),
-            ),
-        if (widget.folded.contains(_Fold.refresh))
-          MenuItemButton(
-            leadingIcon: const Icon(Icons.refresh, size: AppSize.iconLg),
-            onPressed: gallery.refreshImages,
-            child: Text(l10n.refresh),
-          ),
-        if (widget.folded.contains(_Fold.import) && !widget.phone)
-          MenuItemButton(
-            leadingIcon: const Icon(Icons.add_photo_alternate_outlined, size: AppSize.iconLg),
-            onPressed: () => pickImagesIntoWorkspace(context, gallery),
-            child: Text(l10n.importFromGallery),
-          ),
-        if (isTouch && !widget.phone)
-          MenuItemButton(
-            leadingIcon: const Icon(Icons.photo_camera_outlined, size: AppSize.iconLg),
-            onPressed: () => takePhotoIntoWorkspace(context, gallery),
-            child: Text(l10n.takePhoto),
-          ),
-        if (widget.phone)
-          MenuItemButton(
-            leadingIcon: const Icon(Icons.sync_alt, size: AppSize.iconLg),
-            onPressed: () => _showConcurrencyDialog(context, l10n),
-            child: Text(l10n.concurrencyLimit(appState.concurrencyLimit)),
-          ),
-        if (canClearWorkspace) ...[
-          const Divider(height: 9),
-          MenuItemButton(
-            leadingIcon: Icon(
-              Icons.delete_sweep_outlined,
-              size: AppSize.iconLg,
-              color: scheme.error,
-            ),
-            onPressed: () => confirmClearTempWorkspace(context, gallery, l10n),
-            child: Text(l10n.clearTempWorkspace, style: TextStyle(color: scheme.error)),
-          ),
-        ],
-      ],
-      builder: (context, controller, _) => GlassIconButton(
-        key: _anchorKey,
-        icon: Icons.more_vert,
-        tooltip: l10n.more,
-        size: widget.size,
-        active: controller.isOpen,
-        onPressed: () => controller.isOpen ? controller.close() : controller.open(),
-      ),
-    );
-  }
-
-  void _showConcurrencyDialog(BuildContext context, AppLocalizations l10n) {
-    showDialog(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (dialogContext, setDialogState) {
-          final appState = Provider.of<AppState>(dialogContext);
-          return AppDialog(
-            title: l10n.concurrencyLimit(appState.concurrencyLimit),
-            content: Slider(
-              value: appState.concurrencyLimit.toDouble(),
-              min: 1,
-              max: AppConstants.maxConcurrency.toDouble(),
-              divisions: AppConstants.maxConcurrency - 1,
-              onChanged: (v) {
-                appState.setConcurrency(v.round());
-                setDialogState(() {});
-              },
-            ),
-            actions: [
-              AppButton(
-                label: l10n.close,
-                variant: AppButtonVariant.text,
-                onPressed: () => Navigator.pop(dialogContext),
-              ),
-            ],
-          );
-        },
-      ),
     );
   }
 }

@@ -104,8 +104,6 @@ void main() {
       pattern: RegExp(r'\bfontSize:\s*[0-9]'),
       allowlist: const {
         'lib/screens/workbench/assistant/result_feedback_dialog.dart',
-        'lib/screens/workbench/widgets/size_picker/size_picker_panel.dart',
-        'lib/screens/workbench/widgets/size_picker/size_picker_parts.dart',
         'lib/widgets/models/context_window_slider.dart',
         'lib/widgets/models/model_edit_controls/model_edit_track_slider.dart',
         'lib/widgets/settings/dual_tone_swatch.dart',
@@ -127,7 +125,6 @@ void main() {
         'lib/screens/workbench/widgets/config/prompt_library_sheet.dart',
         'lib/screens/workbench/widgets/layers/layer_canvas_page.dart',
         'lib/widgets/media/media_preview_dialog.dart',
-        'lib/screens/workbench/widgets/size_picker/size_picker_panel.dart',
         'lib/screens/workbench/widgets/size_picker/size_picker_parts.dart',
         'lib/widgets/models/chat_model_selector.dart',
         'lib/widgets/settings/theme_accent/custom_accent_pair.dart',
