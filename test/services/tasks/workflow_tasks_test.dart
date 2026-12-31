@@ -10,6 +10,7 @@ import 'package:joycai_image_ai_toolkits/models/workflow/workflow_node.dart';
 import 'package:joycai_image_ai_toolkits/models/workflow/workflow_port.dart';
 import 'package:joycai_image_ai_toolkits/models/workflow/workflow_run.dart';
 import 'package:joycai_image_ai_toolkits/services/db/database_service.dart';
+import 'package:joycai_image_ai_toolkits/services/tasks/recovery/cancellation_journal.dart';
 import 'package:joycai_image_ai_toolkits/services/tasks/task_queue_service.dart';
 import 'package:joycai_image_ai_toolkits/services/workflow/workflow_node_runner.dart';
 import 'package:joycai_image_ai_toolkits/services/workflow/workflow_templates.dart';
@@ -435,11 +436,20 @@ void main() {
     late WorkflowDocument doc;
     late Database conn;
 
-    TaskQueueService openQueue() =>
-        TaskQueueService(database: db, preserveTaskInputs: false, workflowRunner: runner);
+    late CancellationJournal journal;
+    late Directory markers;
+
+    TaskQueueService openQueue() => TaskQueueService(
+      database: db,
+      preserveTaskInputs: false,
+      workflowRunner: runner,
+      cancellationJournal: journal,
+    );
 
     setUp(() async {
       runner = _FakeWorkflowRunner(tempDir: tempDir, database: db);
+      markers = Directory(p.join(tempDir.path, 'markers'));
+      journal = CancellationJournal(() async => markers);
       queue = openQueue();
       await queue.ready;
       queue.updateConcurrency(0);
@@ -468,6 +478,127 @@ void main() {
       await queue.resumePendingTasks();
     }
 
+    Future<void> rejectBoth() => conn.execute(
+      "CREATE TEMP TRIGGER fail_both BEFORE INSERT ON tasks WHEN NEW.status IN ('cancelled', 'failed') "
+      "BEGIN SELECT RAISE(ABORT, 'no storage'); END",
+    );
+
+    void noRequests() {
+      expect(runner.llmCalls, isEmpty);
+      expect(runner.imageCalls, isEmpty);
+      expect(runner.processCalls, isEmpty);
+    }
+
+    test(
+      'two rejected saves leave a marker, replay is idempotent and can wait for storage',
+      () async {
+        final id = await queue.submitWorkflowRun(workflow: doc);
+        final intent = CancellationIntent.fromTask(queue.queue.single);
+        await rejectBoth();
+        await expectLater(queue.cancelTask(id), throwsA(isA<DatabaseException>()));
+        expect(await journal.contains(intent), isTrue);
+        expect(queue.queue.single.status, TaskStatus.failed);
+        expect((await db.getWorkflowRun(intent.runId))!.status, WorkflowRunStatus.pending);
+        await restart();
+        expect(queue.workflowCancellationPending(id), isTrue);
+        await queue.confirmRestoredWorkflow(id);
+        queue.updateConcurrency(3);
+        expect(queue.queue.single.status, TaskStatus.pending);
+        noRequests();
+        await conn.execute('DROP TRIGGER fail_both');
+        await restart();
+        expect(queue.queue.single.status, TaskStatus.cancelled);
+        expect((await db.getWorkflowRun(intent.runId))!.status, WorkflowRunStatus.cancelled);
+        expect(await journal.contains(intent), isFalse);
+        await restart();
+        expect(queue.queue.single.status, TaskStatus.cancelled);
+        noRequests();
+      },
+    );
+
+    test('all storage unavailable holds pending work across every scheduler entry', () async {
+      final id = await queue.submitWorkflowRun(workflow: doc);
+      // A regular file in place of the journal directory rejects writes even as root.
+      await File(markers.path).writeAsString('not a directory');
+      await rejectBoth();
+      await expectLater(queue.cancelTask(id), throwsA(isA<DatabaseException>()));
+      await conn.execute('DROP TRIGGER fail_both');
+      await restart();
+      queue.updateConcurrency(3);
+      expect(queue.workflowHeld(id), isTrue);
+      noRequests();
+      final fresh = await queue.submitWorkflowRun(workflow: doc);
+      TaskItem task(String key) => queue.queue.singleWhere((t) => t.id == key);
+      await _waitUntil(() => task(fresh).status == TaskStatus.awaitingRemote);
+      expect(task(id).status, TaskStatus.pending);
+      expect(runner.llmCalls, ['n_llm']);
+      expect(runner.imageCalls, isEmpty);
+      await queue.confirmRestoredWorkflow(id);
+      await _waitUntil(() => task(id).status == TaskStatus.awaitingRemote);
+      expect(runner.llmCalls, ['n_llm', 'n_llm']);
+      expect(queue.workflowHeld(id), isFalse);
+    });
+
+    test('crash after writing an intent cancels the pending checkpoint on restart', () async {
+      await queue.submitWorkflowRun(workflow: doc);
+      final intent = CancellationIntent.fromTask(queue.queue.single);
+      await journal.record(intent);
+      await restart();
+      expect(queue.queue.single.status, TaskStatus.cancelled);
+      expect(await journal.contains(intent), isFalse);
+      noRequests();
+    });
+
+    test('a corrupt marker and a failed confirmation both leave pending work held', () async {
+      final id = await queue.submitWorkflowRun(workflow: doc);
+      final intent = CancellationIntent.fromTask(queue.queue.single);
+      await markers.create();
+      await File(p.join(markers.path, intent.fileName)).writeAsString('{');
+      await restart();
+      expect(queue.workflowHeld(id), isTrue);
+      await reject('pending');
+      await expectLater(queue.confirmRestoredWorkflow(id), throwsA(isA<DatabaseException>()));
+      queue.updateConcurrency(2);
+      expect(queue.workflowHeld(id), isTrue);
+      expect(queue.queue.single.status, TaskStatus.pending);
+      noRequests();
+    });
+
+    test('leftover marker cannot cancel a later retry reusing the same run id', () async {
+      final id = await queue.submitWorkflowRun(workflow: doc);
+      final before = CancellationIntent.fromTask(queue.queue.single);
+      await queue.cancelTask(id);
+      expect(await journal.contains(before), isFalse);
+      await journal.record(before);
+      await restart();
+      expect(queue.queue.single.status, TaskStatus.cancelled);
+      expect(await journal.contains(before), isFalse);
+      queue.updateConcurrency(0);
+      await queue.retryTask(id);
+      final after = CancellationIntent.fromTask(queue.queue.single);
+      expect(after.runId, before.runId);
+      expect(after.attempt, isNot(before.attempt));
+      await journal.record(before);
+      await restart();
+      expect(queue.workflowHeld(id), isTrue);
+      expect(queue.queue.single.status, TaskStatus.pending);
+      noRequests();
+    });
+
+    test('bulk cancellation reports only failures and settles remaining tasks', () async {
+      final first = await queue.submitWorkflowRun(workflow: doc);
+      final second = await queue.submitWorkflowRun(workflow: doc);
+      await conn.execute(
+        "CREATE TEMP TRIGGER fail_first BEFORE INSERT ON tasks WHEN NEW.status = 'cancelled' AND NEW.id = '$first' "
+        "BEGIN SELECT RAISE(ABORT, 'checkpoint rejected'); END",
+      );
+      expect(await queue.cancelTasks([first, second]), [first]);
+      expect(queue.queue.first.status, TaskStatus.failed);
+      expect(queue.queue.last.status, TaskStatus.cancelled);
+      await restart();
+      noRequests();
+    });
+
     test('rejected submission leaves neither an orphan run nor a queued task', () async {
       await reject('pending');
       await expectLater(queue.submitWorkflowRun(workflow: doc), throwsA(isA<DatabaseException>()));
@@ -491,6 +622,37 @@ void main() {
       expect(queue.queue.single.workflowRun!.status, WorkflowRunStatus.failed);
       expect(runner.llmCalls, isEmpty);
     });
+
+    test(
+      'a cancelled review cannot be approved while its cancellation is awaiting storage',
+      () async {
+        final id = await queue.submitWorkflowRun(workflow: doc);
+        queue.updateConcurrency(1);
+        await _waitUntil(() => queue.queue.single.status == TaskStatus.awaitingRemote);
+        final intent = CancellationIntent.fromTask(queue.queue.single);
+        await rejectBoth();
+        await expectLater(queue.cancelTask(id), throwsA(isA<DatabaseException>()));
+        expect(await journal.contains(intent), isTrue);
+        await restart();
+        expect(queue.queue.single.status, TaskStatus.awaitingRemote);
+        expect(queue.workflowCancellationPending(id), isTrue);
+        await expectLater(
+          queue.resumePausedWorkflowNode(taskId: id, nodeId: 'n_llm'),
+          throwsStateError,
+        );
+        expect(queue.queue.single.workflowRun!.pausedNodeIds, contains('n_llm'));
+        expect(runner.llmCalls, ['n_llm']);
+        expect(runner.imageCalls, isEmpty);
+        await conn.execute('DROP TRIGGER fail_both');
+        await queue.cancelTask(id);
+        expect(queue.queue.single.status, TaskStatus.cancelled);
+        expect(queue.workflowHeld(id), isFalse);
+        expect(await journal.contains(intent), isFalse);
+        await restart();
+        expect(queue.queue.single.status, TaskStatus.cancelled);
+        expect(runner.imageCalls, isEmpty);
+      },
+    );
 
     test('rejected approval keeps the review available in memory and on disk', () async {
       final id = await queue.submitWorkflowRun(workflow: doc);

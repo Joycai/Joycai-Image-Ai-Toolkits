@@ -1,8 +1,19 @@
-part of 'prompt_optimizer_agent.dart';
+import 'dart:convert';
+
+import '../../models/prompt.dart';
+import '../db/database_service.dart';
+import '../llm/llm_dispatcher.dart';
+import '../llm/llm_response_replay.dart';
+import '../llm/llm_types.dart';
+import 'assistant_context_window.dart';
+import 'assistant_messages.dart';
+import 'assistant_toolset.dart';
+import 'execution/assistant_request.dart';
+import 'prompt_optimizer_session.dart';
 
 /// Sends an already budgeted round. A cancelled request has no reply and
 /// must never add a message or an error card to history.
-Future<LLMResponse?> _requestRound({
+Future<LLMResponse?> requestRound({
   required PromptOptimizerSession session,
   required DatabaseService db,
   required dynamic modelIdentifier,
@@ -22,11 +33,11 @@ Future<LLMResponse?> _requestRound({
   // actually being sent is known.
   session.recordRequestBasis(
     systemPromptChars: systemPromptText.length,
-    toolSchemaChars: PromptOptimizerAgent.toolSchemaChars(activeTools),
+    toolSchemaChars: AssistantContext.toolSchemaChars(activeTools),
   );
 
   try {
-    return await PromptOptimizerAgent._request(
+    return await AssistantRequest.send(
       modelIdentifier: modelIdentifier,
       database: db,
       messages: [
@@ -58,7 +69,7 @@ Future<LLMResponse?> _requestRound({
         if (outgoing.last.role == LLMRole.tool &&
             (knowledgeMode ||
                 outputKind != PresetOutputKind.analysis ||
-                PromptOptimizerAgent._lastBatchSubmittedPrompt(outgoing)))
+                lastBatchSubmittedPrompt(outgoing)))
           emptyReplyEndsTurnKey: true,
       },
       // Streamed where the route can carry tool calls over it (④
@@ -86,11 +97,11 @@ Future<LLMResponse?> _requestRound({
     // message is written below this block, never above it.
     return null;
   } catch (e) {
-    session._addEntry(
+    session.addEntry(
       OptimizerChatEntry(
         kind: OptimizerEntryKind.error,
         text: e is LLMServerSessionUnsupported
-            ? PromptOptimizerAgent.unsupportedServerSessionNoticeToken
+            ? AssistantMessages.unsupportedServerSessionNoticeToken
             : e.toString(),
       ),
     );
@@ -104,7 +115,7 @@ Future<LLMResponse?> _requestRound({
 
 /// Persist all provider state, including a tool-only reply that has no
 /// chat bubble. Narration keeps its original whitespace for provider replay.
-void _recordRoundReply(
+void recordRoundReply(
   PromptOptimizerSession session,
   LLMResponse response, {
   required List<LLMAttachment> images,
@@ -125,7 +136,7 @@ void _recordRoundReply(
     ),
   );
   if (visible) {
-    session._addEntry(
+    session.addEntry(
       OptimizerChatEntry(
         kind: OptimizerEntryKind.assistant,
         text: text,
@@ -141,7 +152,7 @@ void _recordRoundReply(
 
 /// Pairs a complete tool batch. Return true to stop the turn, including a
 /// pause for the user's answer. Delivery of views always follows all results.
-Future<bool> _pairToolBatch(
+Future<bool> pairToolBatch(
   PromptOptimizerSession session,
   List<LLMToolCall> calls, {
   required Set<String> offered,
@@ -225,7 +236,7 @@ Future<bool> _pairToolBatch(
         toolName: call.name,
       ),
     );
-    if (call.name == _requestImageGenerationTool.name && result['status'] == 'ready') {
+    if (call.name == requestImageGenerationTool.name && result['status'] == 'ready') {
       requestImage();
     }
   }
@@ -236,14 +247,8 @@ Future<bool> _pairToolBatch(
         role: LLMRole.user,
         userOrigin: UserMessageOrigin.viewResult,
         content:
-            '${PromptOptimizerAgent.viewResultMarker} Reference image #${view['id']} (${view['name']}) is attached.',
-        attachments: [
-          LLMAttachment.fromFile(
-            File(view['path']!),
-            _mimeTypeFor(view['path']!),
-            referenceType: LLMReferenceType.viewOnly,
-          ),
-        ],
+            '${AssistantMessages.viewResultMarker} Reference image #${view['id']} (${view['name']}) is attached.',
+        attachments: [viewAttachment(view['path']!)],
       ),
     );
   }
@@ -255,4 +260,17 @@ Future<bool> _pairToolBatch(
   // answers. The resumed turn (after answerAskUser or a free-text
   // reply) gets a fresh maxTurns budget.
   return pendingAskCallId != null;
+}
+
+bool lastBatchSubmittedPrompt(List<LLMMessage> messages) {
+  final deferredCalls = deferredToolCallIds(messages);
+  for (final m in messages.reversed) {
+    if (m.role == LLMRole.tool) continue;
+    // The image a view_image in the same batch attached: part of the
+    // batch's results, not a turn of the user's.
+    if (m.role == LLMRole.user && m.assistantOrigin == UserMessageOrigin.viewResult) continue;
+    return m.role == LLMRole.assistant &&
+        m.toolCalls.any((c) => c.name == 'submit_prompt' && !deferredCalls.contains(c.id));
+  }
+  return false;
 }

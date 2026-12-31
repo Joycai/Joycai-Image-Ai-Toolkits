@@ -2,13 +2,13 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../../../models/workflow/workflow_graph.dart';
 import '../../../models/workflow/workflow_run.dart';
-import '../database_service.dart';
+import '../database_connection.dart' show RepositoryContext;
 
 /// Persistence layer for saved workflow DAGs and their run checkpoints.
 class WorkflowRepository {
-  WorkflowRepository({DatabaseService? db}) : _dbService = db ?? DatabaseService();
+  WorkflowRepository({RepositoryContext? db}) : _dbService = db ?? RepositoryContext();
 
-  final DatabaseService _dbService;
+  final RepositoryContext _dbService;
 
   Future<Database> get _db async => _dbService.database;
 

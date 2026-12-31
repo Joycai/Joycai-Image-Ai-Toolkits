@@ -5064,6 +5064,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get nativeMenuHelp => 'Help';
 
   @override
+  String get workflowRestartHold =>
+      'This workflow was pending when the app closed. Continuing may incur charges.';
+
+  @override
+  String get workflowConfirmResume => 'Confirm and continue';
+
+  @override
+  String get taskCancellationSaveFailed =>
+      'Could not save cancellation. Check the task list and available storage.';
+
+  @override
+  String get workflowRecoveryBlocked =>
+      'Cancellation is waiting to be saved. Check your storage and try cancelling again.';
+
+  @override
+  String get workflowResumeFailed =>
+      'Could not resume this workflow. Check your storage and try again.';
+
+  @override
   String get videoJobOriginMissing =>
       'This video job was saved without its submission address. The job ID is kept, but the original service cannot be verified.';
 

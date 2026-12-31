@@ -54,6 +54,32 @@ surface；`Vendors.dashscopeNative` 才是 family `dashscope`。同一家公司�
 `ModelFamilyClassifier.isDashScopeMultimodalChat`）。协议自己**不许**认模型
 id：走错端点不报错，图片被静默丢弃、模型当作没看见图来回答。
 
+## 分发器与执行辅助模块
+
+`LLMDispatcher` 统一选择协议、目标地址和认证方式。同步与流式请求共享
+`_chatRoute`，图片调用和流式回退判定共享 `_imageProtocol`。有效的历史视频票据优先于
+当前渠道声明。缺少可识别票据时才走 `_legacyPollProtocol` 等兼容分支，避免将旧
+`video_` 任务误发给后来增加的厂商原生视频接口。
+
+`lib/services/llm/dispatch/` 各文件只处理已选定的输入。协议注册表惰性创建无状态实例，
+不维护第二张路由表。其余模块负责核对入队参数、计算超时和推理档位、定义视频票据、
+将单次响应转换为图片块，以及在模型列表缺失时合并内置目录。配置异常定义在
+`llm_config_error.dart`，认证模块可以直接报告凭据错误，无需依赖读取数据库的配置解析器。
+
+### 超时边界
+
+- `_generateTimeout` 先判断 Midjourney 协议。该协议的一次调用包含提交、最长 10 分钟
+  的轮询以及下载，外层留出 11 分钟。即使用户给中转模型起了聊天模型的名字，仍然需要
+  这段时间，按模型能力检查会漏掉这类请求。
+- DashScope 异步图片协议在一次调用内执行最长 9 分钟的轮询，外层使用 10 分钟，
+  让协议先返回结果或报告超时。若外层提前放弃，已计费的任务可能还在上游运行。
+- 普通聊天的超时先读请求与模型的实际输出上限，再读仅供估时的
+  `expectedOutputTokens`。以上均缺失时，Anthropic 使用协议会实际发送的
+  `anthropicDefaultMaxTokens`。其他线路的服务端默认上限通常不可知，沿用常见
+  4K–8K 区间的低端 4,096 token 作估算，避免无依据地拉长短请求的等待时间。
+  该估算不会写入请求。按每秒 25 token 外加 60 秒上传与排队时间计算，普通聊天
+  限制在 2–10 分钟，Gemini 4 限制在 15–20 分钟。
+
 ## Surface × 协议菜单与模型级点单（2026-08 多面供应商重构）
 
 > 协议事实见 [`docs/api/qianwen-bailian.md`](../api/qianwen-bailian.md)
@@ -80,7 +106,7 @@ surface 开关"表达不了它。绑定关系升级为：
   `/v1/image_generation` 和 `/v2/video_generation` 上，那张表里没有它们的
   词汇（`docs/api/minimax.md` §5.1）。不声明的话，"拉取模型"这个按钮会
   成功、会返回、就是永远列不出这家被接进来的那两条 wire，且不报错。
-  `LLMDispatcher.mergeUnlistedModels` 把它追加在实测列表之后并去重，
+  `mergeUnlistedModels` 把它追加在实测列表之后并去重，
   **对每个 family 都跑**——"这个声明在这条家族分支上生效吗"不该是个问题。
   与 Midjourney 的内置目录区别在于加法还是替换：MJ 没有列表端点，目录就是
   全部答案。
@@ -170,7 +196,7 @@ surface 开关"表达不了它。绑定关系升级为：
   （Ollama / LM Studio，未核实上游文档）一律为假。**中转站不提供任何厂商原生
   协议**：原生协议从 endpoint 推导路径，在中转 host 上推出来的路径没有意义。
 - **`WireProtocol.chatImage`（`chat-image`）**：图像 surface 上"走渠道的 chat 面、
-  图片随回复返回"。不是新协议类，是给 dispatcher 一直存在的 `_chatGenerate` 兜底
+  图片随回复返回"。不是新协议类，是给 dispatcher 一直存在的 `_chatRoute` 兜底
   路由起个名字 —— 没有它，中转上的 `gpt-image-1` 无法强制走 chat。解析得到已有
   代码，不违反"枚举值稀缺"。
 - **auto ＝ 今天的路由，按构造成立。** `_familyRoute` 是 generate /
@@ -897,7 +923,7 @@ Express 端点（无 `/projects/`）无法推导。Dispatcher 在发请求前校
   顺序：每请求的 `options['maxTokens']`（渠道探针要 1 个 token）→ 模型配置 → null。
   五条 chat wire 各自把它写成自己的拼法（① 见下、② `max_output_tokens`、③
   `generationConfig.maxOutputTokens`、④ `max_tokens`、C2 `parameters.max_tokens`）；
-  非流式 deadline 的 `_outputCap` 读同一个排序。③ 的 builder 没有 target，由协议算好
+  非流式 deadline 的 `DispatchDeadlinePolicy.chat` 读同一个排序。③ 的 builder 没有 target，由协议算好
   经 `outputCap:` 传入，裸 option 仍作回落（探针与抓取器路径不变）。在 builder 里直接
   `requestedMaxTokens(options)` 而不经 `outputCapFor`，就是绕过了模型配置——review 时 grep。
 - **① 的字段名是 Layer 2 知识，按 host 定：`VendorProfile.outputCapFieldFor(endpoint)`。**
@@ -975,7 +1001,7 @@ Express 端点（无 `/projects/`）无法推导。Dispatcher 在发请求前校
   `capReferenceImages` 只管按 `maxReferenceImages` 截断，读不到的附件是在那之后才被丢掉的，拿截断后的
   长度计费会为没发出去的图收钱；② 上游自己回报的张数优先（方舟 5.0 pro 的 `usage.input_images`，
   原始张数），与 `output_size` 回显压过请求值同理，优先级写在 `sentInputImages(sent, reported:)` 一处。
-  **每个图片块也必须带这个键**（`_asChunks`、方舟 SSE、Midjourney 自己的 controller——凡是自己造
+  **每个图片块也必须带这个键**（`singleShotChunks`、方舟 SSE、Midjourney 自己的 controller——凡是自己造
   `imagePart` 块的地方）：流在出图之后、收尾块之前被放弃时，提前退出的记账靠它。上游回报的 0 要明发
   （`{input_image_count: 0}`）：合并后的 metadata 不会丢掉后一块只是没写的键，只有显式的值能把图片块
   带的本地张数压下去。文生图不发布这个键（除非上游自己回报了 0）；聊天面（①③④）也不发布，读作 0——按 token 计费的出图模型本该如此。
@@ -991,7 +1017,7 @@ Express 端点（无 `/projects/`）无法推导。Dispatcher 在发请求前校
   随便起个同名字段来定账（`upstream_usage_sites_test.dart` 钉聊天面四个纯函数面，百炼流式面在
   `dashscope_stream_regressions_test.dart` 走线钉；xAI、OpenAI Images、MiniMax 三个 images 协议在
   `xai_images_protocol_test.dart` / `input_image_count_test.dart` 的走线测试里各钉一条伪造用例）；
-  ② 凡是自己造 `imagePart` 块的地方（今天是 `_asChunks`；方舟 SSE 与 Midjourney 的 controller 若哪天也报价，同样要带），
+  ② 凡是自己造 `imagePart` 块的地方（今天是 `singleShotChunks`；方舟 SSE 与 Midjourney 的 controller 若哪天也报价，同样要带），
   图片块也要带这个键，与 `input_image_count` 同理——流在出图后被放弃时兜底记账只看到图片块。
 - **视频的输入图与终态报价（`D2e`，2026-09-22）**：五个视频协议（Veo / OpenAI Videos / 百炼 / MiniMax 云与 H3 本地 /
   xAI）的 `submit` 返回 `VideoSubmission{requestId, inputImages}`，不再是裸 id；张数按上面的不变量①在**组完请求体之后**数
@@ -1078,7 +1104,7 @@ Express 端点（无 `/projects/`）无法推导。Dispatcher 在发请求前校
 | `llm/channel_dialect.dart` | `vendors/vendors.dart`（id 常量）+ `VendorProfile`（语义） |
 | `llm/llm_provider_interface.dart`（`ILLMProvider`） | `protocols/protocol.dart`（能力接口）+ `llm_dispatcher.dart`（路由） |
 | `llm_models.type` 数据库列 | 已删除（v32）；运行时 `channel.type → Vendors.byId → family` |
-| `main.dart` 的 `registerProvider(...)` 注册 | 不存在；dispatcher 静态持有协议实例 |
+| `main.dart` 的 `registerProvider(...)` 注册 | 不存在；由 dispatch/dispatch_protocol_registry.dart 惰性创建无状态协议实例 |
 
 
 ## Gemini 原生图片协议点单（2026-10-18）

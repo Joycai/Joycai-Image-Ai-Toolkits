@@ -8,12 +8,12 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../../../models/token_usage.dart';
 import '../../../models/usage_checkpoint.dart';
 import '../../billing/media_accounting.dart';
-import '../database_service.dart';
+import '../database_connection.dart' show RepositoryContext;
 
 class UsageRepository {
-  UsageRepository({DatabaseService? db}) : _dbService = db ?? DatabaseService();
+  UsageRepository({RepositoryContext? db}) : _dbService = db ?? RepositoryContext();
 
-  final DatabaseService _dbService;
+  final RepositoryContext _dbService;
 
   Future<Database> get _db async => _dbService.database;
 

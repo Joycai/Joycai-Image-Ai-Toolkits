@@ -1,6 +1,7 @@
-part of 'prompt_optimizer_agent.dart';
+import '../llm/llm_types.dart';
+import 'assistant_chat_entries.dart';
 
-final _requestImageGenerationTool = LLMTool(
+final requestImageGenerationTool = LLMTool(
   name: 'request_image_generation',
   description:
       'Prepare the hosted image tool when the user asks for an actual image to be '
@@ -114,7 +115,7 @@ final List<LLMTool> _tools = [
   ),
 ];
 
-final List<LLMTool> _knowledgeTools = [
+final List<LLMTool> knowledgeTools = List.unmodifiable([
   LLMTool(
     name: 'list_knowledge_files',
     description:
@@ -155,7 +156,7 @@ final List<LLMTool> _knowledgeTools = [
       'required': ['path'],
     },
   ),
-];
+]);
 
 /// Write tools, added only in [AssistantMode.knowledgeEdit].
 ///
@@ -238,3 +239,112 @@ final List<LLMTool> _noteTools = [
     },
   ),
 ];
+
+abstract final class AssistantTools {
+  /// Delegation to a sub-agent, offered when the user has enabled it in
+  /// Settings (default off) and at least one kind's preconditions hold.
+  ///
+  /// The schema is built per hand-out (never a mutated shared constant):
+  /// the `kind` enum lists only the kinds available to *this* session, and
+  /// each kind's private parameter (`paths` for knowledge, `image_id` for
+  /// draft) appears only when its kind does — a field describing an
+  /// unavailable capability reads as an instruction to try it.
+  ///
+  /// The description teaches the zero-context-inheritance rule: the
+  /// sub-agent sees nothing of this conversation, so the brief must stand
+  /// alone. Deliberately additive: `read_knowledge_file` and `view_image`
+  /// stay in the main toolset — targeted work is day-to-day, and the
+  /// read-before-write rail is anchored on the *main* history's live reads.
+  static LLMTool delegateToolFor(Set<String> kinds) {
+    final hasKnowledge = kinds.contains('knowledge');
+    final hasDraft = kinds.contains('draft');
+    return LLMTool(
+      name: 'delegate',
+      description:
+          'Hand a task to a sub-agent that works in its own '
+          'separate context. The sub-agent sees NOTHING of this conversation '
+          '— write everything it needs to know into "task". '
+          '${hasKnowledge ? 'kind "knowledge": broad research across '
+                    'knowledge-base files (for reading one specific file you '
+                    'already know, call read_knowledge_file directly). ' : ''}'
+          '${hasDraft ? 'kind "draft": study ONE reference image (image_id) '
+                    'and draft a prompt fragment for it per your brief — use it '
+                    'to cover many reference images without viewing them all '
+                    'yourself. ' : ''}'
+          'Returns a findings summary (full text retrievable via read_note).',
+      parameters: {
+        'type': 'object',
+        'properties': {
+          'kind': {
+            'type': 'string',
+            'enum': [if (hasDraft) 'draft', if (hasKnowledge) 'knowledge'],
+            'description': 'The kind of sub-agent.',
+          },
+          'task': {'type': 'string', 'description': 'The complete, self-contained brief.'},
+          if (hasKnowledge)
+            'paths': {
+              'type': 'array',
+              'items': {'type': 'string'},
+              'description':
+                  'knowledge only, optional: knowledge-base file '
+                  'paths (relative) the sub-agent should start from.',
+            },
+          if (hasDraft)
+            'image_id': {
+              'type': 'integer',
+              'description':
+                  'draft only, required: the reference image id '
+                  '(same ids as list_reference_images / view_image).',
+            },
+        },
+        'required': ['kind', 'task'],
+      },
+    );
+  }
+
+  /// The toolset for one request, assembled from the session's mode and the
+  /// turn's state. Pure so the routing rules are pinnable in tests:
+  ///
+  ///  * capability routing is a toolset change, never a prompt suggestion;
+  ///  * `delegate` is additive to the knowledge/image tools, never a
+  ///    replacement, and appears when any kind in [delegateKinds] is
+  ///    available (the kinds themselves are decided by the caller: knowledge
+  ///    needs a knowledge session, draft needs reference images and an
+  ///    image-capable sub-agent model);
+  ///  * context exhaustion removes `read_knowledge_file` (each refused call
+  ///    costs a full-window request) but keeps `delegate` — the sub-agent
+  ///    researches in its own fresh context, so running out of room here is
+  ///    exactly when delegation is most useful.
+  static List<LLMTool> toolsetFor({
+    required bool acceptsImageInput,
+    required bool knowledgeMode,
+    required bool editMode,
+    Set<String> delegateKinds = const {},
+    bool contextExhausted = false,
+    bool allowAskUser = true,
+  }) {
+    final baseTools = [
+      for (final t in _tools)
+        if ((acceptsImageInput || (t.name != 'view_image' && t.name != 'list_reference_images')) &&
+            (allowAskUser || t.name != 'ask_user'))
+          t,
+    ];
+    final tools = [
+      ...baseTools,
+      if (knowledgeMode || editMode) ...knowledgeTools,
+      if (editMode) ..._knowledgeWriteTools,
+      if (delegateKinds.isNotEmpty) ...[delegateToolFor(delegateKinds), ..._noteTools],
+    ];
+    return contextExhausted
+        ? [
+            for (final t in tools)
+              if (t.name != 'read_knowledge_file') t,
+          ]
+        : tools;
+  }
+}
+
+Map<String, dynamic> knowledgeUnavailable() => {
+  'status': 'error',
+  'message': 'The knowledge base is not available in this session.',
+};

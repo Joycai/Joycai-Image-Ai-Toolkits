@@ -169,7 +169,12 @@ class _TaskMenuButtonState extends State<TaskMenuButton> {
             icon: Icons.cancel_outlined,
             label: l10n.cancelTask,
             danger: true,
-            onSelected: () => queue.cancelTask(task.id),
+            onSelected: () async {
+              final failed = await queue.cancelTasks([task.id]);
+              if (mounted && failed.isNotEmpty) {
+                AppSnackBar.error(context, l10n.taskCancellationSaveFailed);
+              }
+            },
           ),
       ],
     );

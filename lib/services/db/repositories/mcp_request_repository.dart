@@ -1,11 +1,11 @@
 import '../../../models/task_item.dart';
-import '../database_service.dart';
+import '../database_connection.dart' show RepositoryContext;
 
 /// Local replay protection survives removal of the corresponding history row.
 /// Records live until the application database is removed; never exported.
 class McpRequestRepository {
-  McpRequestRepository({DatabaseService? db}) : _db = db ?? DatabaseService();
-  final DatabaseService _db;
+  McpRequestRepository({RepositoryContext? db}) : _db = db ?? RepositoryContext();
+  final RepositoryContext _db;
 
   Future<Map<String, Object?>?> find(String key) async {
     final rows = await (await _db.database).query(

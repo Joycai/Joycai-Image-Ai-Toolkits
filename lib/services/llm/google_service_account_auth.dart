@@ -5,7 +5,7 @@ import 'package:googleapis_auth/auth_io.dart' as gauth;
 import 'package:http/http.dart' as http;
 
 import '../privacy/ai_consent_service.dart';
-import 'llm_config_resolver.dart';
+import 'llm_config_error.dart';
 import 'llm_errors.dart';
 import 'llm_model_config.dart';
 import 'vendors/google_service_account_key.dart';

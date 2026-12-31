@@ -1,5 +1,12 @@
 # 方案与审计台账
 
+## 2026-12-31 · 第二轮重构 · 重启恢复与服务边界
+
+- [工作流恢复](../architecture/workflow-recovery.md)按执行代次写取消标记。重启时待执行工作流默认等待任务卡确认，有未完成取消的工作流不得自动调度或审批。批量取消汇总失败项。
+- 数据库仓储通过 `RepositoryContext` 访问底层能力，`DatabaseConnection` 管理连接。配置异常与解析器分离，认证不再通过异常类型反向依赖配置解析。架构测试禁止新增 import/export 循环。
+- [提示词助手](../architecture/assistant-context.md)拆出消息来源、上下文处理及会话操作，缩小主循环共享的私有状态范围。
+- [LLM 分发器](../architecture/llm-three-layer.md#分发器与执行辅助模块)统一决定路由，同步和流式请求共用聊天与图片协议选择。超时、协议实例、请求检查、推理档位、票据、图片分块和模型目录合并移入 `services/llm/dispatch/`。
+
 ## 2026-12-31 · 工作流检查点与模块边界
 
 - `TaskRepository.saveTask` 在同一事务保存任务和工作流运行记录。启动时检查两份状态，旧版本遗留的已取消运行不会因队列仍为等待状态而重发。编辑器保留取消勾选的批处理值，新任务只保存有效变量。故障注入见 `test/services/tasks/workflow_tasks_test.dart`。

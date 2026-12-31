@@ -72,7 +72,11 @@ services/          all business logic, in domain folders only:
                        context_budget (sole reader of a context window) · channel_routes (a channel's
                        routes, v45 document) · model_routes (RouteParams, RoutedChannel = the channel
                        as one model sees it) · endpoint (URL normalization) · llm_response_replay (tool loops)
-  db/                database_service · database_migrations (onCreate + onUpgrade in lockstep) ·
+  db/                DatabaseService facade · database_connection (DatabaseConnection owns SQLite,
+                       settings and credentials. Repositories take RepositoryContext via db: and
+                       default to the shared connection. DatabaseService implements that interface
+                       so callers can inject the same test or production database.) ·
+                       database_migrations (onCreate + onUpgrade in lockstep) ·
                        repositories/ (model, prompt, task, usage, assistant session/note, cookie,
                        image_layer, workflow) · backup/ (format, export, restore, catalogue ID remapping,
                        prompt and workflow import)
@@ -83,8 +87,12 @@ services/          all business logic, in domain folders only:
                        workflow_process_policy · execution/ (DAG and batch scheduling, node handlers,
                        immutable run transitions) · workflow_node_runner (provider and filesystem I/O)
   privacy/           ai_consent_service takes AiConsentStore from main before restoring queued work
-  assistant/         Prompt Assistant — prompt_optimizer_agent + its `part`s (assistant_*,
-                       prompt_optimizer_session), sub_agent_runner, knowledge_base_*, prompt_provenance
+  assistant/         Prompt Assistant — prompt_optimizer_agent facade · execution/ (turn policy,
+                       runner and request) · prompt_optimizer_session (history repair and session
+                       actions as parts) · assistant_context_window · context/ (compaction) ·
+                       assistant_toolset · assistant_tool_calls · tools/ (delegation and notes) ·
+                       persistence/ (session and images) · sub_agent_runner · knowledge_base_* ·
+                       prompt_provenance
   catalogue/         what backs the models page (ordering, id uniqueness, context/output scales,
                        route_switching, channel_merge + its executor) — not llm/
   files/ media/ system/ billing/   filesystem ops · image/video/scraping · host adapters +

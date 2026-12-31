@@ -474,9 +474,9 @@ class _WorkflowScreenState extends State<WorkflowScreen> {
       onCancel: () async {
         try {
           await workflowState.cancelActiveRun();
-        } catch (error) {
+        } catch (_) {
           if (!context.mounted) return;
-          AppSnackBar.error(context, error.toString());
+          AppSnackBar.error(context, AppLocalizations.of(context)!.taskCancellationSaveFailed);
         }
       },
       onExportJson: () => _exportJson(workflowState),
