@@ -61,6 +61,20 @@ class WorkflowTemplateLabels {
     defaultCosplayInstruction: 'Blend the character portrait from Image 1 into the costume and lighting of Image 2 while keeping facial identity, natural skin texture, and authentic fabric detail.',
     defaultBenchmarkInstruction: 'A cinematic portrait in warm golden-hour lighting with shallow depth of field and natural film grain.',
   );
+
+  static const WorkflowTemplateLabels blankFallback = WorkflowTemplateLabels(
+    name: 'Blank Workflow',
+    description: 'Start from an empty DAG canvas.',
+    imageInputCharacter: 'Image 1 · Character',
+    imageInputCostume: 'Image 2 · Costume / Scene',
+    textInputTask: 'Task Instruction',
+    llmPromptTitle: 'LLM Prompt Generator',
+    imageGenATitle: 'Image Gen A',
+    imageGenBTitle: 'Image Gen B',
+    outputPreviewTitle: 'Output Comparison',
+    defaultCosplayInstruction: 'Blend the character portrait from Image 1 into the costume and lighting of Image 2 while keeping facial identity, natural skin texture, and authentic fabric detail.',
+    defaultBenchmarkInstruction: 'A cinematic portrait in warm golden-hour lighting with shallow depth of field and natural film grain.',
+  );
 }
 
 class WorkflowTemplates {

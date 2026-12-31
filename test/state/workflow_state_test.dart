@@ -2,7 +2,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:joycai_image_ai_toolkits/models/workflow/workflow_port.dart';
 import 'package:joycai_image_ai_toolkits/models/workflow/workflow_run.dart';
 import 'package:joycai_image_ai_toolkits/services/db/database_service.dart';
+import 'package:joycai_image_ai_toolkits/services/db/repositories/workflow_repository.dart';
 import 'package:joycai_image_ai_toolkits/services/tasks/task_queue_service.dart';
+import 'package:joycai_image_ai_toolkits/services/workflow/workflow_templates.dart';
 import 'package:joycai_image_ai_toolkits/state/workflow_state.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -137,5 +139,107 @@ void main() {
   test('concurrent load calls coalesce and seed only one starter workflow', () async {
     await Future.wait([state.load(), state.load(), state.load()]);
     expect(state.workflows, hasLength(1));
+  });
+
+  test('renameWorkflowById persists active and non-active workflows cleanly', () async {
+    await state.load();
+    final repo = WorkflowRepository(db: db);
+    final first = state.activeWorkflow!;
+    final second = await state.createFromTemplate(
+      WorkflowTemplateId.multiModelBenchmark,
+      labels: const WorkflowTemplateLabels(
+        name: 'Second Flow',
+        description: 'desc',
+        imageInputCharacter: 'c',
+        imageInputCostume: 's',
+        textInputTask: 't',
+        llmPromptTitle: 'l',
+        imageGenATitle: 'a',
+        imageGenBTitle: 'b',
+        outputPreviewTitle: 'o',
+        defaultCosplayInstruction: 'i',
+        defaultBenchmarkInstruction: 'b',
+      ),
+    );
+
+    // Reject empty/whitespace names.
+    expect(await state.renameWorkflowById(second.id, '   '), isFalse);
+    expect(state.activeWorkflow!.name, 'Second Flow');
+
+    // Rename active workflow: persists and clears unsaved flag.
+    expect(await state.renameWorkflowById(second.id, '  Renamed Second  '), isTrue);
+    expect(state.activeWorkflow!.name, 'Renamed Second');
+    expect(state.hasUnsavedChanges, isFalse);
+    expect((await repo.getWorkflow(second.id))!.name, 'Renamed Second');
+
+    // Make active dirty, then rename non-active: active dirty flag stays intact.
+    state.addNode(WorkflowNodeType.textInput, title: 'Dirty Node');
+    expect(state.hasUnsavedChanges, isTrue);
+    expect(await state.renameWorkflowById(first.id, 'Renamed First'), isTrue);
+    expect(state.activeWorkflow!.id, second.id);
+    expect(state.hasUnsavedChanges, isTrue);
+    expect((await repo.getWorkflow(first.id))!.name, 'Renamed First');
+  });
+
+  test('duplicateWorkflow deep-clones graph and saves unsaved active changes first', () async {
+    await state.load();
+    final repo = WorkflowRepository(db: db);
+    final orig = state.activeWorkflow!;
+    state.addBatchRow(label: 'Outfit X');
+    expect(state.hasUnsavedChanges, isTrue);
+
+    final copy = await state.duplicateWorkflow(orig.id, copyNameBuilder: (name) => '$name (Copy)');
+    expect(copy, isNotNull);
+    expect(copy!.id, isNot(orig.id));
+    expect(copy.name, '${orig.name} (Copy)');
+    expect(copy.nodes.length, orig.nodes.length);
+    expect(copy.batchConfig.rows, hasLength(1));
+    expect(state.activeWorkflow!.id, copy.id);
+    expect(state.hasUnsavedChanges, isFalse);
+
+    // Both persisted cleanly including the unsaved batch row on original.
+    final persistedOrig = await repo.getWorkflow(orig.id);
+    expect(persistedOrig!.batchConfig.rows, hasLength(1));
+    expect(await repo.getWorkflow(copy.id), isNotNull);
+  });
+
+  test('deleteWorkflow auto-creates blank workflow when deleting the last one', () async {
+    await state.load();
+    final repo = WorkflowRepository(db: db);
+    final onlyId = state.activeWorkflow!.id;
+
+    final resetToBlank = await state.deleteWorkflow(onlyId);
+    expect(resetToBlank, isTrue);
+    expect(state.workflows, hasLength(1));
+    expect(state.activeWorkflow!.id, isNot(onlyId));
+    expect(state.activeWorkflow!.nodes, isEmpty);
+    expect(state.activeWorkflow!.name, 'Blank Workflow');
+    expect(await repo.getWorkflow(onlyId), isNull);
+    expect(await repo.getWorkflow(state.activeWorkflow!.id), isNotNull);
+
+    // Adding a second then deleting one returns false and keeps the survivor.
+    final added = await state.createFromTemplate(WorkflowTemplateId.blank);
+    expect(state.workflows, hasLength(2));
+    final secondReset = await state.deleteWorkflow(added.id);
+    expect(secondReset, isFalse);
+    expect(state.workflows, hasLength(1));
+  });
+
+  test('duplicateWorkflow returns null for missing ID and delete keeps dirty active', () async {
+    await state.load();
+    final first = state.activeWorkflow!;
+    final second = await state.createFromTemplate(WorkflowTemplateId.blank);
+    expect(
+      await state.duplicateWorkflow('missing-id', copyNameBuilder: (name) => '$name (Copy)'),
+      isNull,
+    );
+
+    state.addNode(WorkflowNodeType.textInput, title: 'Unsaved');
+    expect(state.hasUnsavedChanges, isTrue);
+
+    final resetToBlank = await state.deleteWorkflow(first.id);
+    expect(resetToBlank, isFalse);
+    expect(state.activeWorkflow!.id, second.id);
+    expect(state.hasUnsavedChanges, isTrue);
   });
 }

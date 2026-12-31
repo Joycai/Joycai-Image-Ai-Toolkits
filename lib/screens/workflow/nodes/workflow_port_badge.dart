@@ -56,6 +56,7 @@ class WorkflowPortAnchor extends StatelessWidget {
       WorkflowPortType.audio => BorderRadius.circular(AppRadius.xs),
     };
 
+    final isFilled = highlighted || connected || invalid;
     Widget shape = Container(
       width: portType == WorkflowPortType.video ? size + 4 : size,
       height: size,
@@ -63,8 +64,18 @@ class WorkflowPortAnchor extends StatelessWidget {
         color: fill,
         shape: portType == WorkflowPortType.image ? BoxShape.circle : BoxShape.rectangle,
         borderRadius: radius,
-        border: Border.all(color: stroke, width: highlighted || invalid ? 2.4 : 1.8),
+        border: Border.all(color: stroke, width: highlighted || invalid ? 2.4 : 1.9),
+        boxShadow: [BoxShadow(color: scheme.surface, spreadRadius: 1.5)],
       ),
+      child: isFilled
+          ? Center(
+              child: Container(
+                width: 3.5,
+                height: 3.5,
+                decoration: BoxDecoration(color: scheme.surface, shape: BoxShape.circle),
+              ),
+            )
+          : null,
     );
 
     if (portType == WorkflowPortType.text) {
@@ -94,6 +105,7 @@ class WorkflowPortChip extends StatelessWidget {
       decoration: BoxDecoration(
         color: colors.container,
         borderRadius: BorderRadius.circular(AppRadius.xs),
+        border: Border.all(color: colors.stroke.withValues(alpha: 0.28)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -102,7 +114,8 @@ class WorkflowPortChip extends StatelessWidget {
           const SizedBox(width: AppSpace.s4),
           Text(
             workflowPortLabel(l10n, portType),
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(color: colors.onContainer),
+            style: Theme.of(context).textTheme.labelSmall
+                ?.copyWith(color: colors.onContainer, fontWeight: FontWeight.w500),
           ),
         ],
       ),

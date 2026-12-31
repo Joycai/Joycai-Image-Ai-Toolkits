@@ -11,15 +11,17 @@ import '../../services/system/ui_prefs.dart';
 import '../../services/workflow/workflow_templates.dart';
 import '../../state/app_state.dart';
 import '../../state/workflow_state.dart';
+import '../../widgets/ui/app_button.dart';
 import '../../widgets/ui/app_dialog.dart';
-import '../../widgets/ui/app_segmented_control.dart';
 import '../../widgets/ui/app_snackbar.dart';
 import '../../widgets/ui/focus_pane.dart';
 import '../../widgets/ui/panel_resizer.dart';
 import 'canvas/workflow_canvas_controller.dart';
 import 'canvas/workflow_canvas_view.dart';
 import 'inspector/workflow_inspector_panel.dart';
+import 'widgets/workflow_floating_bars.dart';
 import 'widgets/workflow_left_palette.dart';
+import 'widgets/workflow_lifecycle_menus.dart';
 import 'widgets/workflow_pipeline_view.dart';
 
 /// Top-level node-based Workflow Canvas screen (`AppDestination.workflow`).
@@ -42,6 +44,8 @@ class _WorkflowScreenState extends State<WorkflowScreen> {
 
   double _leftWidth = 248;
   double _rightWidth = 316;
+  bool _leftPanelExpanded = true;
+  bool _rightPanelExpanded = true;
   bool _mobileCanvasMode = false;
   int _overviewTab = 0;
 
@@ -78,21 +82,7 @@ class _WorkflowScreenState extends State<WorkflowScreen> {
       final appState = context.read<AppState>();
       final workflowState = context.read<WorkflowState>();
       final l10n = AppLocalizations.of(context)!;
-      final labels = WorkflowTemplateLabels(
-        name: l10n.workflowTemplateCosplay,
-        description: l10n.workflowTemplateCosplayDesc,
-        imageInputCharacter: l10n.workflowRoleCharacter,
-        imageInputCostume: l10n.workflowRoleCostume,
-        textInputTask: l10n.workflowNodeTextInput,
-        llmPromptTitle: l10n.workflowNodeLlmPrompt,
-        imageGenATitle: '${l10n.workflowNodeImageGenerate} A',
-        imageGenBTitle: '${l10n.workflowNodeImageGenerate} B',
-        outputPreviewTitle: l10n.workflowNodeOutputPreview,
-        defaultCosplayInstruction: l10n.workflowDefaultCosplayInstruction,
-        defaultBenchmarkInstruction: l10n.workflowDefaultBenchmarkInstruction,
-        imageMuxTitle: l10n.workflowNodeImageMux,
-        imageProcessTitle: l10n.workflowNodeImageProcess,
-      );
+      final labels = workflowTemplateLabelsFor(l10n, WorkflowTemplateId.cosplayDualSynthesis);
       final profiles = <int, String>{
         for (final m in appState.allModels)
           if (m.id != null && appState.generationProfileFor(m.id) != null)
@@ -106,8 +96,11 @@ class _WorkflowScreenState extends State<WorkflowScreen> {
               generationProfiles: profiles,
               seedIfEmpty: false,
             )
-            .then((_) {
-              if (mounted) workflowState.ensureSeeded(defaultLabels: labels);
+            .then((_) async {
+              if (mounted) await workflowState.ensureSeeded(defaultLabels: labels);
+            })
+            .catchError((Object error) {
+              if (mounted) AppSnackBar.error(context, error.toString());
             });
       } else {
         workflowState.updateModelCatalog(
@@ -116,7 +109,9 @@ class _WorkflowScreenState extends State<WorkflowScreen> {
           generationProfiles: profiles,
         );
         if (workflowState.workflows.isEmpty) {
-          workflowState.ensureSeeded(defaultLabels: labels);
+          workflowState.ensureSeeded(defaultLabels: labels).catchError((Object error) {
+            if (mounted) AppSnackBar.error(context, error.toString());
+          });
         }
       }
     });
@@ -213,9 +208,29 @@ class _WorkflowScreenState extends State<WorkflowScreen> {
   }
 
   Future<void> _saveWorkflow(WorkflowState workflowState) async {
-    await workflowState.saveActiveWorkflow();
-    if (!mounted) return;
-    AppSnackBar.success(context, AppLocalizations.of(context)!.workflowSaved);
+    try {
+      await workflowState.saveActiveWorkflow();
+      if (!mounted) return;
+      AppSnackBar.success(context, AppLocalizations.of(context)!.workflowSaved);
+    } catch (error) {
+      if (!mounted) return;
+      AppSnackBar.error(context, error.toString());
+    }
+  }
+
+  Future<void> _handleInlineRename(
+    WorkflowState workflowState,
+    String workflowId,
+    String newName,
+  ) async {
+    try {
+      final ok = await workflowState.renameWorkflowById(workflowId, newName, persist: true);
+      if (!ok || !mounted) return;
+      AppSnackBar.success(context, AppLocalizations.of(context)!.workflowRenamed);
+    } catch (error) {
+      if (!mounted) return;
+      AppSnackBar.error(context, error.toString());
+    }
   }
 
   Future<void> _runWorkflow(WorkflowState workflowState, {bool forceFullRerun = false}) async {
@@ -230,30 +245,48 @@ class _WorkflowScreenState extends State<WorkflowScreen> {
   Future<void> _exportJson(WorkflowState workflowState) async {
     final json = workflowState.exportActiveJson();
     if (json == null) return;
-    await Clipboard.setData(ClipboardData(text: json));
-    if (!mounted) return;
-    AppSnackBar.success(context, AppLocalizations.of(context)!.workflowExportedNotice);
+    try {
+      await Clipboard.setData(ClipboardData(text: json));
+      if (!mounted) return;
+      AppSnackBar.success(context, AppLocalizations.of(context)!.workflowExportedNotice);
+    } catch (error) {
+      if (!mounted) return;
+      AppSnackBar.error(context, error.toString());
+    }
   }
 
   Future<void> _importJson(WorkflowState workflowState) async {
     final l10n = AppLocalizations.of(context)!;
     final ctrl = TextEditingController();
-    final raw = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AppDialog(
-        title: l10n.workflowImportJson,
-        content: TextField(
-          controller: ctrl,
-          maxLines: 8,
-          decoration: const InputDecoration(hintText: '{ "nodes": [...], "edges": [...] }'),
+    final String? raw;
+    try {
+      raw = await showDialog<String>(
+        context: context,
+        animationStyle: appDialogAnimation(context),
+        builder: (ctx) => AppDialog(
+          title: l10n.workflowImportJson,
+          content: TextField(
+            controller: ctrl,
+            maxLines: 8,
+            decoration: const InputDecoration(hintText: '{ "nodes": [...], "edges": [...] }'),
+          ),
+          actions: [
+            AppButton(
+              label: l10n.cancel,
+              variant: AppButtonVariant.text,
+              onPressed: () => Navigator.pop(ctx),
+            ),
+            AppButton(
+              label: l10n.confirm,
+              variant: AppButtonVariant.primary,
+              onPressed: () => Navigator.pop(ctx, ctrl.text),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(l10n.cancel)),
-          FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text), child: Text(l10n.confirm)),
-        ],
-      ),
-    );
-    ctrl.dispose();
+      );
+    } finally {
+      ctrl.dispose();
+    }
     if (raw == null || raw.trim().isEmpty || !mounted) return;
     try {
       await workflowState.importJson(raw);
@@ -267,7 +300,6 @@ class _WorkflowScreenState extends State<WorkflowScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
     final workflowState = context.watch<WorkflowState>();
     final isMobile = Responsive.isMobile(context);
@@ -275,6 +307,53 @@ class _WorkflowScreenState extends State<WorkflowScreen> {
     // iPad landscape (1024px) gets a roomy canvas and overlay drawers.
     final isDesktop = MediaQuery.sizeOf(context).width >= 1200;
     final isTablet = !isMobile && !isDesktop;
+
+    void fitActiveWorkflow() {
+      final doc = workflowState.activeWorkflow;
+      if (doc != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _canvasController.fitToView(_canvasViewportSize(context), doc.nodes);
+        });
+      }
+    }
+
+    void toggleLeftPanel() {
+      if (isDesktop) {
+        setState(() => _leftPanelExpanded = !_leftPanelExpanded);
+      } else {
+        _scaffoldKey.currentState?.openDrawer();
+      }
+    }
+
+    void toggleRightPanel() {
+      if (isDesktop) {
+        setState(() => _rightPanelExpanded = !_rightPanelExpanded);
+      } else {
+        _scaffoldKey.currentState?.openEndDrawer();
+      }
+    }
+
+    void openValidation() {
+      workflowState.clearSelection();
+      setState(() {
+        _overviewTab = 0;
+        if (isDesktop) _rightPanelExpanded = true;
+      });
+      if (!isDesktop) {
+        _scaffoldKey.currentState?.openEndDrawer();
+      }
+    }
+
+    void openBatch() {
+      workflowState.clearSelection();
+      setState(() {
+        _overviewTab = 1;
+        if (isDesktop) _rightPanelExpanded = true;
+      });
+      if (!isDesktop) {
+        _scaffoldKey.currentState?.openEndDrawer();
+      }
+    }
 
     final canvas = FocusPane(
       node: _canvasFocusNode,
@@ -285,30 +364,7 @@ class _WorkflowScreenState extends State<WorkflowScreen> {
       child: WorkflowCanvasView(
         workflowState: workflowState,
         controller: _canvasController,
-        onSave: () => _saveWorkflow(workflowState),
-        onRun: () => _runWorkflow(workflowState),
-        onForceRerun: () => _runWorkflow(workflowState, forceFullRerun: true),
-        onCancel: workflowState.cancelActiveRun,
-        onExportJson: () => _exportJson(workflowState),
-        onImportJson: () => _importJson(workflowState),
-        showLeftToggle: isTablet || (isMobile && _mobileCanvasMode),
-        showRightToggle: isTablet || (isMobile && _mobileCanvasMode),
-        onToggleLeft: () => _scaffoldKey.currentState?.openDrawer(),
-        onToggleRight: () => _scaffoldKey.currentState?.openEndDrawer(),
-        onValidationTap: () {
-          workflowState.clearSelection();
-          setState(() => _overviewTab = 0);
-          if (isTablet || (isMobile && _mobileCanvasMode)) {
-            _scaffoldKey.currentState?.openEndDrawer();
-          }
-        },
-        onOpenBatch: () {
-          workflowState.clearSelection();
-          setState(() => _overviewTab = 1);
-          if (isTablet || (isMobile && _mobileCanvasMode)) {
-            _scaffoldKey.currentState?.openEndDrawer();
-          }
-        },
+        topOverlayClearance: isMobile ? 0 : WorkflowGlassToolbar.clearance,
       ),
     );
 
@@ -323,15 +379,15 @@ class _WorkflowScreenState extends State<WorkflowScreen> {
 
     final leftPalette = WorkflowLeftPalette(
       workflowState: workflowState,
+      onImportJson: () => _importJson(workflowState),
       onWorkflowSwitched: () {
         if (!mounted) return;
         if (isTablet || (isMobile && _mobileCanvasMode)) {
-          Navigator.of(context).maybePop();
+          if (_scaffoldKey.currentState?.isDrawerOpen == true) {
+            _scaffoldKey.currentState!.closeDrawer();
+          }
         }
-        final doc = workflowState.activeWorkflow;
-        if (doc != null) {
-          _canvasController.fitToView(_canvasViewportSize(context), doc.nodes);
-        }
+        fitActiveWorkflow();
       },
     );
 
@@ -340,24 +396,51 @@ class _WorkflowScreenState extends State<WorkflowScreen> {
       showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: Colors.transparent,
+        barrierColor: scheme.scrim,
+        elevation: 0,
         builder: (sheetContext) => FractionallySizedBox(
-          heightFactor: 0.78,
-          child: StatefulBuilder(
-            builder: (sheetContext, setSheetState) => Consumer<WorkflowState>(
-              builder: (sheetContext, ws, _) => WorkflowInspectorPanel(
-                workflowState: ws,
-                overviewTab: sheetTab,
-                onOverviewTabChanged: (tab) {
-                  setSheetState(() => sheetTab = tab);
-                  if (mounted) setState(() => _overviewTab = tab);
-                },
-                onFocusNode: (node) {
-                  Navigator.of(sheetContext).pop();
-                  _canvasController.centerOnNode(node, _canvasViewportSize(context));
-                },
-                onExportJson: () => _exportJson(ws),
-                onImportJson: () => _importJson(ws),
-                onClose: () => Navigator.of(sheetContext).pop(),
+          heightFactor: 0.82,
+          child: ClipRRect(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(AppRadius.sheet)),
+            child: Material(
+              color: scheme.surfaceContainerLow,
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: AppSpace.s10, bottom: AppSpace.s4),
+                    child: Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: scheme.outlineVariant,
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: StatefulBuilder(
+                      builder: (sheetContext, setSheetState) => Consumer<WorkflowState>(
+                        builder: (sheetContext, ws, _) => WorkflowInspectorPanel(
+                          workflowState: ws,
+                          overviewTab: sheetTab,
+                          onOverviewTabChanged: (tab) {
+                            setSheetState(() => sheetTab = tab);
+                            if (mounted) setState(() => _overviewTab = tab);
+                          },
+                          onFocusNode: (node) {
+                            Navigator.of(sheetContext).pop();
+                            _canvasController.centerOnNode(node, _canvasViewportSize(context));
+                          },
+                          onExportJson: () => _exportJson(ws),
+                          onImportJson: () => _importJson(ws),
+                          onClose: () => Navigator.of(sheetContext).pop(),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -365,8 +448,44 @@ class _WorkflowScreenState extends State<WorkflowScreen> {
       );
     }
 
+    final toolbar = WorkflowGlassToolbar(
+      workflowState: workflowState,
+      phone: isMobile,
+      mobileCanvasMode: _mobileCanvasMode,
+      onMobileCanvasModeChanged: (v) => setState(() => _mobileCanvasMode = v),
+      leftPanelExpanded: _leftPanelExpanded,
+      leftInDrawer: !isDesktop,
+      rightPanelExpanded: _rightPanelExpanded,
+      rightInDrawer: !isDesktop,
+      onToggleLeft: toggleLeftPanel,
+      onToggleRight: toggleRightPanel,
+      onUndo: workflowState.undo,
+      onRedo: workflowState.redo,
+      onSave: () => _saveWorkflow(workflowState),
+      onRun: () => _runWorkflow(workflowState),
+      onForceRerun: () => _runWorkflow(workflowState, forceFullRerun: true),
+      onCancel: workflowState.cancelActiveRun,
+      onExportJson: () => _exportJson(workflowState),
+      onImportJson: () => _importJson(workflowState),
+      onRenameInline: (workflowId, name) => _handleInlineRename(workflowState, workflowId, name),
+      onValidationTap: isMobile
+          ? () {
+              workflowState.clearSelection();
+              setState(() => _overviewTab = 0);
+              openMobileInspectorSheet(initialTab: 0);
+            }
+          : openValidation,
+      onOpenBatch: isMobile
+          ? () {
+              workflowState.clearSelection();
+              setState(() => _overviewTab = 1);
+              openMobileInspectorSheet(initialTab: 1);
+            }
+          : openBatch,
+      onWorkflowSwitched: fitActiveWorkflow,
+    );
+
     if (isMobile) {
-      final hasErrors = workflowState.validation?.issues.any((i) => i.isError) ?? false;
       return Scaffold(
         key: _scaffoldKey,
         backgroundColor: scheme.surfaceContainer,
@@ -374,36 +493,7 @@ class _WorkflowScreenState extends State<WorkflowScreen> {
         endDrawer: _mobileCanvasMode ? Drawer(width: 320, child: inspector) : null,
         body: Column(
           children: [
-            Container(
-              color: scheme.surfaceContainerLow,
-              padding: const EdgeInsets.symmetric(horizontal: AppSpace.s16, vertical: AppSpace.s10),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: AppSegmentedControl<bool>(
-                      value: _mobileCanvasMode,
-                      compact: true,
-                      expand: true,
-                      segments: [
-                        AppSegment(value: false, label: l10n.workflowPipelineView),
-                        AppSegment(value: true, label: l10n.workflowCanvasView),
-                      ],
-                      onChanged: (v) => setState(() => _mobileCanvasMode = v),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpace.s10),
-                  FilledButton(
-                    onPressed:
-                        hasErrors || workflowState.isRunActive || workflowState.isPausedForReview
-                        ? null
-                        : () => _runWorkflow(workflowState),
-                    style: FilledButton.styleFrom(minimumSize: const Size(0, AppSize.touch)),
-                    child: Text(l10n.workflowRun),
-                  ),
-                ],
-              ),
-            ),
-            Divider(height: 1, color: scheme.outlineVariant),
+            toolbar,
             Expanded(
               child: _mobileCanvasMode
                   ? canvas
@@ -432,33 +522,67 @@ class _WorkflowScreenState extends State<WorkflowScreen> {
         backgroundColor: scheme.surfaceContainer,
         drawer: isTablet ? Drawer(width: 268, child: leftPalette) : null,
         endDrawer: isTablet ? Drawer(width: 320, child: inspector) : null,
-        body: isDesktop
-            ? Row(
-                children: [
-                  SizedBox(width: _leftWidth, child: leftPalette),
-                  PanelResizer(
-                    onDrag: (dx) {
-                      setState(() => _leftWidth = (_leftWidth + dx).clamp(200.0, 360.0));
-                    },
-                    onDragEnd: () => context.read<AppState>().uiPrefs.savePanelWidth(
-                      UiPanel.workflowLeftPanel,
-                      _leftWidth,
-                    ),
-                  ),
-                  Expanded(child: canvas),
-                  PanelResizer(
-                    onDrag: (dx) {
-                      setState(() => _rightWidth = (_rightWidth - dx).clamp(260.0, 440.0));
-                    },
-                    onDragEnd: () => context.read<AppState>().uiPrefs.savePanelWidth(
-                      UiPanel.workflowRightPanel,
-                      _rightWidth,
-                    ),
-                  ),
-                  SizedBox(width: _rightWidth, child: inspector),
-                ],
-              )
-            : canvas,
+        body: Stack(
+          children: [
+            Positioned.fill(
+              child: isDesktop
+                  ? Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (_leftPanelExpanded) ...[
+                          PanelCard(
+                            width: _leftWidth,
+                            shape: PanelShape.column,
+                            child: Padding(
+                              padding: const EdgeInsets.only(top: WorkflowGlassToolbar.clearance),
+                              child: leftPalette,
+                            ),
+                          ),
+                          PanelResizer(
+                            shape: PanelShape.column,
+                            onDrag: (dx) {
+                              setState(() => _leftWidth = (_leftWidth + dx).clamp(200.0, 360.0));
+                            },
+                            onDragEnd: () => context.read<AppState>().uiPrefs.savePanelWidth(
+                              UiPanel.workflowLeftPanel,
+                              _leftWidth,
+                            ),
+                          ),
+                        ],
+                        Expanded(child: canvas),
+                        if (_rightPanelExpanded) ...[
+                          PanelResizer(
+                            shape: PanelShape.column,
+                            ruleSide: PanelRuleSide.leading,
+                            onDrag: (dx) {
+                              setState(() => _rightWidth = (_rightWidth - dx).clamp(260.0, 440.0));
+                            },
+                            onDragEnd: () => context.read<AppState>().uiPrefs.savePanelWidth(
+                              UiPanel.workflowRightPanel,
+                              _rightWidth,
+                            ),
+                          ),
+                          PanelCard(
+                            width: _rightWidth,
+                            shape: PanelShape.column,
+                            child: Padding(
+                              padding: const EdgeInsets.only(top: WorkflowGlassToolbar.clearance),
+                              child: inspector,
+                            ),
+                          ),
+                        ],
+                      ],
+                    )
+                  : canvas,
+            ),
+            Positioned(
+              left: WorkflowGlassToolbar.inset,
+              right: WorkflowGlassToolbar.inset,
+              top: WorkflowGlassToolbar.inset,
+              child: toolbar,
+            ),
+          ],
+        ),
       ),
     );
   }

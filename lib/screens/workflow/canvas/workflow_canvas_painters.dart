@@ -60,6 +60,8 @@ class WorkflowEdgesPainter extends CustomPainter {
     this.pulsePhase = 0,
   });
 
+  static const double minBezierHandle = 52.0;
+
   final List<WorkflowNode> nodes;
   final List<WorkflowEdge> edges;
   final String? selectedEdgeId;
@@ -84,7 +86,7 @@ class WorkflowEdgesPainter extends CustomPainter {
   }
 
   Path _buildBezier(Offset from, Offset to) {
-    final dx = math.max(52.0, (to.dx - from.dx).abs() * 0.45);
+    final dx = math.max(minBezierHandle, (to.dx - from.dx).abs() * 0.45);
     return Path()
       ..moveTo(from.dx, from.dy)
       ..cubicTo(from.dx + dx, from.dy, to.dx - dx, to.dy, to.dx, to.dy);
@@ -179,7 +181,7 @@ class WorkflowEdgesPainter extends CustomPainter {
             Paint()
               ..color = color
               ..style = PaintingStyle.stroke
-              ..strokeWidth = 1.2,
+              ..strokeWidth = 1.4,
           );
           final painter = TextPainter(
             text: TextSpan(
@@ -228,5 +230,9 @@ class WorkflowEdgesPainter extends CustomPainter {
       oldDelegate.pan != pan ||
       oldDelegate.scale != scale ||
       oldDelegate.pulsePhase != pulsePhase ||
-      oldDelegate.primaryColor != primaryColor;
+      oldDelegate.palette != palette ||
+      oldDelegate.primaryColor != primaryColor ||
+      oldDelegate.errorColor != errorColor ||
+      oldDelegate.surfaceColor != surfaceColor ||
+      oldDelegate.onSurfaceColor != onSurfaceColor;
 }

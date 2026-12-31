@@ -1,11 +1,12 @@
 import 'dart:io';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import '../../../core/app_semantic_colors.dart';
+import '../../../core/app_theme.dart';
 import '../../../core/design_tokens.dart';
+import '../../../core/responsive.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../models/app_image.dart';
 import '../../../models/workflow/workflow_batch.dart';
@@ -14,12 +15,41 @@ import '../../../models/workflow/workflow_node.dart';
 import '../../../models/workflow/workflow_port.dart';
 import '../../../models/workflow/workflow_run.dart';
 import '../../../state/workflow_state.dart';
+import '../../../widgets/ui/app_action_target.dart';
+import '../../../widgets/ui/app_button.dart';
+import '../../../widgets/ui/app_field_size.dart';
+import '../../../widgets/ui/app_labelled_field.dart';
 import '../../../widgets/ui/app_section_label.dart';
+import '../../../widgets/ui/app_setting_row.dart';
 import '../../../widgets/ui/app_snackbar.dart';
-import '../../../widgets/ui/app_switch.dart';
 import '../../../widgets/ui/app_text_field.dart';
+import '../../../widgets/ui/dashed_border.dart';
 import '../../workbench/widgets/preview/media_preview_dialog.dart';
+import '../widgets/workflow_gallery_picker.dart';
 import 'workflow_inspector_panel.dart';
+
+class _BatchCard extends StatelessWidget {
+  const _BatchCard({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        side: BorderSide(color: scheme.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: SizedBox(
+        width: double.infinity,
+        child: Padding(padding: const EdgeInsets.all(AppSpace.s10), child: child),
+      ),
+    );
+  }
+}
 
 /// Opaque warm-stone batch variable list editor inside the Workflow inspector.
 class WorkflowBatchPanel extends StatelessWidget {
@@ -54,96 +84,120 @@ class WorkflowBatchPanel extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AppSectionLabel(l10n.workflowBatchVariables, padding: EdgeInsets.zero),
-        const SizedBox(height: AppSpace.s6),
-        if (eligibleNodes.isEmpty)
-          Text(
-            l10n.workflowBatchNoVariableNodes,
-            style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-          )
-        else
-          Wrap(
-            spacing: AppSpace.s6,
-            runSpacing: AppSpace.s6,
+        _BatchCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final node in eligibleNodes)
-                FilterChip(
-                  label: Text(node.title.isEmpty ? node.id : node.title),
-                  selected: batch.variableNodeIds.contains(node.id),
-                  onSelected: (_) => workflowState.toggleBatchVariableNode(node.id),
+              AppSectionLabel(l10n.workflowBatchVariables, padding: EdgeInsets.zero),
+              const SizedBox(height: AppSpace.s6),
+              if (eligibleNodes.isEmpty)
+                Text(
+                  l10n.workflowBatchNoVariableNodes,
+                  style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                )
+              else
+                Wrap(
+                  spacing: AppSpace.s6,
+                  runSpacing: AppSpace.s6,
+                  children: [
+                    for (final node in eligibleNodes)
+                      _VariableChip(
+                        label: node.title.isEmpty ? node.id : node.title,
+                        selected: batch.variableNodeIds.contains(node.id),
+                        onTap: () => workflowState.toggleBatchVariableNode(node.id),
+                      ),
+                  ],
                 ),
+              const SizedBox(height: AppSpace.s10),
+              Divider(height: 1, color: scheme.outlineVariant),
+              AppToggleRow(
+                title: l10n.workflowBatchSkipPause,
+                value: batch.skipPauseForReview,
+                onChanged: workflowState.setBatchSkipPauseForReview,
+              ),
             ],
           ),
-        const SizedBox(height: AppSpace.s10),
-        Row(
-          children: [
-            Expanded(child: Text(l10n.workflowBatchSkipPause, style: textTheme.bodySmall)),
-            AppSwitch(
-              value: batch.skipPauseForReview,
-              onChanged: workflowState.setBatchSkipPauseForReview,
-            ),
-          ],
         ),
         const SizedBox(height: AppSpace.s10),
-        Wrap(
-          spacing: AppSpace.s6,
-          runSpacing: AppSpace.s6,
-          children: [
-            OutlinedButton.icon(
-              icon: const Icon(Icons.add, size: AppSize.iconSm),
-              label: Text(l10n.workflowBatchAddRow),
-              onPressed: eligibleNodes.isEmpty ? null : workflowState.addBatchRow,
-            ),
-            if (firstImageVar != null)
-              OutlinedButton.icon(
-                icon: const Icon(Icons.add_photo_alternate_outlined, size: AppSize.iconSm),
-                label: Text(l10n.workflowBatchAddImages),
-                onPressed: () async {
-                  final capturedWorkflowId = workflow.id;
-                  final files = await FilePicker.pickFiles(type: FileType.image);
-                  final paths = [
-                    for (final file in files)
-                      if (file.path != null && file.path!.isNotEmpty) file.path!,
-                  ];
-                  if (paths.isNotEmpty && workflowState.activeWorkflow?.id == capturedWorkflowId) {
-                    workflowState.addBatchImageRows(firstImageVar.id, paths);
-                  }
-                },
+        _BatchCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AppSectionLabel(l10n.workflowBatchRowsSection, padding: EdgeInsets.zero),
+              const SizedBox(height: AppSpace.s6),
+              Wrap(
+                spacing: AppSpace.s6,
+                runSpacing: AppSpace.s6,
+                children: [
+                  AppButton(
+                    icon: Icons.add,
+                    label: l10n.workflowBatchAddRow,
+                    variant: AppButtonVariant.secondary,
+                    size: AppButtonSize.compact,
+                    onPressed: eligibleNodes.isEmpty ? null : workflowState.addBatchRow,
+                  ),
+                  if (firstImageVar != null)
+                    AppButton(
+                      icon: Icons.photo_library_outlined,
+                      label: l10n.workflowBatchAddImages,
+                      variant: AppButtonVariant.tonal,
+                      size: AppButtonSize.compact,
+                      onPressed: () async {
+                        final capturedWorkflowId = workflow.id;
+                        final paths = await showWorkflowGalleryMultiImagePicker(context);
+                        if (paths != null &&
+                            paths.isNotEmpty &&
+                            context.mounted &&
+                            workflowState.activeWorkflow?.id == capturedWorkflowId) {
+                          workflowState.addBatchImageRows(firstImageVar.id, paths);
+                        }
+                      },
+                    ),
+                ],
               ),
-          ],
+              const SizedBox(height: AppSpace.s10),
+              if (batch.rows.isEmpty)
+                DashedBorder(
+                  color: scheme.outlineVariant,
+                  radius: AppRadius.control,
+                  child: Container(
+                    padding: const EdgeInsets.all(AppSpace.s16),
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(AppRadius.control),
+                    ),
+                    child: Text(
+                      l10n.workflowBatchEmptyHint,
+                      textAlign: TextAlign.center,
+                      style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                  ),
+                )
+              else
+                for (var i = 0; i < batch.rows.length; i++) ...[
+                  if (i > 0) const SizedBox(height: AppSpace.s6),
+                  _BatchRowCard(
+                    key: ValueKey('batch_row_${batch.rows[i].id}'),
+                    row: batch.rows[i],
+                    variableNodes: activeVarNodes,
+                    runItem: batchRunItems.where((b) => b.rowId == batch.rows[i].id).firstOrNull,
+                    workflowState: workflowState,
+                    l10n: l10n,
+                    scheme: scheme,
+                    semantic: semantic,
+                    textTheme: textTheme,
+                  ),
+                ],
+            ],
+          ),
         ),
         const SizedBox(height: AppSpace.s10),
-        if (batch.rows.isEmpty)
-          Container(
-            padding: const EdgeInsets.all(AppSpace.s10),
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(AppRadius.control),
-            ),
-            child: Text(
-              l10n.workflowBatchEmptyHint,
-              style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-            ),
-          )
-        else
-          for (final row in batch.rows) ...[
-            _BatchRowCard(
-              key: ValueKey('batch_row_${row.id}'),
-              row: row,
-              variableNodes: activeVarNodes,
-              runItem: batchRunItems.where((b) => b.rowId == row.id).firstOrNull,
-              workflowState: workflowState,
-              l10n: l10n,
-              scheme: scheme,
-              semantic: semantic,
-              textTheme: textTheme,
-            ),
-            const SizedBox(height: AppSpace.s6),
-          ],
-        const SizedBox(height: AppSpace.s10),
-        FilledButton.icon(
-          icon: const Icon(Icons.play_arrow_rounded, size: AppSize.iconMd),
-          label: Text(l10n.workflowBatchRunCount(enabledCount)),
+        AppButton(
+          icon: Icons.play_arrow_rounded,
+          label: l10n.workflowBatchRunCount(enabledCount),
+          variant: AppButtonVariant.primary,
+          size: AppButtonSize.large,
+          fullWidth: true,
           onPressed: enabledCount == 0 || hasErrors || workflowState.isRunActive
               ? null
               : () async {
@@ -156,21 +210,77 @@ class WorkflowBatchPanel extends StatelessWidget {
                 },
         ),
         if (batchRunItems.isNotEmpty) ...[
-          const SizedBox(height: AppSpace.s16),
-          AppSectionLabel(l10n.workflowBatchResults, padding: EdgeInsets.zero),
-          const SizedBox(height: AppSpace.s6),
-          for (final item in batchRunItems) ...[
-            _BatchResultRow(
-              item: item,
-              l10n: l10n,
-              scheme: scheme,
-              semantic: semantic,
-              textTheme: textTheme,
+          const SizedBox(height: AppSpace.s10),
+          _BatchCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AppSectionLabel(l10n.workflowBatchResults, padding: EdgeInsets.zero),
+                const SizedBox(height: AppSpace.s6),
+                for (var i = 0; i < batchRunItems.length; i++) ...[
+                  if (i > 0) const SizedBox(height: AppSpace.s6),
+                  _BatchResultRow(
+                    item: batchRunItems[i],
+                    l10n: l10n,
+                    scheme: scheme,
+                    semantic: semantic,
+                    textTheme: textTheme,
+                  ),
+                ],
+              ],
             ),
-            const SizedBox(height: AppSpace.s6),
-          ],
+          ),
         ],
       ],
+    );
+  }
+}
+
+class _VariableChip extends StatelessWidget {
+  const _VariableChip({required this.label, required this.selected, required this.onTap});
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    return AppActionTarget(
+      label: label,
+      selected: selected,
+      borderRadius: BorderRadius.circular(AppRadius.sm),
+      onTap: onTap,
+      child: Container(
+        height: Responsive.isMobile(context) ? AppSize.touch : AppSize.compact,
+        padding: const EdgeInsets.symmetric(horizontal: AppSpace.s10),
+        decoration: BoxDecoration(
+          color: selected ? scheme.accentTint : scheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          border: Border.all(color: selected ? scheme.primary : scheme.outlineVariant),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (selected) ...[
+              Icon(Icons.check, size: AppSize.iconSm, color: scheme.onAccentTint),
+              const SizedBox(width: AppSpace.s4),
+            ],
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.labelSmall?.copyWith(
+                  color: selected ? scheme.onAccentTint : scheme.onSurface,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -241,7 +351,7 @@ class _BatchRowCardState extends State<_BatchRowCard> {
     return Container(
       padding: const EdgeInsets.all(AppSpace.s10),
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerHigh,
+        color: scheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(AppRadius.control),
         border: Border.all(color: scheme.outlineVariant),
       ),
@@ -251,8 +361,8 @@ class _BatchRowCardState extends State<_BatchRowCard> {
           Row(
             children: [
               SizedBox(
-                width: 24,
-                height: 24,
+                width: Responsive.isMobile(context) ? AppSize.touch : 24,
+                height: Responsive.isMobile(context) ? AppSize.touch : 24,
                 child: Checkbox(
                   value: row.enabled,
                   onChanged: (v) => widget.workflowState.updateBatchRow(row.id, enabled: v ?? true),
@@ -266,11 +376,15 @@ class _BatchRowCardState extends State<_BatchRowCard> {
                   onChanged: (v) => widget.workflowState.updateBatchRow(row.id, label: v),
                 ),
               ),
+              const SizedBox(width: AppSpace.s4),
               IconButton(
                 icon: Icon(Icons.delete_outline, size: AppSize.iconMd, color: scheme.error),
                 tooltip: l10n.delete,
                 visualDensity: VisualDensity.compact,
-                constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+                constraints: BoxConstraints.tightFor(
+                  width: Responsive.isMobile(context) ? AppSize.touch : AppSize.compact,
+                  height: Responsive.isMobile(context) ? AppSize.touch : AppSize.compact,
+                ),
                 padding: EdgeInsets.zero,
                 onPressed: () => widget.workflowState.removeBatchRow(row.id),
               ),
@@ -340,44 +454,69 @@ class _BatchImageOverrideField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasFile = path.isNotEmpty && File(path).existsSync();
-    return Row(
-      children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(AppRadius.xs),
-          child: SizedBox(
-            width: 32,
-            height: 32,
-            child: ColoredBox(
-              color: scheme.surfaceContainerHighest,
-              child: hasFile
-                  ? Image.file(File(path), fit: BoxFit.cover, cacheWidth: 80)
-                  : Icon(Icons.image_outlined, size: AppSize.iconSm, color: scheme.outline),
+    return Container(
+      padding: const EdgeInsets.all(AppSpace.s6),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.xs),
+            child: SizedBox(
+              width: 32,
+              height: 32,
+              child: ColoredBox(
+                color: scheme.surfaceContainerHigh,
+                child: hasFile
+                    ? Image.file(
+                        File(path),
+                        fit: BoxFit.cover,
+                        cacheWidth: 80,
+                        errorBuilder: (_, _, _) => Icon(
+                          Icons.broken_image_outlined,
+                          size: AppSize.iconSm,
+                          color: scheme.outline,
+                        ),
+                      )
+                    : Icon(Icons.image_outlined, size: AppSize.iconSm, color: scheme.outline),
+              ),
             ),
           ),
-        ),
-        const SizedBox(width: AppSpace.s6),
-        Expanded(
-          child: Text(
-            path.isNotEmpty ? p.basename(path) : l10n.workflowBatchUseDefault,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+          const SizedBox(width: AppSpace.s6),
+          Expanded(
+            child: Text(
+              path.isNotEmpty ? p.basename(path) : l10n.workflowBatchUseDefault,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: path.isNotEmpty
+                  ? textTheme.labelSmall?.mono.copyWith(color: scheme.onSurface)
+                  : textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+            ),
           ),
-        ),
-        TextButton(
-          onPressed: () async {
-            final capturedWorkflowId = workflowState.activeWorkflow?.id;
-            final result = await FilePicker.pickFiles(type: FileType.image);
-            final picked = result.firstOrNull?.path;
-            if (picked != null &&
-                picked.isNotEmpty &&
-                workflowState.activeWorkflow?.id == capturedWorkflowId) {
-              onPicked(picked);
-            }
-          },
-          child: Text(l10n.workflowPickImage),
-        ),
-      ],
+          const SizedBox(width: AppSpace.s6),
+          AppButton(
+            label: l10n.workflowPickFromGallery,
+            variant: AppButtonVariant.secondary,
+            size: AppButtonSize.compact,
+            onPressed: () async {
+              final capturedWorkflowId = workflowState.activeWorkflow?.id;
+              final picked = await showWorkflowGalleryImagePicker(
+                context,
+                initialPath: path.isEmpty ? null : path,
+              );
+              if (picked != null &&
+                  picked.isNotEmpty &&
+                  context.mounted &&
+                  workflowState.activeWorkflow?.id == capturedWorkflowId) {
+                onPicked(picked);
+              }
+            },
+          ),
+        ],
+      ),
     );
   }
 }
@@ -431,11 +570,14 @@ class _BatchTextOverrideFieldState extends State<_BatchTextOverrideField> {
   }
 
   @override
-  Widget build(BuildContext context) => AppTextField(
-    controller: _ctrl,
+  Widget build(BuildContext context) => AppLabelledField(
+    size: AppFieldSize.regular,
     label: widget.node.title,
-    hint: widget.l10n.workflowBatchUseDefault,
-    onChanged: widget.onChanged,
+    child: AppTextField(
+      controller: _ctrl,
+      hint: widget.l10n.workflowBatchUseDefault,
+      onChanged: widget.onChanged,
+    ),
   );
 }
 
@@ -472,10 +614,11 @@ class _BatchResultRow extends StatelessWidget {
         : scheme.onSurfaceVariant;
 
     return Container(
-      padding: const EdgeInsets.all(AppSpace.s6),
+      padding: const EdgeInsets.all(AppSpace.s10),
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(AppRadius.control),
+        border: Border.all(color: scheme.outlineVariant),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -490,6 +633,7 @@ class _BatchResultRow extends StatelessWidget {
                   style: textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
                 ),
               ),
+              const SizedBox(width: AppSpace.s6),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: AppSpace.s6, vertical: 2),
                 decoration: BoxDecoration(
@@ -525,7 +669,7 @@ class _BatchResultRow extends StatelessWidget {
                 itemBuilder: (context, idx) {
                   final imgPath = item.outputImagePaths[idx];
                   return InkWell(
-                    borderRadius: BorderRadius.circular(AppRadius.xs),
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
                     onTap: () {
                       final imgs = [
                         for (final p in item.outputImagePaths) AppImage.fromFile(File(p)),
@@ -533,13 +677,24 @@ class _BatchResultRow extends StatelessWidget {
                       showMediaPreview(context, galleryImages: imgs, initialIndex: idx);
                     },
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(AppRadius.xs),
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
                       child: SizedBox(
                         width: 44,
                         height: 44,
                         child: File(imgPath).existsSync()
-                            ? Image.file(File(imgPath), fit: BoxFit.cover, cacheWidth: 100)
-                            : Icon(Icons.broken_image_outlined, color: scheme.outline),
+                            ? Image.file(
+                                File(imgPath),
+                                fit: BoxFit.cover,
+                                cacheWidth: 100,
+                                errorBuilder: (_, _, _) => ColoredBox(
+                                  color: scheme.surfaceContainerHigh,
+                                  child: Icon(Icons.broken_image_outlined, color: scheme.outline),
+                                ),
+                              )
+                            : ColoredBox(
+                                color: scheme.surfaceContainerHigh,
+                                child: Icon(Icons.broken_image_outlined, color: scheme.outline),
+                              ),
                       ),
                     ),
                   );

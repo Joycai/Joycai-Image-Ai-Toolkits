@@ -8164,4 +8164,108 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get workflowAssetsEmpty => 'ギャラリーに画像がまだありません。';
+
+  @override
+  String get workflowSwitchWorkflow => 'ワークフローを切替';
+
+  @override
+  String get workflowNew => '新規ワークフロー';
+
+  @override
+  String get workflowNewBlank => '空のワークフローを作成';
+
+  @override
+  String get workflowRename => '名前を変更';
+
+  @override
+  String get workflowRenameTitle => 'ワークフロー名を変更';
+
+  @override
+  String get workflowRenameHint => 'ワークフロー名を入力';
+
+  @override
+  String get workflowRenamed => 'ワークフロー名を変更しました';
+
+  @override
+  String get workflowDuplicate => '複製';
+
+  @override
+  String get workflowDuplicated => 'ワークフローを複製しました';
+
+  @override
+  String workflowCopyName(String name) {
+    return '$name (コピー)';
+  }
+
+  @override
+  String get workflowSavedState => '保存済み';
+
+  @override
+  String get workflowDeleteCurrent => 'ワークフローを削除';
+
+  @override
+  String get workflowDeleted => 'ワークフローを削除しました';
+
+  @override
+  String get workflowDeletedResetBlank => '最後のワークフローを削除し、空のワークフローを作成しました';
+
+  @override
+  String get workflowToggleLeftPanel => '左パネルを切替';
+
+  @override
+  String get workflowToggleRightPanel => '右インスペクターを切替';
+
+  @override
+  String workflowDeleteConfirmNamed(String name) {
+    return '「$name」とその実行履歴を削除しますか？';
+  }
+
+  @override
+  String get workflowPickFromGallery => 'ギャラリーから選択';
+
+  @override
+  String get workflowPickFromFiles => 'ファイルから選択…';
+
+  @override
+  String get workflowGalleryPickerTitle => 'ギャラリーから画像を選択';
+
+  @override
+  String get workflowGalleryPickerMultiTitle => 'ギャラリーから画像を追加';
+
+  @override
+  String get workflowGallerySearchHint => 'ファイル名やフォルダ名で絞り込み…';
+
+  @override
+  String workflowGallerySelectedCount(int count) {
+    return '$count 枚選択中';
+  }
+
+  @override
+  String get workflowGalleryUseSelected => 'この画像を使用';
+
+  @override
+  String workflowGalleryAddSelected(int count) {
+    return '$count 枚を追加';
+  }
+
+  @override
+  String get workflowGalleryEmptyHint => 'このビューに画像がありません。タブ切替、フォルダ追加、またはファイルから読み込めます。';
+
+  @override
+  String get workflowClearImage => '画像をクリア';
+
+  @override
+  String get workflowInspectorNodeSettings => 'ノード設定';
+
+  @override
+  String get workflowInspectorActions => 'クイック操作';
+
+  @override
+  String get workflowInspectorReviewSection => 'プロンプト確認';
+
+  @override
+  String get workflowInspectorOutputSection => '出力結果';
+
+  @override
+  String get workflowBatchRowsSection => 'バッチ行';
 }

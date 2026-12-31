@@ -54,6 +54,7 @@ class WorkflowState extends ChangeNotifier {
   bool _hasUnsavedChanges = false;
   bool _loaded = false;
   Future<void>? _loadFuture;
+  Future<void>? _seedFuture;
 
   String? _selectedNodeId;
   String? _selectedEdgeId;
@@ -187,7 +188,17 @@ class WorkflowState extends ChangeNotifier {
   }
 
   /// Lazily seeds the starter workflow using the active locale when the DB is empty.
-  Future<void> ensureSeeded({WorkflowTemplateLabels? defaultLabels}) async {
+  Future<void> ensureSeeded({WorkflowTemplateLabels? defaultLabels}) {
+    final inFlight = _seedFuture;
+    if (inFlight != null) return inFlight;
+    final future = _performEnsureSeeded(defaultLabels: defaultLabels);
+    _seedFuture = future;
+    return future.whenComplete(() {
+      if (identical(_seedFuture, future)) _seedFuture = null;
+    });
+  }
+
+  Future<void> _performEnsureSeeded({WorkflowTemplateLabels? defaultLabels}) async {
     if (_workflows.isNotEmpty) return;
     final existing = await _repo.getWorkflows();
     if (existing.isNotEmpty) {
@@ -240,8 +251,9 @@ class WorkflowState extends ChangeNotifier {
     }
     final target = _workflows.cast<WorkflowDocument?>().firstWhere(
       (w) => w?.id == workflowId,
-      orElse: () => doc,
-    )!;
+      orElse: () => null,
+    );
+    if (target == null) return;
     _activeWorkflow = target;
     _hasUnsavedChanges = false;
     _undoStack.clear();
@@ -260,6 +272,9 @@ class WorkflowState extends ChangeNotifier {
     List<LLMModel>? imageModels,
     List<LLMModel>? imageProcessModels,
   }) async {
+    if (_hasUnsavedChanges && _activeWorkflow != null) {
+      await saveActiveWorkflow();
+    }
     final effectiveChat =
         chatModels ?? _cachedModels.where((m) => m.tag == 'chat' || m.tag == 'multimodal').toList();
     final effectiveImage = imageModels ?? _cachedModels.where((m) => m.tag == 'image').toList();
@@ -317,26 +332,134 @@ class WorkflowState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> deleteWorkflow(String workflowId) async {
+  Future<bool> renameWorkflowById(String workflowId, String rawName, {bool persist = true}) async {
+    final trimmed = rawName.trim();
+    if (trimmed.isEmpty) return false;
+    final active = _activeWorkflow;
+    if (active != null && active.id == workflowId) {
+      if (active.name == trimmed) return true;
+      final now = DateTime.now();
+      final renamed = active.copyWith(name: trimmed, updatedAt: now);
+      if (persist) {
+        await _repo.updateWorkflow(renamed);
+      }
+      final current = _activeWorkflow;
+      if (current == null || current.id != workflowId) {
+        _workflows = List.unmodifiable([
+          for (final w in _workflows)
+            w.id == workflowId ? w.copyWith(name: trimmed, updatedAt: now) : w,
+        ]);
+        notifyListeners();
+        return true;
+      }
+      final unchangedDuringSave = identical(current, active);
+      final merged = unchangedDuringSave
+          ? renamed
+          : current.copyWith(name: trimmed, updatedAt: now);
+      _undoStack.add(current);
+      if (_undoStack.length > _maxUndoDepth) _undoStack.removeAt(0);
+      _redoStack.clear();
+      _activeWorkflow = merged;
+      _workflows = List.unmodifiable([for (final w in _workflows) w.id == merged.id ? merged : w]);
+      _hasUnsavedChanges = !(persist && unchangedDuringSave);
+      _recomputeDerived();
+      notifyListeners();
+      return true;
+    }
+
+    final target = _workflows.cast<WorkflowDocument?>().firstWhere(
+      (w) => w?.id == workflowId,
+      orElse: () => null,
+    );
+    if (target == null) return false;
+    if (target.name == trimmed) return true;
+    final now = DateTime.now();
+    final renamed = target.copyWith(name: trimmed, updatedAt: now);
+    if (persist) {
+      await _repo.updateWorkflow(renamed);
+    }
+    _workflows = List.unmodifiable([
+      for (final w in _workflows)
+        w.id == workflowId ? w.copyWith(name: trimmed, updatedAt: now) : w,
+    ]);
+    notifyListeners();
+    return true;
+  }
+
+  Future<WorkflowDocument?> duplicateWorkflow(
+    String workflowId, {
+    required String Function(String originalName) copyNameBuilder,
+  }) async {
+    final exists = _activeWorkflow?.id == workflowId || _workflows.any((w) => w.id == workflowId);
+    if (!exists) return null;
+    if (_hasUnsavedChanges && _activeWorkflow != null) {
+      await saveActiveWorkflow();
+    }
+    final source = _activeWorkflow?.id == workflowId
+        ? _activeWorkflow
+        : _workflows.cast<WorkflowDocument?>().firstWhere(
+            (w) => w?.id == workflowId,
+            orElse: () => null,
+          );
+    if (source == null) return null;
+
+    final now = DateTime.now();
+    final cloned = WorkflowDocument.fromJson(source.toJson());
+    final builtName = copyNameBuilder(source.name).trim();
+    final copy = cloned.copyWith(
+      id: _uuid.v4(),
+      name: builtName.isEmpty ? source.name : builtName,
+      createdAt: now,
+      updatedAt: now,
+      sortOrder: _workflows.length,
+    );
+    await _repo.saveWorkflow(copy);
+    _workflows = List.unmodifiable([..._workflows, copy]);
+    _activeWorkflow = copy;
+    _activeRun = null;
+    _runHistory = const [];
+    _hasUnsavedChanges = false;
+    _undoStack.clear();
+    _redoStack.clear();
+    _selectedNodeId = copy.nodes.firstOrNull?.id;
+    _selectedEdgeId = null;
+    _recomputeDerived();
+    notifyListeners();
+    return copy;
+  }
+
+  Future<bool> deleteWorkflow(String workflowId, {WorkflowTemplateLabels? blankLabels}) async {
     await _repo.deleteWorkflow(workflowId);
     final remaining = _workflows.where((w) => w.id != workflowId).toList();
+    var resetToBlank = false;
+    if (remaining.isEmpty) {
+      final blank = WorkflowTemplates.build(
+        WorkflowTemplateId.blank,
+        labels: blankLabels ?? WorkflowTemplateLabels.blankFallback,
+        sortOrder: 0,
+      );
+      await _repo.saveWorkflow(blank);
+      remaining.add(blank);
+      resetToBlank = true;
+    }
     _workflows = List.unmodifiable(remaining);
-    if (_activeWorkflow?.id == workflowId) {
-      _activeWorkflow = remaining.isNotEmpty ? remaining.first : null;
+    if (_activeWorkflow?.id == workflowId || resetToBlank) {
+      _activeWorkflow = remaining.first;
       _hasUnsavedChanges = false;
       _undoStack.clear();
       _redoStack.clear();
       _selectedNodeId = _activeWorkflow?.nodes.firstOrNull?.id;
       _selectedEdgeId = null;
-      if (_activeWorkflow != null) {
-        await _loadRunsFor(_activeWorkflow!.id);
-      } else {
+      if (resetToBlank) {
         _activeRun = null;
         _runHistory = const [];
+      } else {
+        await _loadRunsFor(_activeWorkflow!.id);
       }
       _recomputeDerived();
     }
     notifyListeners();
+    return resetToBlank;
   }
 
   String? exportActiveJson() {
@@ -346,6 +469,9 @@ class WorkflowState extends ChangeNotifier {
   }
 
   Future<WorkflowDocument> importJson(String rawJson) async {
+    if (_hasUnsavedChanges && _activeWorkflow != null) {
+      await saveActiveWorkflow();
+    }
     final imported = WorkflowCodec.importSanitizedJson(rawJson, models: _cachedModels);
     final stamped = imported.copyWith(sortOrder: _workflows.length);
     await _repo.saveWorkflow(stamped);

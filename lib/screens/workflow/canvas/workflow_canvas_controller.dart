@@ -11,18 +11,18 @@ class WorkflowNodeMetrics {
 
   static const double nodeWidth = 248;
   static const double portHitPadding = 12;
-  static const double headerHeight = 40;
+  static const double headerHeight = 42;
   static const double portRowHeight = 24;
   static const double portAnchorRadius = 7;
 
   static double bodyHeightFor(WorkflowNodeType type) => switch (type) {
-    WorkflowNodeType.imageInput => 116,
-    WorkflowNodeType.textInput => 84,
-    WorkflowNodeType.imageMux => 96,
-    WorkflowNodeType.llmPrompt => 112,
-    WorkflowNodeType.imageGenerate => 112,
-    WorkflowNodeType.imageProcess => 116,
-    WorkflowNodeType.outputPreview => 112,
+    WorkflowNodeType.imageInput => 114,
+    WorkflowNodeType.textInput => 82,
+    WorkflowNodeType.imageMux => 94,
+    WorkflowNodeType.llmPrompt => 118,
+    WorkflowNodeType.imageGenerate => 110,
+    WorkflowNodeType.imageProcess => 114,
+    WorkflowNodeType.outputPreview => 110,
   };
 
   static double totalHeightFor(WorkflowNodeType type) {
@@ -45,7 +45,7 @@ class WorkflowNodeMetrics {
         : workflowOutputPortsOf(type);
     final index = ports.indexWhere((p) => p.id == portId);
     final rowIndex = index < 0 ? 0 : index;
-    final y = headerHeight + 8.0 + rowIndex * portRowHeight + portRowHeight / 2;
+    final y = headerHeight + 6.0 + rowIndex * portRowHeight + portRowHeight / 2;
     final x = direction == WorkflowPortDirection.input ? 0.0 : nodeWidth;
     return Offset(x, y);
   }

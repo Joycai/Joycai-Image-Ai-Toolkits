@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/app_theme.dart';
 import '../../../core/design_tokens.dart';
+import '../../../core/responsive.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../models/workflow/workflow_graph.dart';
 import '../../../models/workflow/workflow_node.dart';
@@ -36,24 +38,35 @@ class WorkflowPortBindingSection extends StatelessWidget {
     final inputs = node.inputPorts;
     if (inputs.isEmpty) return const SizedBox.shrink();
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AppSectionLabel(l10n.workflowUpstreamBindings, padding: EdgeInsets.zero),
-        const SizedBox(height: AppSpace.s6),
-        for (final input in inputs) ...[
-          _InputPortBindingCard(
-            workflow: workflow,
-            node: node,
-            port: input,
-            workflowState: workflowState,
-            l10n: l10n,
-            scheme: scheme,
-            textTheme: textTheme,
-          ),
-          const SizedBox(height: AppSpace.s6),
-        ],
-      ],
+    return Material(
+      color: scheme.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        side: BorderSide(color: scheme.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpace.s10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AppSectionLabel(l10n.workflowUpstreamBindings, padding: EdgeInsets.zero),
+            const SizedBox(height: AppSpace.s6),
+            for (var i = 0; i < inputs.length; i++) ...[
+              if (i > 0) const SizedBox(height: AppSpace.s6),
+              _InputPortBindingCard(
+                workflow: workflow,
+                node: node,
+                port: inputs[i],
+                workflowState: workflowState,
+                l10n: l10n,
+                scheme: scheme,
+                textTheme: textTheme,
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }
@@ -101,91 +114,132 @@ class _InputPortBindingCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(AppSpace.s10),
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerHigh,
+        color: scheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(AppRadius.control),
+        border: Border.all(color: scheme.outlineVariant),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(children: [WorkflowPortChip(portType: port.type)]),
+          Row(
+            children: [
+              WorkflowPortChip(portType: port.type),
+              const Spacer(),
+              if (incoming.isNotEmpty)
+                Text(
+                  '${incoming.length}',
+                  style: textTheme.labelSmall?.mono.copyWith(color: scheme.onSurfaceVariant),
+                ),
+            ],
+          ),
           if (incoming.isNotEmpty) ...[
             const SizedBox(height: AppSpace.s6),
             for (final (index, edge) in incoming.indexed)
               Padding(
-                padding: const EdgeInsets.only(bottom: AppSpace.s4),
-                child: Row(
-                  children: [
-                    if (port.multiInput)
-                      Padding(
-                        padding: const EdgeInsets.only(right: AppSpace.s6),
-                        child: Text(
-                          '[${index + 1}]',
-                          style: textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+                padding: EdgeInsets.only(bottom: index == incoming.length - 1 ? 0 : AppSpace.s4),
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(AppSpace.s6, AppSpace.s4, 2, AppSpace.s4),
+                  decoration: BoxDecoration(
+                    color: scheme.surface,
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                    border: Border.all(color: scheme.outlineVariant),
+                  ),
+                  child: Row(
+                    children: [
+                      if (port.multiInput) ...[
+                        Container(
+                          width: 18,
+                          height: 18,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: scheme.surfaceContainerHigh,
+                            borderRadius: BorderRadius.circular(AppRadius.xs),
+                          ),
+                          child: Text(
+                            '${index + 1}',
+                            style: textTheme.labelSmall?.mono.copyWith(
+                              color: scheme.onSurfaceVariant,
+                              fontWeight: FontWeight.w600,
+                              height: 1,
+                              letterSpacing: 0,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpace.s6),
+                      ],
+                      Expanded(
+                        child: Builder(
+                          builder: (_) {
+                            final srcTitle =
+                                workflow.nodeById(edge.sourceNodeId)?.title ?? edge.sourceNodeId;
+                            return Tooltip(
+                              message: srcTitle,
+                              child: Text(
+                                srcTitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: textTheme.bodySmall,
+                              ),
+                            );
+                          },
                         ),
                       ),
-                    Expanded(
-                      child: Builder(
-                        builder: (_) {
-                          final srcTitle =
-                              workflow.nodeById(edge.sourceNodeId)?.title ?? edge.sourceNodeId;
-                          return Tooltip(
-                            message: srcTitle,
-                            child: Text(
-                              srcTitle,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: textTheme.bodySmall,
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                    if (port.multiInput && incoming.length > 1) ...[
+                      if (port.multiInput && incoming.length > 1) ...[
+                        IconButton(
+                          icon: const Icon(Icons.arrow_upward, size: AppSize.iconSm),
+                          tooltip: l10n.moveUp,
+                          visualDensity: VisualDensity.compact,
+                          constraints: BoxConstraints.tightFor(
+                            width: Responsive.isMobile(context) ? AppSize.touch : 24,
+                            height: Responsive.isMobile(context) ? AppSize.touch : 24,
+                          ),
+                          padding: EdgeInsets.zero,
+                          onPressed: index == 0
+                              ? null
+                              : () => workflowState.reorderIncomingEdge(
+                                  node.id,
+                                  port.id,
+                                  index,
+                                  index - 1,
+                                ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.arrow_downward, size: AppSize.iconSm),
+                          tooltip: l10n.moveDown,
+                          visualDensity: VisualDensity.compact,
+                          constraints: BoxConstraints.tightFor(
+                            width: Responsive.isMobile(context) ? AppSize.touch : 24,
+                            height: Responsive.isMobile(context) ? AppSize.touch : 24,
+                          ),
+                          padding: EdgeInsets.zero,
+                          onPressed: index == incoming.length - 1
+                              ? null
+                              : () => workflowState.reorderIncomingEdge(
+                                  node.id,
+                                  port.id,
+                                  index,
+                                  index + 1,
+                                ),
+                        ),
+                      ],
                       IconButton(
-                        icon: const Icon(Icons.arrow_upward, size: AppSize.iconSm),
-                        tooltip: l10n.moveUp,
+                        icon: const Icon(Icons.link_off, size: AppSize.iconSm),
+                        tooltip: l10n.workflowDeleteEdge,
                         visualDensity: VisualDensity.compact,
-                        constraints: const BoxConstraints.tightFor(width: 22, height: 22),
+                        constraints: BoxConstraints.tightFor(
+                          width: Responsive.isMobile(context) ? AppSize.touch : 24,
+                          height: Responsive.isMobile(context) ? AppSize.touch : 24,
+                        ),
                         padding: EdgeInsets.zero,
-                        onPressed: index == 0
-                            ? null
-                            : () => workflowState.reorderIncomingEdge(
-                                node.id,
-                                port.id,
-                                index,
-                                index - 1,
-                              ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.arrow_downward, size: AppSize.iconSm),
-                        tooltip: l10n.moveDown,
-                        visualDensity: VisualDensity.compact,
-                        constraints: const BoxConstraints.tightFor(width: 22, height: 22),
-                        padding: EdgeInsets.zero,
-                        onPressed: index == incoming.length - 1
-                            ? null
-                            : () => workflowState.reorderIncomingEdge(
-                                node.id,
-                                port.id,
-                                index,
-                                index + 1,
-                              ),
+                        onPressed: () => workflowState.disconnectEdge(edge.id),
                       ),
                     ],
-                    IconButton(
-                      icon: const Icon(Icons.link_off, size: AppSize.iconSm),
-                      tooltip: l10n.workflowDeleteEdge,
-                      visualDensity: VisualDensity.compact,
-                      constraints: const BoxConstraints.tightFor(width: 22, height: 22),
-                      padding: EdgeInsets.zero,
-                      onPressed: () => workflowState.disconnectEdge(edge.id),
-                    ),
-                  ],
+                  ),
                 ),
               ),
           ],
           if (candidates.isNotEmpty) ...[
-            const SizedBox(height: AppSpace.s4),
+            const SizedBox(height: AppSpace.s6),
             AppDropdown<String>(
               size: AppFieldSize.regular,
               value: null,
@@ -214,7 +268,7 @@ class _InputPortBindingCard extends StatelessWidget {
             const SizedBox(height: AppSpace.s4),
             Text(
               l10n.workflowNoUpstreamCandidates,
-              style: textTheme.labelSmall?.copyWith(color: scheme.outline),
+              style: textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
             ),
           ],
         ],

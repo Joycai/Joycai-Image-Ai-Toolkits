@@ -1,21 +1,27 @@
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 
+import '../../../core/constants.dart';
 import '../../../core/design_tokens.dart';
+import '../../../core/responsive.dart';
 import '../../../l10n/app_localizations.dart';
-import '../../../models/llm_model.dart';
+import '../../../models/app_image.dart';
 import '../../../models/workflow/workflow_port.dart';
 import '../../../services/workflow/workflow_templates.dart';
 import '../../../services/workflow/workflow_validator.dart';
 import '../../../state/app_state.dart';
 import '../../../state/gallery_state.dart';
 import '../../../state/workflow_state.dart';
-import '../../../widgets/ui/app_dialog.dart';
+import '../../../widgets/glass/app_glass_menu.dart';
+import '../../../widgets/ui/app_button.dart';
 import '../../../widgets/ui/app_section_label.dart';
 import '../../../widgets/ui/app_segmented_control.dart';
 import '../nodes/workflow_node_card.dart';
+import 'workflow_gallery_picker.dart';
+import 'workflow_lifecycle_menus.dart';
 
 /// Opaque warm-stone left sidebar: Nodes / Gallery Assets / Templates & Saved Workflows.
 class WorkflowLeftPalette extends StatefulWidget {
@@ -23,10 +29,12 @@ class WorkflowLeftPalette extends StatefulWidget {
     super.key,
     required this.workflowState,
     required this.onWorkflowSwitched,
+    this.onImportJson,
   });
 
   final WorkflowState workflowState;
   final VoidCallback onWorkflowSwitched;
+  final VoidCallback? onImportJson;
 
   @override
   State<WorkflowLeftPalette> createState() => _WorkflowLeftPaletteState();
@@ -34,36 +42,6 @@ class WorkflowLeftPalette extends StatefulWidget {
 
 class _WorkflowLeftPaletteState extends State<WorkflowLeftPalette> {
   int _tab = 0;
-
-  WorkflowTemplateLabels _labelsFor(AppLocalizations l10n, WorkflowTemplateId id) {
-    final name = switch (id) {
-      WorkflowTemplateId.cosplayDualSynthesis => l10n.workflowTemplateCosplay,
-      WorkflowTemplateId.cosplaySynthesisAndProcess => l10n.workflowTemplateCosplayProcess,
-      WorkflowTemplateId.multiModelBenchmark => l10n.workflowTemplateBenchmark,
-      WorkflowTemplateId.blank => l10n.workflowTemplateBlank,
-    };
-    final desc = switch (id) {
-      WorkflowTemplateId.cosplayDualSynthesis => l10n.workflowTemplateCosplayDesc,
-      WorkflowTemplateId.cosplaySynthesisAndProcess => l10n.workflowTemplateCosplayProcessDesc,
-      WorkflowTemplateId.multiModelBenchmark => l10n.workflowTemplateBenchmarkDesc,
-      WorkflowTemplateId.blank => l10n.workflowTemplateBlankDesc,
-    };
-    return WorkflowTemplateLabels(
-      name: name,
-      description: desc,
-      imageInputCharacter: '${l10n.workflowNodeImageInput} 1 · ${l10n.workflowRoleCharacter}',
-      imageInputCostume: '${l10n.workflowNodeImageInput} 2 · ${l10n.workflowRoleCostume}',
-      textInputTask: l10n.workflowNodeTextInput,
-      llmPromptTitle: l10n.workflowNodeLlmPrompt,
-      imageGenATitle: '${l10n.workflowNodeImageGenerate} A',
-      imageGenBTitle: '${l10n.workflowNodeImageGenerate} B',
-      outputPreviewTitle: l10n.workflowNodeOutputPreview,
-      defaultCosplayInstruction: l10n.workflowDefaultCosplayInstruction,
-      defaultBenchmarkInstruction: l10n.workflowDefaultBenchmarkInstruction,
-      imageMuxTitle: l10n.workflowNodeImageMux,
-      imageProcessTitle: '${l10n.workflowNodeImageProcess} · ${l10n.workflowProcessOpCutout}',
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -98,7 +76,7 @@ class _WorkflowLeftPaletteState extends State<WorkflowLeftPalette> {
               _ => _TemplatesTab(
                 workflowState: widget.workflowState,
                 l10n: l10n,
-                labelsFor: (id) => _labelsFor(l10n, id),
+                onImportJson: widget.onImportJson,
                 onWorkflowSwitched: widget.onWorkflowSwitched,
               ),
             },
@@ -184,7 +162,24 @@ class _NodesTab extends StatelessWidget {
                   ),
                   child: Row(
                     children: [
-                      Icon(workflowNodeIcon(type), size: AppSize.iconLg, color: scheme.primary),
+                      Builder(
+                        builder: (context) {
+                          final roleColors = workflowNodeRoleColors(context, type);
+                          return Container(
+                            width: 28,
+                            height: 28,
+                            decoration: BoxDecoration(
+                              color: roleColors.bg,
+                              borderRadius: BorderRadius.circular(AppRadius.sm),
+                            ),
+                            child: Icon(
+                              workflowNodeIcon(type),
+                              size: AppSize.iconMd,
+                              color: roleColors.fg,
+                            ),
+                          );
+                        },
+                      ),
                       const SizedBox(width: AppSpace.s10),
                       Expanded(
                         child: Text(
@@ -206,87 +201,173 @@ class _NodesTab extends StatelessWidget {
   }
 }
 
-class _AssetsTab extends StatelessWidget {
+class _AssetsTab extends StatefulWidget {
   const _AssetsTab({required this.workflowState, required this.l10n});
 
   final WorkflowState workflowState;
   final AppLocalizations l10n;
 
   @override
+  State<_AssetsTab> createState() => _AssetsTabState();
+}
+
+class _AssetsTabState extends State<_AssetsTab> {
+  int _sourceTab = 0;
+
+  @override
   Widget build(BuildContext context) {
-    final images = context.select<GalleryState, List<dynamic>>((g) => g.galleryImages);
+    final l10n = widget.l10n;
+    final workflowState = widget.workflowState;
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
+    final list = context.select<GalleryState, List<AppImage>>(
+      (g) => switch (_sourceTab) {
+        1 => g.processedImages,
+        2 => g.droppedImages,
+        _ => g.galleryImages,
+      },
+    );
+    final images = [
+      for (final img in list)
+        if (!AppConstants.isVideoFile(img.path)) img,
+    ];
 
-    if (images.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpace.s16),
-          child: Text(
-            l10n.workflowAssetsEmpty,
-            textAlign: TextAlign.center,
-            style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-          ),
-        ),
-      );
+    void applyPath(String path, {String? title}) {
+      final selected = workflowState.selectedNode;
+      if (selected != null && selected.type == WorkflowNodeType.imageInput) {
+        workflowState.updateNodeConfig(selected.id, {'imagePath': path});
+      } else {
+        workflowState.addNode(
+          WorkflowNodeType.imageInput,
+          title: title ?? path,
+          config: {'imagePath': path},
+        );
+      }
     }
 
-    return GridView.builder(
-      padding: const EdgeInsets.all(AppSpace.s10),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        crossAxisSpacing: AppSpace.s6,
-        mainAxisSpacing: AppSpace.s6,
-      ),
-      itemCount: images.length > 40 ? 40 : images.length,
-      itemBuilder: (context, index) {
-        final img = images[index];
-        final String path = img.path as String;
-        final String name = img.name as String;
-        return InkWell(
-          borderRadius: BorderRadius.circular(AppRadius.sm),
-          onTap: () {
-            final selected = workflowState.selectedNode;
-            if (selected != null && selected.type == WorkflowNodeType.imageInput) {
-              workflowState.updateNodeConfig(selected.id, {'imagePath': path});
-            } else {
-              workflowState.addNode(
-                WorkflowNodeType.imageInput,
-                title: name,
-                config: {'imagePath': path},
-              );
-            }
-          },
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(AppRadius.sm),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                ColoredBox(color: scheme.surfaceContainerHigh),
-                if (File(path).existsSync())
-                  Image.file(File(path), fit: BoxFit.cover, cacheWidth: 180)
-                else
-                  Icon(Icons.broken_image_outlined, color: scheme.outline),
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: Container(
-                    color: AppOverlay.imagePlate,
-                    padding: const EdgeInsets.symmetric(horizontal: AppSpace.s4, vertical: 2),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(AppSpace.s10, AppSpace.s10, AppSpace.s10, AppSpace.s6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AppSegmentedControl<int>(
+                value: _sourceTab,
+                style: AppSegmentStyle.raised,
+                compact: true,
+                expand: true,
+                tightLabels: true,
+                segments: [
+                  AppSegment(value: 0, label: l10n.sectionSources),
+                  AppSegment(value: 1, label: l10n.sectionResults),
+                  AppSegment(value: 2, label: l10n.sectionWorkspace),
+                ],
+                onChanged: (v) => setState(() => _sourceTab = v),
+              ),
+              const SizedBox(height: AppSpace.s6),
+              AppButton(
+                icon: Icons.photo_library_outlined,
+                label: l10n.workflowPickFromGallery,
+                variant: AppButtonVariant.secondary,
+                size: AppButtonSize.compact,
+                fullWidth: true,
+                onPressed: () async {
+                  final capturedWorkflowId = workflowState.activeWorkflow?.id;
+                  final picked = await showWorkflowGalleryImagePicker(context);
+                  if (picked != null &&
+                      picked.isNotEmpty &&
+                      mounted &&
+                      workflowState.activeWorkflow?.id == capturedWorkflowId) {
+                    applyPath(picked, title: p.basename(picked));
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: images.isEmpty
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpace.s16),
                     child: Text(
-                      name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.labelSmall?.copyWith(color: AppOverlay.onImagePlate),
+                      l10n.workflowAssetsEmpty,
+                      textAlign: TextAlign.center,
+                      style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                     ),
                   ),
+                )
+              : GridView.builder(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpace.s10,
+                    AppSpace.s4,
+                    AppSpace.s10,
+                    AppSpace.s10,
+                  ),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    crossAxisSpacing: AppSpace.s6,
+                    mainAxisSpacing: AppSpace.s6,
+                  ),
+                  itemCount: images.length,
+                  itemBuilder: (context, index) {
+                    final img = images[index];
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(AppRadius.control),
+                      onTap: () => applyPath(img.path, title: img.name),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(AppRadius.control),
+                          border: Border.all(color: scheme.outlineVariant),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            ColoredBox(color: scheme.surfaceContainerHigh),
+                            if (File(img.path).existsSync())
+                              Image.file(
+                                File(img.path),
+                                fit: BoxFit.cover,
+                                cacheWidth: 180,
+                                errorBuilder: (_, _, _) =>
+                                    Icon(Icons.broken_image_outlined, color: scheme.outline),
+                              )
+                            else
+                              Icon(Icons.broken_image_outlined, color: scheme.outline),
+                            Positioned(
+                              left: AppSpace.s4,
+                              right: AppSpace.s4,
+                              bottom: AppSpace.s4,
+                              child: Align(
+                                alignment: Alignment.bottomLeft,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                  decoration: BoxDecoration(
+                                    color: AppOverlay.imagePlate,
+                                    borderRadius: BorderRadius.circular(AppRadius.xs),
+                                  ),
+                                  child: Text(
+                                    img.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: textTheme.labelSmall?.copyWith(
+                                      color: AppOverlay.onImagePlate,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
                 ),
-              ],
-            ),
-          ),
-        );
-      },
+        ),
+      ],
     );
   }
 }
@@ -295,27 +376,45 @@ class _TemplatesTab extends StatelessWidget {
   const _TemplatesTab({
     required this.workflowState,
     required this.l10n,
-    required this.labelsFor,
     required this.onWorkflowSwitched,
+    this.onImportJson,
   });
 
   final WorkflowState workflowState;
   final AppLocalizations l10n;
-  final WorkflowTemplateLabels Function(WorkflowTemplateId) labelsFor;
   final VoidCallback onWorkflowSwitched;
+  final VoidCallback? onImportJson;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    final appState = context.read<AppState>();
     final saved = workflowState.workflows;
     final activeId = workflowState.activeWorkflow?.id;
 
     return ListView(
       padding: const EdgeInsets.all(AppSpace.s10),
       children: [
-        AppSectionLabel(l10n.workflowSavedWorkflows, padding: EdgeInsets.zero),
+        Row(
+          children: [
+            Expanded(child: AppSectionLabel(l10n.workflowSavedWorkflows, padding: EdgeInsets.zero)),
+            Builder(
+              builder: (btnCtx) => AppButton(
+                label: l10n.workflowNew,
+                icon: Icons.add,
+                variant: AppButtonVariant.secondary,
+                size: AppButtonSize.compact,
+                onPressed: () => showWorkflowNewMenu(
+                  btnCtx,
+                  workflowState: workflowState,
+                  onImportJson: onImportJson,
+                  onWorkflowSwitched: onWorkflowSwitched,
+                  alignEnd: true,
+                ),
+              ),
+            ),
+          ],
+        ),
         const SizedBox(height: AppSpace.s6),
         for (final doc in saved)
           Padding(
@@ -362,36 +461,56 @@ class _TemplatesTab extends StatelessWidget {
                           ],
                         ),
                       ),
-                      if (saved.length > 1)
-                        IconButton(
-                          icon: const Icon(Icons.delete_outline, size: AppSize.iconMd),
-                          tooltip: l10n.delete,
-                          constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+                      Builder(
+                        builder: (menuAnchor) => IconButton(
+                          icon: const Icon(Icons.more_horiz, size: AppSize.iconMd),
+                          tooltip: l10n.more,
+                          constraints: BoxConstraints.tightFor(
+                            width: Responsive.isMobile(context) ? AppSize.touch : AppSize.compact,
+                            height: Responsive.isMobile(context) ? AppSize.touch : AppSize.compact,
+                          ),
                           padding: EdgeInsets.zero,
-                          onPressed: () async {
-                            final confirmed = await showDialog<bool>(
-                              context: context,
-                              builder: (ctx) => AppDialog(
-                                title: l10n.workflowDeleteConfirmTitle,
-                                content: Text(l10n.workflowDeleteConfirmBody),
-                                actions: [
-                                  TextButton(
-                                    onPressed: () => Navigator.pop(ctx, false),
-                                    child: Text(l10n.cancel),
-                                  ),
-                                  FilledButton(
-                                    onPressed: () => Navigator.pop(ctx, true),
-                                    child: Text(l10n.delete),
-                                  ),
-                                ],
+                          onPressed: () => showAppGlassMenuBelow(
+                            menuAnchor,
+                            width: 210,
+                            entries: [
+                              AppGlassMenuItem(
+                                icon: Icons.edit_outlined,
+                                label: l10n.workflowRename,
+                                onSelected: () =>
+                                    performRenameWorkflowDialog(context, workflowState, doc),
                               ),
-                            );
-                            if (confirmed != true) return;
-                            await workflowState.deleteWorkflow(doc.id);
-                            if (!context.mounted) return;
-                            onWorkflowSwitched();
-                          },
+                              AppGlassMenuItem(
+                                icon: Icons.content_copy_outlined,
+                                label: l10n.workflowDuplicate,
+                                onSelected: () => performDuplicateWorkflow(
+                                  context,
+                                  workflowState,
+                                  doc,
+                                  onSwitched: onWorkflowSwitched,
+                                ),
+                              ),
+                              AppGlassMenuItem(
+                                icon: Icons.upload_outlined,
+                                label: l10n.workflowExportJson,
+                                onSelected: () => performExportWorkflowDoc(context, doc),
+                              ),
+                              const AppGlassMenuDivider(),
+                              AppGlassMenuItem(
+                                icon: Icons.delete_outline,
+                                label: l10n.workflowDeleteCurrent,
+                                danger: true,
+                                onSelected: () => performDeleteWorkflow(
+                                  context,
+                                  workflowState,
+                                  doc,
+                                  onSwitched: onWorkflowSwitched,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
+                      ),
                     ],
                   ),
                 ),
@@ -412,43 +531,24 @@ class _TemplatesTab extends StatelessWidget {
               ),
               child: InkWell(
                 borderRadius: BorderRadius.circular(AppRadius.control),
-                onTap: () async {
-                  final processModels = <LLMModel>[
-                    for (final model in appState.imageModels)
-                      if (appState.allChannels.any(
-                        (ch) =>
-                            ch.id == model.channelId &&
-                            WorkflowValidator.supportsImageProcessOperation(
-                              model: model,
-                              channel: ch,
-                              operation: WorkflowImageProcessOperation.cutout,
-                              generationProfile: appState.generationProfileFor(model.id),
-                            ),
-                      ))
-                        model,
-                  ];
-                  await workflowState.createFromTemplate(
-                    id,
-                    labels: labelsFor(id),
-                    chatModels: appState.chatModels,
-                    imageModels: appState.imageModels,
-                    imageProcessModels: processModels,
-                  );
-                  if (!context.mounted) return;
-                  onWorkflowSwitched();
-                },
+                onTap: () => performCreateFromTemplate(
+                  context,
+                  workflowState,
+                  id,
+                  onSwitched: onWorkflowSwitched,
+                ),
                 child: Padding(
                   padding: const EdgeInsets.all(AppSpace.s10),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        labelsFor(id).name,
+                        workflowTemplateLabelsFor(l10n, id).name,
                         style: textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        labelsFor(id).description,
+                        workflowTemplateLabelsFor(l10n, id).description,
                         style: textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
                       ),
                     ],

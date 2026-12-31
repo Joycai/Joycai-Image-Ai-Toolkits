@@ -4401,5 +4401,65 @@
   "workflowIssueDuplicateNodeId": "重複するノード ID が見つかりました。",
   "workflowZoomIn": "拡大",
   "workflowZoomOut": "縮小",
-  "workflowAssetsEmpty": "ギャラリーに画像がまだありません。"
+  "workflowAssetsEmpty": "ギャラリーに画像がまだありません。",
+  "workflowSwitchWorkflow": "ワークフローを切替",
+  "workflowNew": "新規ワークフロー",
+  "workflowNewBlank": "空のワークフローを作成",
+  "workflowRename": "名前を変更",
+  "workflowRenameTitle": "ワークフロー名を変更",
+  "workflowRenameHint": "ワークフロー名を入力",
+  "workflowRenamed": "ワークフロー名を変更しました",
+  "workflowDuplicate": "複製",
+  "workflowDuplicated": "ワークフローを複製しました",
+  "workflowCopyName": "{name} (コピー)",
+  "@workflowCopyName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "workflowSavedState": "保存済み",
+  "workflowDeleteCurrent": "ワークフローを削除",
+  "workflowDeleted": "ワークフローを削除しました",
+  "workflowDeletedResetBlank": "最後のワークフローを削除し、空のワークフローを作成しました",
+  "workflowToggleLeftPanel": "左パネルを切替",
+  "workflowToggleRightPanel": "右インスペクターを切替",
+  "workflowDeleteConfirmNamed": "「{name}」とその実行履歴を削除しますか？",
+  "@workflowDeleteConfirmNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "workflowPickFromGallery": "ギャラリーから選択",
+  "workflowPickFromFiles": "ファイルから選択…",
+  "workflowGalleryPickerTitle": "ギャラリーから画像を選択",
+  "workflowGalleryPickerMultiTitle": "ギャラリーから画像を追加",
+  "workflowGallerySearchHint": "ファイル名やフォルダ名で絞り込み…",
+  "workflowGallerySelectedCount": "{count} 枚選択中",
+  "@workflowGallerySelectedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workflowGalleryUseSelected": "この画像を使用",
+  "workflowGalleryAddSelected": "{count} 枚を追加",
+  "@workflowGalleryAddSelected": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workflowGalleryEmptyHint": "このビューに画像がありません。タブ切替、フォルダ追加、またはファイルから読み込めます。",
+  "workflowClearImage": "画像をクリア",
+  "workflowInspectorNodeSettings": "ノード設定",
+  "workflowInspectorActions": "クイック操作",
+  "workflowInspectorReviewSection": "プロンプト確認",
+  "workflowInspectorOutputSection": "出力結果",
+  "workflowBatchRowsSection": "バッチ行"
 }
