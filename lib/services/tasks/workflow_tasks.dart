@@ -1503,12 +1503,15 @@ extension WorkflowQueue on TaskQueueService {
     return lines.join('\n');
   }
 
-  /// Returns `false` only when [nodeId] feeds one or more `outputPreview`
-  /// nodes and ALL of them explicitly disable `autoSaveToGallery`.
+  /// Returns `false` only when [nodeId] feeds one or more transitively
+  /// reachable `outputPreview` nodes and ALL of them explicitly disable
+  /// `autoSaveToGallery`.
   bool _shouldNotifyGalleryForNode(WorkflowDocument workflow, String nodeId) {
+    final downstream = WorkflowValidator.reachableDownstream(workflow, nodeId);
     final downstreamOutputs = <WorkflowNode>[];
-    for (final edge in workflow.outgoingEdges(nodeId)) {
-      final target = workflow.nodeById(edge.targetNodeId);
+    for (final id in downstream) {
+      if (id == nodeId) continue;
+      final target = workflow.nodeById(id);
       if (target != null && target.type == WorkflowNodeType.outputPreview) {
         downstreamOutputs.add(target);
       }

@@ -973,5 +973,32 @@ void main() {
         await db.close();
       },
     );
+
+    test('restoring a pre-v58 backup without workflows preserves local workflows', () async {
+      final db = await openTestDb();
+      await db.insert('workflows', {
+        'id': 'local-wf-keep',
+        'name': 'Keep Me',
+        'description': '',
+        'schema_version': 1,
+        'graph_json': '{"nodes":[],"edges":[]}',
+        'viewport_json': '{"panX":42,"panY":24,"scale":0.75}',
+        'sort_order': 0,
+        'created_at': '2026-01-01T00:00:00.000Z',
+        'updated_at': '2026-01-01T00:00:00.000Z',
+      });
+      final preV58Backup = backupFile();
+      expect(preV58Backup.containsKey('workflows'), isFalse);
+
+      await db.transaction((txn) async {
+        await DatabaseService().restoreBackupInto(txn, preV58Backup);
+      });
+
+      final rows = await db.query('workflows');
+      expect(rows, hasLength(1));
+      expect(rows.single['id'], 'local-wf-keep');
+      expect(rows.single['viewport_json'], '{"panX":42,"panY":24,"scale":0.75}');
+      await db.close();
+    });
   });
 }

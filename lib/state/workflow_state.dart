@@ -837,6 +837,9 @@ class WorkflowState extends ChangeNotifier {
         finishedAt: DateTime.now(),
       );
       _activeRun = reconciled;
+      _runHistory = List.unmodifiable([
+        for (final r in _runHistory) r.runId == reconciled.runId ? reconciled : r,
+      ]);
       await _repo.saveWorkflowRun(reconciled);
       _recomputeDerived();
       notifyListeners();

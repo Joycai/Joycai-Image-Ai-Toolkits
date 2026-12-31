@@ -166,12 +166,18 @@ class _NodeInspectorState extends State<_NodeInspector> {
     _syncController(_roleCtrl, widget.node.roleLabel);
     _syncController(_aliasCtrl, widget.node.alias);
     _syncController(_processSubjectCtrl, widget.node.processSubject);
-    _syncController(_processSubjectsCtrl, widget.node.processSubjects.join('\n'));
+    final currentParsedSubjects = WorkflowValidator.parseProcessSubjects(
+      const [],
+      _processSubjectsCtrl.text,
+    );
+    if (currentParsedSubjects.join('\n') != widget.node.processSubjects.join('\n')) {
+      _syncController(_processSubjectsCtrl, widget.node.processSubjects.join('\n'));
+    }
     _syncController(_processCorrectionCtrl, widget.node.processCorrection);
     final runState = widget.workflowState.activeRun?.stateOf(widget.node.id);
-    final override = widget.node.manualPromptOverride;
-    final latestDraft = override.isNotEmpty
-        ? override
+    final hasExplicitOverride = widget.node.config.containsKey('manualPromptOverride');
+    final latestDraft = hasExplicitOverride
+        ? widget.node.manualPromptOverride
         : (runState?.pausedPromptDraft ?? runState?.artifact?.text ?? '');
     if (latestDraft != _lastSyncedDraft) {
       _lastSyncedDraft = latestDraft;
@@ -1102,7 +1108,10 @@ class _WorkflowOverviewInspectorState extends State<_WorkflowOverviewInspector> 
   @override
   void didUpdateWidget(_WorkflowOverviewInspector oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _syncController(_nameCtrl, widget.workflow.name);
+    if (_nameCtrl.text.trim() != widget.workflow.name ||
+        oldWidget.workflow.id != widget.workflow.id) {
+      _syncController(_nameCtrl, widget.workflow.name);
+    }
   }
 
   @override

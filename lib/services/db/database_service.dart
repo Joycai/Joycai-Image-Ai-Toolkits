@@ -760,6 +760,7 @@ class DatabaseService {
     bool includePrompts = true,
     bool includeUsage = true,
     bool includeDirectories = true,
+    bool includeWorkflows = true,
   }) async {
     await txn.delete('settings');
 
@@ -768,7 +769,9 @@ class DatabaseService {
     await txn.delete('llm_models');
     await txn.delete('llm_channels');
     await txn.delete('fee_groups');
-    await txn.delete('workflows');
+    if (includeWorkflows) {
+      await txn.delete('workflows');
+    }
 
     // `tasks` and `downloader_cookies` are deliberately kept. Both are local
     // data no backup carries -- task history is never exported, and cookies are
@@ -869,6 +872,7 @@ class DatabaseService {
       includePrompts: includePrompts,
       includeUsage: includeUsage,
       includeDirectories: includeDirectories,
+      includeWorkflows: data['workflows'] is List,
     );
 
     // Fee groups before channels: a channel's default group is a group id,
@@ -984,6 +988,7 @@ class DatabaseService {
       'description',
       'schema_version',
       'graph_json',
+      'viewport_json',
       'sort_order',
       'created_at',
       'updated_at',

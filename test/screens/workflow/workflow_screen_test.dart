@@ -166,4 +166,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(app.workflowState.selectedNodeId, 'n_out');
   });
+
+  testWidgets('overview workflow name preserves trailing space while typing', (tester) async {
+    await pumpWorkflow(tester, const Size(1440, 900));
+    app.workflowState.clearSelection();
+    await tester.pumpAndSettle();
+
+    final nameField = find.byType(EditableText).first;
+    await tester.enterText(nameField, 'My Workflow ');
+    await tester.pump();
+    final ctrl = tester.widget<EditableText>(nameField).controller;
+    expect(ctrl.text, 'My Workflow ');
+  });
 }

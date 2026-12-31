@@ -285,18 +285,9 @@ class _BatchRowCardState extends State<_BatchRowCard> {
                 l10n: l10n,
                 scheme: scheme,
                 textTheme: textTheme,
-                onPicked: (path) {
-                  if (widget.workflowState.activeWorkflow?.id ==
-                      widget.workflowState.workflows
-                          .cast<WorkflowDocument?>()
-                          .firstWhere(
-                            (w) => w?.batchConfig.rows.any((r) => r.id == row.id) ?? false,
-                            orElse: () => null,
-                          )
-                          ?.id) {
-                    widget.workflowState.updateBatchRow(row.id, valuesPatch: {varNode.id: path});
-                  }
-                },
+                workflowState: widget.workflowState,
+                onPicked: (path) =>
+                    widget.workflowState.updateBatchRow(row.id, valuesPatch: {varNode.id: path}),
               )
             else
               _BatchTextOverrideField(
@@ -334,6 +325,7 @@ class _BatchImageOverrideField extends StatelessWidget {
     required this.l10n,
     required this.scheme,
     required this.textTheme,
+    required this.workflowState,
     required this.onPicked,
   });
 
@@ -342,6 +334,7 @@ class _BatchImageOverrideField extends StatelessWidget {
   final AppLocalizations l10n;
   final ColorScheme scheme;
   final TextTheme textTheme;
+  final WorkflowState workflowState;
   final ValueChanged<String> onPicked;
 
   @override
@@ -373,9 +366,14 @@ class _BatchImageOverrideField extends StatelessWidget {
         ),
         TextButton(
           onPressed: () async {
+            final capturedWorkflowId = workflowState.activeWorkflow?.id;
             final result = await FilePicker.pickFiles(type: FileType.image);
             final picked = result.firstOrNull?.path;
-            if (picked != null && picked.isNotEmpty) onPicked(picked);
+            if (picked != null &&
+                picked.isNotEmpty &&
+                workflowState.activeWorkflow?.id == capturedWorkflowId) {
+              onPicked(picked);
+            }
           },
           child: Text(l10n.workflowPickImage),
         ),

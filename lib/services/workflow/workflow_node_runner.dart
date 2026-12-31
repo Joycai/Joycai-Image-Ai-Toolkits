@@ -24,7 +24,6 @@ import '../llm/generation/generation_profile_store.dart';
 import '../llm/generation/generation_request.dart';
 import '../llm/generation/generation_schema.dart';
 import '../llm/generation/generation_value.dart';
-import '../llm/job_poll.dart' show cancellableSleep;
 import '../llm/llm_dispatcher.dart';
 import '../llm/llm_service.dart';
 import '../llm/llm_types.dart';
@@ -487,32 +486,9 @@ class WorkflowNodeRunner {
       final workerCount = targets.length > 1 ? math.min(2, targets.length) : 1;
       var cursor = 0;
       Object? fatalError;
-      DateTime? backoffUntil;
-      void extendBackoff(Duration delay) {
-        final until = DateTime.now().add(delay);
-        if (backoffUntil == null || until.isAfter(backoffUntil!)) {
-          backoffUntil = until;
-        }
-      }
-
-      Future<void> waitForCooldown() async {
-        while (true) {
-          if (isCancelled() || fatalError != null) {
-            throw fatalError ?? const LLMCancelled();
-          }
-          final until = backoffUntil;
-          if (until == null) return;
-          final remaining = until.difference(DateTime.now());
-          if (remaining <= Duration.zero) return;
-          await cancellableSleep(remaining, () => isCancelled() || fatalError != null);
-        }
-      }
 
       Future<void> worker() async {
         while (cursor < targets.length) {
-          if (isCancelled()) throw const LLMCancelled();
-          if (fatalError != null) return;
-          await waitForCooldown();
           if (isCancelled()) throw const LLMCancelled();
           if (fatalError != null) return;
           final index = cursor++;
@@ -537,10 +513,6 @@ class WorkflowNodeRunner {
             if (fatalError != null) return;
             rethrow;
           } on Object catch (e) {
-            if (e is LLMApiException && e.statusCode == 429) {
-              final delay = LLMService.retryDelayFor(e, 1);
-              if (delay != null) extendBackoff(delay);
-            }
             fatalError ??= e;
             rethrow;
           }
@@ -651,6 +623,7 @@ class WorkflowNodeRunner {
     }
     final layerRepo = ImageLayerRepository(db: _db);
     for (var i = 0; i < response.generatedImages.length; i++) {
+      if (isCancelled()) throw const LLMCancelled();
       final bytes = response.generatedImages[i];
       if (imageMimeFromBytes(bytes) == null) continue;
       final saved = await savePng(bytes, i);
