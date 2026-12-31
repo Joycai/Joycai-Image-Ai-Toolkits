@@ -10,6 +10,3 @@ tags:
   screenshots: {}
 
   golden: {}
-  # Keep the four controls sheets runnable for baseline review.
-  controls_baseline_review:
-    skip: "Control text and icons exceed the 1.5% pixel tolerance. See TESTING.md."

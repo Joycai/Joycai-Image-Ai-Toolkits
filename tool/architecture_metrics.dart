@@ -84,7 +84,10 @@ void main() {
   largest('Largest files', lines);
   largest('Largest libraries with parts', metrics.libraryLinesWithParts);
 
-  largest('Estimated block-bodied methods (format-based)', metrics.methods);
+  largest(
+    'Estimated block-bodied methods (format-based, excludes arrows and constructors)',
+    metrics.methods,
+  );
   for (final limit in [150, 300]) {
     final count = metrics.methods.values.where((length) => length > limit).length;
     stdout.writeln('> $limit lines: $count estimated methods');
@@ -136,18 +139,19 @@ List<List<String>> cyclicComponents(Map<String, Set<String>> edges) {
 
 /// A format-based estimate for aggregate budgets on dart-formatted files.
 /// Recognizes typed block-bodied declarations at top level and in classes.
-/// Omits arrow bodies, constructors, nested functions and complex type syntax.
+/// Recognizes common record returns. Omits arrow bodies, constructors, nested
+/// functions and some complex type syntax.
 /// Lines inside a string literal that resemble declarations can skew estimates.
 Iterable<({String name, int start, int lines})> estimatedMethods(String source) sync* {
   final lines = const LineSplitter().convert(source);
   final declaration = RegExp(
-    r'^(  |)(?:static )?(?:[\w?.]+(?:<[^;={]+>)?\??) +'
+    r'^(  |)(?:static )?(?:[\w?.]+(?:<[^;=]+>)?|\([^;=]*\))\?? +'
     r'(\w+)(?:<[^;={]+>)?\(',
   );
   final block = RegExp(r'\)\s*(?:(?:async|sync)\*?\s*)?\{\s*(?://.*)?$');
   for (var i = 0; i < lines.length; i++) {
     final match = declaration.firstMatch(lines[i]);
-    if (match == null) continue;
+    if (match == null || lines[i].contains('=>')) continue;
     final indent = match[1]!;
     final name = match[2]!;
     var body = i;
@@ -155,8 +159,10 @@ Iterable<({String name, int start, int lines})> estimatedMethods(String source) 
       if (!lines[i].endsWith('(') && !lines[i].endsWith('({')) continue;
       do {
         body++;
-      } while (body < lines.length && lines[body].startsWith('$indent  '));
-      if (body >= lines.length || !block.hasMatch(lines[body])) continue;
+      } while (body < lines.length && (lines[body].isEmpty || lines[body].startsWith('$indent  ')));
+      if (body >= lines.length || lines[body].contains('=>') || !block.hasMatch(lines[body])) {
+        continue;
+      }
     }
     for (var j = body + 1; j < lines.length; j++) {
       final line = lines[j];
@@ -165,7 +171,9 @@ Iterable<({String name, int start, int lines})> estimatedMethods(String source) 
         i = j;
         break;
       }
-      if (declaration.hasMatch(line)) break;
+      // A local declaration in a top-level function has the same indentation
+      // as a class method. Only a sibling can end this search.
+      if (declaration.firstMatch(line)?[1] == indent) break;
     }
   }
 }

@@ -16,7 +16,8 @@ flutter test -x screenshots
 
 To apply formatting first, use `dart format lib test tool`. Analysis must report
 `No issues found!`. CI runs formatting and analysis in one job and distributes
-non-screenshot test files across three parallel jobs.
+non-screenshot, non-golden test files across three parallel jobs. A separate
+Ubuntu 24.04 job runs the component goldens.
 
 For a focused check, name a file, for example:
 
@@ -71,8 +72,9 @@ The project uses a four-layer UI verification model:
 2. **Component theme & overlay contracts**: `test/widgets/ui/design_system_theme_contract_test.dart` and `test/widgets/glass/glass_theme_contract_test.dart` assert neutral invariance, accent bindings across all 8 presets × light/dark, reduced-effects fallbacks, real `Tooltip`/`AppSnackBar`/`AppGlassMenu` overlays, and rendered WCAG AA contrast.
 3. **CI layout invariants** (`test/app/layout_invariants_test.dart`): mounts all 8 screens across 390 / 834 / 1024 / 1440 widths, light/dark, `zh`/`en`, all 6 workbench tabs, Windows compact density, and mobile-OS destination gating using real test fonts (`test/support/real_fonts.dart`), asserting zero exceptions, `<= 4` visible `BackdropFilter` layers, and non-clipped chrome controls.
 4. **Component goldens & interactive/screenshot review**:
-   - **Component goldens** run with `flutter test -t golden test/golden` locally and on Ubuntu 24.04 with Flutter 3.50.3 in CI. The harness loads the checked-in Noto Sans SC and Cascadia Mono fonts and the SDK's Material icons. Light, dark and reduced-effects glass sheets use the existing 1.5% pixel tolerance in `test/support/tolerant_golden_comparator.dart`.
-   - **Controls baseline review** covers four Blue/Orange light/dark sheets. Text and icon differences reached 1.88–1.89% on macOS. Run `flutter test --run-skipped -t controls_baseline_review test/golden` to inspect these separately. Compare the renders in `test/golden/failures/` with the Ubuntu results before approving any baseline changes. Use `--update-goldens` only for intentional visual changes. Remove the review tag from the test and `dart_test.yaml` when all four pass.
+   - **Component goldens** run with `flutter test -t golden test/golden`. Expect seven tests with no skips. The four controls sheets cover Blue and Orange in light and dark themes. The three glass sheets cover light, dark and reduced effects. The harness loads the checked-in Noto Sans SC and Cascadia Mono fonts and the SDK's Material icons. All sheets use the same [1.5% pixel tolerance](test/support/tolerant_golden_comparator.dart).
+   - **Baseline selection** depends on the host running the test. The controls use `test/golden/goldens/macos/` on macOS because text and icon rasterization differed from the Linux render by 1.88–1.89%. Other hosts use the Linux controls in `test/golden/goldens/`. All hosts share the glass sheets in that directory.
+   - **Reviewing changes** starts with the master, test image and diff in `test/golden/failures/` or the Ubuntu job's `golden-failures` artifact. Check the SDK and fonts, then inspect layout, labels, icons and colors. For an intentional change, run `flutter test --update-goldens test/golden --plain-name 'controls golden'` on macOS and Ubuntu to refresh the controls for each host. Review the changed PNGs and rerun all seven tests without the update flag. Keep the shared glass baselines out of controls-only updates.
    - **Live previews & Desktop Catalog**: `@Preview` definitions in `lib/widgets/ui/ui_previews.dart` and `lib/widgets/glass/glass_previews.dart`, plus the standalone interactive catalog launched via `CATALOG=1` (`lib/bench/design_catalog.dart`).
    - **Full-screen screenshot harness** (`test/screenshots/`):
 
