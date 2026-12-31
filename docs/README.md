@@ -120,10 +120,9 @@ chose not to encrypt and why.
 ## Codex project setup
 
 [`../AGENTS.md`](../AGENTS.md) is the canonical project instruction file.
-Repository skills live in [`../.agents/skills/`](../.agents/skills/), including the
-project workflows for UI design, localization, task types, providers, versions, and builds.
-Codex discovers these files; if migrated skills do not appear in an existing session,
-start a fresh chat in this repository.
+See the [skill inventory and installation guide](skills.md) for the six Joycai
+workflows and optional Dart and Flutter skills. Codex discovers local installs in
+`.agents/skills/`. Start a fresh chat after installation.
 
 No project-specific Codex configuration is required by the current setup. Personal
 model, sandbox, approval, and MCP preferences stay in the user's Codex configuration.

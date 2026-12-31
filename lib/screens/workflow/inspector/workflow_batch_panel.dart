@@ -15,6 +15,7 @@ import '../../../models/workflow/workflow_node.dart';
 import '../../../models/workflow/workflow_port.dart';
 import '../../../models/workflow/workflow_run.dart';
 import '../../../state/workflow_state.dart';
+import '../../../widgets/media/media_preview_dialog.dart';
 import '../../../widgets/ui/app_action_target.dart';
 import '../../../widgets/ui/app_button.dart';
 import '../../../widgets/ui/app_field_size.dart';
@@ -24,10 +25,9 @@ import '../../../widgets/ui/app_setting_row.dart';
 import '../../../widgets/ui/app_snackbar.dart';
 import '../../../widgets/ui/app_text_field.dart';
 import '../../../widgets/ui/dashed_border.dart';
-import '../../workbench/widgets/preview/media_preview_dialog.dart';
 import '../nodes/workflow_node_card.dart';
 import '../widgets/workflow_gallery_picker.dart';
-import 'workflow_inspector_panel.dart';
+import 'workflow_run_status.dart';
 
 class _BatchCard extends StatelessWidget {
   const _BatchCard({required this.child});

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../db/database_service.dart';
 import '../llm/llm_dispatcher.dart';
+import '../llm/llm_response_replay.dart';
 import '../llm/llm_service.dart';
 import '../llm/llm_types.dart';
 
@@ -203,7 +204,7 @@ class SubAgentRunner {
         return SubAgentResult(output: '', cancelled: true, turnsUsed: turn);
       }
 
-      final truncated = response.metadata['finish_reason'] == 'length';
+      final truncated = response.outputTruncated;
       if (response.toolCalls.isEmpty) {
         // The only place output is ever taken from: a reply with no tool
         // calls is the deliverable. Text beside a tool call is narration.
@@ -216,24 +217,7 @@ class SubAgentRunner {
         return SubAgentResult(output: response.text.trim(), cancelled: false, turnsUsed: turn + 1);
       }
 
-      messages.add(
-        LLMMessage(
-          role: LLMRole.assistant,
-          content: response.text,
-          reasoningContent: response.reasoningContent,
-          reasoningFieldName: response.reasoningFieldName,
-          reasoningSignature: response.reasoningSignature,
-          rawThinkingBlocks: response.rawThinkingBlocks,
-          rawThinkingModelId: response.rawThinkingModelId,
-          rawContentBlocks: response.rawContentBlocks,
-          rawModelParts: response.rawModelParts,
-          rawResponseItems: response.rawResponseItems,
-          rawInteractionSteps: response.rawInteractionSteps,
-          interactionId: response.interactionId,
-          responsesSession: response.responsesSession,
-          toolCalls: response.toolCalls,
-        ),
-      );
+      messages.add(response.toAssistantMessage());
 
       // Same rule as the parent loop: a reply cut mid-call runs none of its
       // calls, gets one directed retry, and a second cut in a row ends the

@@ -7,6 +7,7 @@ import '../../models/llm_model.dart';
 import '../../models/workflow/workflow_graph.dart';
 import '../../models/workflow/workflow_node.dart';
 import '../../models/workflow/workflow_port.dart';
+import 'workflow_model_resolver.dart';
 
 /// Portable, sanitized JSON export/import for [WorkflowDocument].
 ///
@@ -211,16 +212,8 @@ class WorkflowCodec {
         node.type == WorkflowNodeType.imageGenerate ||
         node.type == WorkflowNodeType.imageProcess) {
       cleaned.remove('modelDbId');
-      final fallback = node.modelIdFallback;
-      if (fallback.isNotEmpty) {
-        final match = models.cast<LLMModel?>().firstWhere(
-          (m) => m?.modelId == fallback,
-          orElse: () => null,
-        );
-        if (match?.id != null) {
-          cleaned['modelDbId'] = match!.id;
-        }
-      }
+      final match = resolveWorkflowModel(node.copyWith(config: cleaned), models);
+      if (match?.id != null) cleaned['modelDbId'] = match!.id;
     }
     return node.copyWith(config: cleaned);
   }

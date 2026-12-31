@@ -508,7 +508,7 @@ class WorkflowTemplates {
               y: 128,
               config: {
                 'operation': WorkflowImageProcessOperation.cutout.name,
-                'imageSize': '2K',
+                'imageSize': WorkflowImageProcessOperation.defaultSize,
                 if (procModel?.id != null) 'modelDbId': procModel!.id,
                 if (procModel != null) 'modelIdFallback': procModel.modelId,
               },

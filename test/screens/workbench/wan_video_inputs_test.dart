@@ -132,6 +132,12 @@ void main() {
     final l10n = AppLocalizations.of(tester.element(panel))!;
     expect(find.descendant(of: panel, matching: find.text(l10n.frames)), findsNothing);
     expect(app.workbenchUIState.videoFirstFrame, reference);
+    expect(app.selectedVideoModel?.id, model);
+    final edit = app.prepareVideoTask(selected, 'replace the sky');
+    expect(edit.diagnostic, isNull);
+    expect(edit.params['sourceVideoPath'], app.workbenchUIState.videoSourceVideoPath);
+    expect(edit.params.containsKey('firstFramePath'), isFalse);
+    expect(edit.params.containsKey('lastFramePath'), isFalse);
     expect(app.videoMediaFor(selected).map((m) => m.role), [GenerationMediaRole.sourceVideo]);
     expect(app.effectiveVideoParams(selected)['seconds'], '-1');
     expect(app.effectiveVideoParams(selected).containsKey('extendDirection'), false);
@@ -176,6 +182,9 @@ void main() {
     expect(app.effectiveVideoParams(selected)['seconds'], '5');
     expect(app.effectiveVideoParams(selected).containsKey('extendDirection'), false);
     expect(app.videoMediaFor(selected).map((m) => m.role), [GenerationMediaRole.firstFrame]);
+    final generation = app.prepareVideoTask(selected, 'sunrise');
+    expect(generation.params['firstFramePath'], reference.path);
+    expect(generation.params.containsKey('sourceVideoPath'), isFalse);
     app.workbenchUIState.setVideoFirstFrame(null);
     app.workbenchUIState.clearVideoSourceVideo();
   });

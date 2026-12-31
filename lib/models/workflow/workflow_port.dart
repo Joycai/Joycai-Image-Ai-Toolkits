@@ -21,7 +21,17 @@ enum WorkflowNodeType {
 enum WorkflowPromptMergeSeparator { doubleNewline, newline, comma, space, custom }
 
 /// Supported high-level AI image processing operations for [WorkflowNodeType.imageProcess].
-enum WorkflowImageProcessOperation { cutout, upscale, segment, layers }
+enum WorkflowImageProcessOperation {
+  cutout,
+  upscale,
+  segment,
+  layers;
+
+  static const defaultSize = '2K';
+  List<String> get sizes =>
+      this == WorkflowImageProcessOperation.upscale ? const ['2K', '4K', '8K'] : const ['1K', '2K'];
+  String resolveSize(String? requested) => sizes.contains(requested) ? requested! : defaultSize;
+}
 
 class WorkflowPortSpec {
   const WorkflowPortSpec({

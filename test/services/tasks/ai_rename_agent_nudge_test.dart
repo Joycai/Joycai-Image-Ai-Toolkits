@@ -10,6 +10,23 @@ void main() {
     {'original_name': 'a.png', 'path': '/tmp/rename_test/a.png', 'category': 'image'},
   ];
 
+  test('a cut reply cannot stage even a parseable rename', () async {
+    await expectLater(
+      AiRenameAgent.collectProposals(
+        modelIdentifier: 'm',
+        filesData: files,
+        request: (messages, tools) async => LLMResponse(
+          text: '',
+          metadata: {'finish_reason': 'length'},
+          toolCalls: [
+            LLMToolCall(id: 'r', name: 'rename_file', arguments: {'id': 1, 'new_name': 'b.png'}),
+          ],
+        ),
+      ),
+      throwsA(isA<Exception>()),
+    );
+  });
+
   test('a text-only batch gets one nudge, then fails loudly', () async {
     var requests = 0;
     await expectLater(

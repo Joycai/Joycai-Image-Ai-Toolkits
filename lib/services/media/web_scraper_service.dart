@@ -10,6 +10,7 @@ import 'package:path/path.dart' as p;
 import '../../core/app_paths.dart';
 import '../db/database_service.dart';
 import '../llm/context_budget.dart';
+import '../llm/llm_response_replay.dart';
 import '../llm/llm_service.dart';
 import '../llm/llm_types.dart';
 
@@ -117,6 +118,7 @@ class WebScraperService {
     String? manualHtml, // Added manualHtml support
     Function(String)? onLog,
     DatabaseService? database,
+    LLMService? llm,
   }) async {
     final formattedCookies = parseCookies(cookies ?? '');
     String html;
@@ -143,6 +145,7 @@ class WebScraperService {
 
     final contextWindow = await _resolveContextWindow(modelIdentifier, database);
     final matchedUrlStrings = await _selectImagesWithLLM(
+      llm: llm ?? LLMService(database: database),
       modelIdentifier: modelIdentifier,
       requirement: requirement,
       pageUrl: url,
@@ -221,6 +224,7 @@ class WebScraperService {
   );
 
   Future<Set<String>> _selectImagesWithLLM({
+    required LLMService llm,
     required dynamic modelIdentifier,
     required String requirement,
     required String pageUrl,
@@ -241,7 +245,8 @@ class WebScraperService {
 
       onLog?.call('Analyzing batch ${b + 1}/$totalBatches (${batch.length} images)...');
       try {
-        final picked = await _selectImagesInBatch(
+        final picked = await selectImagesInBatch(
+          llm: llm,
           modelIdentifier: modelIdentifier,
           requirement: requirement,
           pageUrl: pageUrl,
@@ -271,7 +276,9 @@ class WebScraperService {
   /// Candidates are presented as a compact, numbered list and the model selects
   /// by integer id rather than echoing long URLs. This keeps the prompt small
   /// and removes the "URL not copied exactly" failure mode.
-  Future<Set<String>> _selectImagesInBatch({
+  @visibleForTesting
+  Future<Set<String>> selectImagesInBatch({
+    required LLMService llm,
     required dynamic modelIdentifier,
     required String requirement,
     required String pageUrl,
@@ -335,29 +342,24 @@ Call select_images with the id numbers of the images that match the requirement.
     bool submitted = false;
 
     for (int turn = 0; turn < _maxSelectTurns; turn++) {
-      final response = await LLMService().request(
+      final response = await llm.request(
         modelIdentifier: modelIdentifier,
         messages: messages,
         tools: tools,
         useStream: false,
       );
 
+      if (response.outputTruncated) {
+        throw Exception(
+          'Model output was cut off (context/length limit reached). '
+          'Increase the model output limit or use a less verbose model.',
+        );
+      }
       if (response.toolCalls.isEmpty) {
-        if (submitted) break; // Done: selection already received.
-        // A "length" finish reason means the model ran out of tokens before it
-        // could emit a tool call — nudging again only makes the prompt longer
-        // and repeats the failure, so fail fast with an actionable message.
-        if (response.metadata['finish_reason'] == 'length') {
-          throw Exception(
-            'Model output was cut off before a tool call '
-            '(context/length limit reached). Increase the model context window '
-            '(e.g. Ollama num_ctx / OLLAMA_CONTEXT_LENGTH) or use a model that '
-            'reasons less verbosely.',
-          );
-        }
+        if (submitted) break;
         // The model answered in text instead of calling the tool — nudge once.
         onLog?.call('Model replied without calling select_images; asking again...');
-        messages.add(LLMMessage(role: LLMRole.assistant, content: response.text));
+        messages.add(response.toAssistantMessage());
         messages.add(
           LLMMessage(
             role: LLMRole.user,
@@ -368,28 +370,7 @@ Call select_images with the id numbers of the images that match the requirement.
         continue;
       }
 
-      messages.add(
-        LLMMessage(
-          role: LLMRole.assistant,
-          content: response.text,
-          // Echo obligations ride with tool-calling turns on every family:
-          // ①'s reasoning field by original name, ④'s thinking blocks verbatim.
-          reasoningContent: response.reasoningContent,
-          reasoningFieldName: response.reasoningFieldName,
-          reasoningSignature: response.reasoningSignature,
-          rawThinkingBlocks: response.rawThinkingBlocks,
-          rawThinkingModelId: response.rawThinkingModelId,
-          // ③'s verbatim parts (thought signatures included) ride the same
-          // tool-calling turn.
-          rawModelParts: response.rawModelParts,
-          // ②'s output items, the same obligation on the Responses face.
-          rawResponseItems: response.rawResponseItems,
-          // Interactions' verbatim steps, the same obligation on that face.
-          rawInteractionSteps: response.rawInteractionSteps,
-          interactionId: response.interactionId,
-          toolCalls: response.toolCalls,
-        ),
-      );
+      messages.add(response.toAssistantMessage());
 
       bool hadErrors = false;
       for (final call in response.toolCalls) {
@@ -397,11 +378,9 @@ Call select_images with the id numbers of the images that match the requirement.
         if (call.name != 'select_images') {
           result = {'status': 'error', 'message': 'Unknown tool. Use select_images.'};
           hadErrors = true;
-        } else {
-          final rawIds = call.arguments['ids'];
-          final ids = rawIds is List
-              ? rawIds.map((e) => int.tryParse(e.toString())).whereType<int>().toList()
-              : <int>[];
+        } else if (call.arguments['ids'] case final List rawIds
+            when rawIds.every((e) => int.tryParse(e.toString()) != null)) {
+          final ids = rawIds.map((e) => int.parse(e.toString())).toList();
           final invalid = ids.where((id) => id < 0 || id >= batch.length).toList();
           final valid = ids.where((id) => id >= 0 && id < batch.length).toList();
 
@@ -409,7 +388,7 @@ Call select_images with the id numbers of the images that match the requirement.
             final url = batch[id]['url'];
             if (url != null) selected.add(url);
           }
-          submitted = true;
+          submitted |= ids.isEmpty || valid.isNotEmpty;
 
           if (invalid.isEmpty) {
             result = {'status': 'ok', 'accepted': valid.length};
@@ -425,6 +404,9 @@ Call select_images with the id numbers of the images that match the requirement.
             };
             onLog?.call('Rejected ${invalid.length} out-of-range id(s).');
           }
+        } else {
+          hadErrors = true;
+          result = {'status': 'error', 'message': 'Supply ids as a list of integers.'};
         }
 
         messages.add(

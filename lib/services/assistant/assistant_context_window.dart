@@ -88,9 +88,14 @@ int _readCapNow(
 /// that need this cannot drift apart.
 bool _isRealUserTurn(LLMMessage m) =>
     m.role == LLMRole.user &&
-    !m.content.startsWith(PromptOptimizerAgent.viewResultMarker) &&
-    !m.content.startsWith(PromptOptimizerAgent.summaryMarker) &&
-    !m.content.startsWith(PromptOptimizerAgent.kbEditOutcomesMarker);
+    switch (m.assistantOrigin) {
+      UserMessageOrigin.typed ||
+      UserMessageOrigin.kbDistill ||
+      UserMessageOrigin.resultFeedback => true,
+      UserMessageOrigin.viewResult ||
+      UserMessageOrigin.summary ||
+      UserMessageOrigin.kbEditOutcomes => false,
+    };
 
 /// Whether [m] is the result [PromptOptimizerAgent.resolvePendingAskUserAsFreeText] pairs a
 /// question with: an `ask_user` result with status ok and no structured
@@ -262,7 +267,7 @@ List<LLMMessage> _trimForSend(List<LLMMessage> history, {bool keepCurrentTurnIma
 
 bool _isViewWithAttachments(LLMMessage m) =>
     m.role == LLMRole.user &&
-    m.content.startsWith(PromptOptimizerAgent.viewResultMarker) &&
+    m.assistantOrigin == UserMessageOrigin.viewResult &&
     m.attachments.isNotEmpty;
 
 /// Indices of the view-result messages whose attachments are still sent:
@@ -315,10 +320,11 @@ LLMMessage _elide(LLMMessage m, {required bool bulk, required bool attachments})
   }
   if (attachments &&
       m.role == LLMRole.user &&
-      m.content.startsWith(PromptOptimizerAgent.viewResultMarker) &&
+      m.assistantOrigin == UserMessageOrigin.viewResult &&
       m.attachments.isNotEmpty) {
     return LLMMessage(
       role: LLMRole.user,
+      userOrigin: UserMessageOrigin.viewResult,
       content: '${m.content} (attachment elided to save context — it was inspected earlier.)',
     );
   }
@@ -524,6 +530,7 @@ Future<void> _maybeCompact(
     return;
   }
   final summaryMsg = LLMMessage(
+    userOrigin: UserMessageOrigin.summary,
     role: LLMRole.user,
     content:
         '${PromptOptimizerAgent.summaryMarker}\n$summaryText'
@@ -573,7 +580,7 @@ Future<void> _maybeCompact(
         if (prompt.trim().isEmpty) continue;
         return (index: i, prompt: prompt);
       }
-    } else if (m.role == LLMRole.user && m.content.startsWith(PromptOptimizerAgent.summaryMarker)) {
+    } else if (m.role == LLMRole.user && m.assistantOrigin == UserMessageOrigin.summary) {
       final carried = _appendedPromptOf(m.content);
       if (carried != null) return (index: i, prompt: carried.prompt);
     }
@@ -603,11 +610,11 @@ String _serializeForSummary(List<LLMMessage> messages) {
   for (final m in messages) {
     switch (m.role) {
       case LLMRole.user:
-        if (m.content.startsWith(PromptOptimizerAgent.viewResultMarker)) continue;
+        if (m.assistantOrigin == UserMessageOrigin.viewResult) continue;
         // An earlier summary's appended prompt is not input for the next
         // one: the fold that made it appended it, and this fold appends the
         // latest again if it is going in.
-        final content = m.content.startsWith(PromptOptimizerAgent.summaryMarker)
+        final content = m.assistantOrigin == UserMessageOrigin.summary
             ? m.content.split('\n\n${PromptOptimizerAgent.latestPromptMarker}').first
             : m.content;
         buffer.writeln('USER: $content');

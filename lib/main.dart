@@ -190,6 +190,7 @@ void main() async {
       migrationError = 'Legacy result migration deferred; originals retained. $error';
     }
   }
+  AiConsentService.instance = AiConsentService(database: DatabaseService());
   String? consentLoadError;
   try {
     await AiConsentService.instance.load();

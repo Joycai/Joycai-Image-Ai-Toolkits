@@ -15,6 +15,7 @@ import '../output_spec.dart'
     show billedImageCountKey, inputImageCountKey, parseWxH, reportedCostKey;
 import '../vendors/vendor_profile.dart';
 
+export '../endpoint.dart' show trimBaseUrl;
 // The shared async-job poll loop (cancel probe, sliced sleep, consecutive
 // failure tolerance, non-retryable abandon) — see job_poll.dart.
 export '../job_poll.dart';
@@ -424,19 +425,6 @@ String? sseDataPayload(String line) {
   }
   if (s.isEmpty || s == '[DONE]') return null;
   return s;
-}
-
-/// [endpoint] without any trailing slashes.
-///
-/// Redundant for a [LLMModelConfig.endpoint], which is normalized on
-/// construction — kept so every protocol builds its URL the same way and a
-/// raw string from elsewhere is safe too.
-String trimBaseUrl(String endpoint) {
-  var base = endpoint.trim();
-  while (base.endsWith('/')) {
-    base = base.substring(0, base.length - 1);
-  }
-  return base;
 }
 
 /// Turn one image reference from a response into bytes.

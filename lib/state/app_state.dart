@@ -8,6 +8,7 @@ import '../core/custom_accent.dart';
 import '../core/safety_settings.dart';
 import '../core/theme_accent.dart';
 import '../core/thumbnail_fit.dart';
+import '../core/workbench_tab.dart';
 import '../l10n/app_localizations.dart';
 import '../models/app_image.dart';
 import '../models/image_output_config.dart';
@@ -229,7 +230,7 @@ class AppState extends ChangeNotifier {
 
   // Navigation State
   int activeScreenIndex = 0;
-  int workbenchTabIndex = 0;
+  int workbenchTabIndex = WorkbenchTab.image;
 
   /// The kind of system template ([SystemPrompt.types]) the prompt library
   /// should open on, set by the navigation that sends the user there.
@@ -772,9 +773,9 @@ class AppState extends ChangeNotifier {
 
     final savedWorkbenchTab = await _db.getSetting('workbench_tab_index');
     if (savedWorkbenchTab != null) {
-      workbenchTabIndex = (int.tryParse(savedWorkbenchTab) ?? 0).clamp(
+      workbenchTabIndex = (int.tryParse(savedWorkbenchTab) ?? WorkbenchTab.image).clamp(
         0,
-        AppConstants.workbenchTabCount - 1,
+        WorkbenchTab.count - 1,
       );
     }
 
@@ -951,7 +952,7 @@ class AppState extends ChangeNotifier {
   }
 
   void setWorkbenchTab(int index) {
-    workbenchTabIndex = index.clamp(0, AppConstants.workbenchTabCount - 1);
+    workbenchTabIndex = index.clamp(0, WorkbenchTab.count - 1);
     _db.saveSetting('workbench_tab_index', workbenchTabIndex.toString());
     notifyListeners();
   }

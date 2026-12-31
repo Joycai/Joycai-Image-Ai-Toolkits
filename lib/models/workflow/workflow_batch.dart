@@ -1,6 +1,3 @@
-import 'workflow_graph.dart';
-import 'workflow_port.dart';
-
 /// One variable override row in a workflow batch variable list.
 ///
 /// Pure Dart — no Flutter imports.
@@ -75,6 +72,22 @@ class WorkflowBatchConfig {
       if (row.enabled) row,
   ];
 
+  /// Filter the editable draft once at submission. Explicit rows are already
+  /// caller-selected, just like frozen rows from previously queued tasks.
+  List<WorkflowBatchRow> resolveRows([List<WorkflowBatchRow>? explicitRows]) {
+    if (explicitRows != null) return explicitRows.where((row) => row.enabled).toList();
+    final selected = variableNodeIds.toSet();
+    return [
+      for (final row in enabledRows)
+        row.copyWith(
+          values: {
+            for (final entry in row.values.entries)
+              if (selected.contains(entry.key)) entry.key: entry.value,
+          },
+        ),
+    ];
+  }
+
   bool get hasEnabledRows => rows.any((row) => row.enabled);
   bool get isEmpty => variableNodeIds.isEmpty && rows.isEmpty;
 
@@ -110,30 +123,4 @@ class WorkflowBatchConfig {
           : true,
     );
   }
-}
-
-/// Applies [row]'s variable overrides onto a copy of [base].
-///
-/// Only overrides non-empty values for `imageInput` (`imagePath`) and
-/// `textInput` (`text`). When [skipPauseForReview] is true, sets
-/// `pauseForReview: false` on every `llmPrompt` node.
-WorkflowDocument applyWorkflowBatchRow(
-  WorkflowDocument base,
-  WorkflowBatchRow row, {
-  bool skipPauseForReview = false,
-}) {
-  final nextNodes = [
-    for (final node in base.nodes)
-      if (node.type == WorkflowNodeType.imageInput &&
-          (row.values[node.id]?.trim().isNotEmpty ?? false))
-        node.withConfigPatch({'imagePath': row.values[node.id]!.trim()})
-      else if (node.type == WorkflowNodeType.textInput &&
-          (row.values[node.id]?.trim().isNotEmpty ?? false))
-        node.withConfigPatch({'text': row.values[node.id]!})
-      else if (skipPauseForReview && node.type == WorkflowNodeType.llmPrompt)
-        node.withConfigPatch({'pauseForReview': false})
-      else
-        node,
-  ];
-  return base.copyWith(nodes: nextNodes);
 }

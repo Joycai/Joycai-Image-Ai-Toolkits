@@ -141,6 +141,16 @@ void main() {
     service.dispose();
   });
 
+  test('without a store even a willing presenter cannot authorize a request', () async {
+    final unconfigured = AiConsentService();
+    addTearDown(unconfigured.dispose);
+    var prompted = false;
+    unconfigured.requestConsent = (_) async => prompted = true;
+    await expectLater(unconfigured.require(scope()), throwsA(isA<AiConsentRequired>()));
+    expect(prompted, isFalse);
+    expect(unconfigured.decisions, isEmpty);
+  });
+
   test('no presenter and malformed storage fail closed', () async {
     stored = '{invalid';
     await expectLater(service.require(scope()), throwsA(isA<AiConsentRequired>()));

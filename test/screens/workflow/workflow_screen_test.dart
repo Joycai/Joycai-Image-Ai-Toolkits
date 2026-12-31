@@ -775,6 +775,33 @@ void main() {
     expect(find.textContaining('项提示'), findsOneWidget);
   });
 
+  testWidgets('inspector keeps the cursor during edits and restores the correct form on return', (
+    tester,
+  ) async {
+    await pumpWorkflow(tester, const Size(1440, 900));
+    final state = app.workflowState;
+    state.selectNode('n_text');
+    state.updateNodeConfig('n_text', {'text': 'workflow-edit'});
+    await tester.pumpAndSettle();
+    final field = find.byWidgetPredicate(
+      (widget) => widget is EditableText && widget.controller.text == 'workflow-edit',
+    );
+    expect(field, findsOneWidget);
+    final controller = tester.widget<EditableText>(field).controller;
+    controller.selection = const TextSelection.collapsed(offset: 4);
+    state.updateNodeTitle('n_text', 'updated title');
+    await tester.pumpAndSettle();
+    expect(tester.widget<EditableText>(field).controller, same(controller));
+    expect(controller.selection.baseOffset, 4);
+    state.selectNode('n_llm');
+    await tester.pumpAndSettle();
+    expect(field, findsNothing);
+    state.selectNode('n_text');
+    await tester.pumpAndSettle();
+    expect(field, findsOneWidget);
+    expect(tester.widget<EditableText>(field).controller, isNot(same(controller)));
+  });
+
   testWidgets('paused llmPrompt inspector keeps edited draft across rebuilds and reselection', (
     tester,
   ) async {

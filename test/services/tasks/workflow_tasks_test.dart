@@ -13,6 +13,7 @@ import 'package:joycai_image_ai_toolkits/services/db/database_service.dart';
 import 'package:joycai_image_ai_toolkits/services/tasks/task_queue_service.dart';
 import 'package:joycai_image_ai_toolkits/services/workflow/workflow_node_runner.dart';
 import 'package:joycai_image_ai_toolkits/services/workflow/workflow_templates.dart';
+import 'package:joycai_image_ai_toolkits/state/workflow_state.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -426,6 +427,139 @@ void main() {
     expect(updatedRun?.status, WorkflowRunStatus.failed);
     expect(updatedRun?.stateOf('n_llm').status, WorkflowNodeStatus.failed);
     expect(updatedRun?.stateOf('n_llm').errorCode, 'interrupted');
+  });
+
+  group('atomic workflow checkpoints', () {
+    late _FakeWorkflowRunner runner;
+    late TaskQueueService queue;
+    late WorkflowDocument doc;
+    late Database conn;
+
+    TaskQueueService openQueue() =>
+        TaskQueueService(database: db, preserveTaskInputs: false, workflowRunner: runner);
+
+    setUp(() async {
+      runner = _FakeWorkflowRunner(tempDir: tempDir, database: db);
+      queue = openQueue();
+      await queue.ready;
+      queue.updateConcurrency(0);
+      conn = await db.database;
+      doc = WorkflowTemplates.build(
+        WorkflowTemplateId.cosplayDualSynthesis,
+        chatModels: [LLMModel(id: 1, modelId: 'c1', modelName: 'Chat', tag: 'chat')],
+        imageModels: [LLMModel(id: 2, modelId: 'i1', modelName: 'A', tag: 'image')],
+        image1Path: img1.path,
+        image2Path: img2.path,
+      );
+      await db.saveWorkflow(doc);
+    });
+
+    tearDown(() => queue.dispose());
+
+    Future<void> reject(String status) => conn.execute(
+      "CREATE TEMP TRIGGER fail_task BEFORE INSERT ON tasks WHEN NEW.status = '$status' "
+      "BEGIN SELECT RAISE(ABORT, 'checkpoint rejected'); END",
+    );
+
+    Future<void> restart() async {
+      queue.dispose();
+      queue = openQueue();
+      await queue.ready;
+      await queue.resumePendingTasks();
+    }
+
+    test('rejected submission leaves neither an orphan run nor a queued task', () async {
+      await reject('pending');
+      await expectLater(queue.submitWorkflowRun(workflow: doc), throwsA(isA<DatabaseException>()));
+      expect(await db.getWorkflowRuns(doc.id), isEmpty);
+      expect(queue.queue, isEmpty);
+    });
+
+    test('failed cancellation rolls back both copies and blocks replay', () async {
+      final id = await queue.submitWorkflowRun(workflow: doc);
+      final run = queue.queue.single.workflowRun!;
+      final events = <TaskEvent>[];
+      final subscription = queue.subscribeToTask(id).listen(events.add);
+      await reject('cancelled');
+      await expectLater(queue.cancelTask(id), throwsA(isA<DatabaseException>()));
+      await subscription.cancel();
+      expect(events.map((event) => event.data), isNot(contains(TaskStatus.cancelled)));
+      expect(queue.queue.single.status, TaskStatus.failed);
+      expect((await db.getWorkflowRun(run.runId))!.status, WorkflowRunStatus.failed);
+      await restart();
+      expect(queue.queue.single.status, TaskStatus.failed);
+      expect(queue.queue.single.workflowRun!.status, WorkflowRunStatus.failed);
+      expect(runner.llmCalls, isEmpty);
+    });
+
+    test('rejected approval keeps the review available in memory and on disk', () async {
+      final id = await queue.submitWorkflowRun(workflow: doc);
+      queue.updateConcurrency(1);
+      await _waitUntil(() => queue.queue.single.status == TaskStatus.awaitingRemote);
+      await reject('pending');
+      await expectLater(
+        queue.resumePausedWorkflowNode(taskId: id, nodeId: 'n_llm'),
+        throwsA(isA<DatabaseException>()),
+      );
+      expect(queue.queue.single.status, TaskStatus.awaitingRemote);
+      expect(queue.queue.single.workflowRun!.pausedNodeIds, contains('n_llm'));
+      await restart();
+      expect(queue.queue.single.status, TaskStatus.awaitingRemote);
+      expect(runner.imageCalls, isEmpty);
+    });
+
+    test('rejected retry keeps both cancelled snapshots intact', () async {
+      final id = await queue.submitWorkflowRun(workflow: doc);
+      await queue.cancelTask(id);
+      final run = queue.queue.single.workflowRun!;
+      await reject('pending');
+      await expectLater(queue.retryTask(id), throwsA(isA<DatabaseException>()));
+      expect(queue.queue.single.status, TaskStatus.cancelled);
+      expect((await db.getWorkflowRun(run.runId))!.status, WorkflowRunStatus.cancelled);
+      await restart();
+      expect(queue.queue.single.status, TaskStatus.cancelled);
+      expect(runner.llmCalls, isEmpty);
+    });
+
+    test('a failed batch review checkpoint prevents the next row from starting', () async {
+      await queue.submitWorkflowBatchRun(
+        workflow: doc,
+        skipPauseForReview: false,
+        rows: [
+          WorkflowBatchRow(id: 'one', label: 'First', values: {'n_img_2': img2.path}),
+          WorkflowBatchRow(id: 'two', label: 'Second', values: {'n_img_2': img1.path}),
+        ],
+      );
+      await reject('awaitingRemote');
+      queue.updateConcurrency(1);
+      await _waitUntil(() => queue.queue.single.isTerminal);
+      final run = queue.queue.single.workflowRun!;
+      expect(run.status, WorkflowRunStatus.failed);
+      expect(run.batchItems.last.startedAt, isNull);
+      expect((await db.getWorkflowRun(run.runId))!.status, WorkflowRunStatus.failed);
+      await restart();
+      expect(queue.queue.single.status, TaskStatus.failed);
+      expect(runner.llmCalls, ['n_llm']);
+      expect(runner.imageCalls, isEmpty);
+    });
+
+    test('legacy pending task with cancelled run never resumes', () async {
+      await queue.submitWorkflowRun(workflow: doc);
+      final run = queue.queue.single.workflowRun!;
+      await db.saveWorkflowRun(run.copyWith(status: WorkflowRunStatus.cancelled));
+      await restart();
+      expect(queue.queue.single.status, TaskStatus.cancelled);
+      expect(queue.queue.single.workflowRun!.status, WorkflowRunStatus.cancelled);
+      expect(runner.llmCalls, isEmpty);
+    });
+
+    test('corrupt checkpoint cannot enable replay or break queue loading', () async {
+      await queue.submitWorkflowRun(workflow: doc);
+      await conn.update('workflow_runs', {'run_json': '{'});
+      await restart();
+      expect(queue.queue.single.status, TaskStatus.failed);
+      expect(runner.llmCalls, isEmpty);
+    });
   });
 
   test('cancelTask on pending workflowRun cancels the persisted workflowRun document', () async {
@@ -1390,5 +1524,48 @@ void main() {
       isTrue,
     );
     queue.dispose();
+  });
+
+  test('unchecked batch variables stay editable but never reach snapshots or execution', () async {
+    final runner = _FakeWorkflowRunner(tempDir: tempDir, database: db);
+    final queue = TaskQueueService(database: db, preserveTaskInputs: false, workflowRunner: runner);
+    await queue.ready;
+    final state = WorkflowState(queue, database: db);
+    addTearDown(() {
+      state.dispose();
+      queue.dispose();
+    });
+    final doc = WorkflowTemplates.build(
+      WorkflowTemplateId.cosplayDualSynthesis,
+      chatModels: [LLMModel(id: 1, modelId: 'c1', modelName: 'Chat', tag: 'chat')],
+      imageModels: [
+        LLMModel(id: 2, modelId: 'i1', modelName: 'A', tag: 'image'),
+        LLMModel(id: 3, modelId: 'i2', modelName: 'B', tag: 'image'),
+      ],
+      image1Path: img1.path,
+      image2Path: img2.path,
+    );
+    await db.saveWorkflow(doc);
+    await state.load();
+    final hidden = File(p.join(tempDir.path, 'hidden.png'));
+    await hidden.writeAsBytes([1, 3, 5]);
+    state.addBatchRow(values: {'n_img_2': hidden.path, 'n_text': 'hidden draft'});
+    state.toggleBatchVariableNode('n_img_2');
+    state.addBatchRow();
+    final config = state.activeWorkflow!.batchConfig;
+    expect(config.variableNodeIds, isEmpty);
+    expect(config.resolveRows(config.rows).first.values['n_img_2'], hidden.path);
+    final id = await state.runBatch(outputDirectory: tempDir.path);
+    expect(id, isNotNull);
+    await _waitUntil(() => queue.queue.single.isTerminal);
+    expect(queue.queue.single.status, TaskStatus.completed);
+    expect(queue.queue.single.parameters.toString(), isNot(contains(hidden.path)));
+    expect(queue.queue.single.parameters.toString(), isNot(contains('hidden draft')));
+    expect(runner.receivedImagePaths, isNotEmpty);
+    for (final paths in runner.receivedImagePaths) {
+      expect(paths, [img1.path, img2.path]);
+    }
+    state.toggleBatchVariableNode('n_img_2');
+    expect(state.activeWorkflow!.batchConfig.resolveRows().first.values, {'n_img_2': hidden.path});
   });
 }

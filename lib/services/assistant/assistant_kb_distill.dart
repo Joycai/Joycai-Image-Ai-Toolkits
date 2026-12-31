@@ -129,6 +129,7 @@ class AssistantKbDistill {
             ));
           }
         case LLMRole.user:
+          if (m.assistantOrigin != UserMessageOrigin.resultFeedback) continue;
           final parsed = PromptOptimizerAgent.tryParseResultFeedback(m.content);
           if (parsed == null || versions.isEmpty) continue;
           final target = versions.last;
@@ -223,7 +224,7 @@ class AssistantKbDistill {
     // iteration.
     if (history.isNotEmpty &&
         history.last.role == LLMRole.user &&
-        history.last.content.startsWith(PromptOptimizerAgent.kbDistillMarker)) {
+        history.last.userOrigin == UserMessageOrigin.kbDistill) {
       return KbDistillStageResult.alreadyPending;
     }
     final ledger = buildIterationLedger(await loadFullHistory(session, repo: repo));

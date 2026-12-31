@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../../../core/app_shortcuts.dart';
 import '../../../../core/constants.dart';
 import '../../../../core/file_utils.dart';
+import '../../../../core/workbench_tab.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../../models/app_image.dart';
 import '../../../../services/db/repositories/image_layer_repository.dart';
@@ -16,11 +17,11 @@ import '../../../../state/gallery_state.dart';
 import '../../../../state/workbench_ui_state.dart';
 import '../../../../widgets/dialogs/file_rename_dialog.dart';
 import '../../../../widgets/glass/app_glass_menu.dart';
+import '../../../../widgets/media/media_preview_dialog.dart';
+import '../../../../widgets/media/video_task_actions.dart';
 import '../../../../widgets/ui/app_key_label.dart';
 import '../../../../widgets/ui/app_snackbar.dart';
-import '../../video_task_actions.dart';
 import '../layers/layer_canvas_page.dart';
-import '../preview/media_preview_dialog.dart';
 import 'gallery_file_actions.dart';
 
 /// The width of the gallery card's menu (`A1 · 2a`: 「240 宽」).
@@ -107,7 +108,7 @@ Future<void> showImageCardContextMenu(
           label: l10n.menuQuickMask,
           onSelected: () {
             workbenchUIState.setMaskEditorSourceImage(imageFile);
-            appState.setWorkbenchTab(2); // Mask Editor
+            appState.setWorkbenchTab(WorkbenchTab.mask); // Mask Editor
           },
         ),
         AppGlassMenuQuickCell(
@@ -115,7 +116,7 @@ Future<void> showImageCardContextMenu(
           label: l10n.menuQuickCrop,
           onSelected: () {
             workbenchUIState.setCropResizeSourceImage(imageFile);
-            appState.setWorkbenchTab(3); // Crop & Resize
+            appState.setWorkbenchTab(WorkbenchTab.crop); // Crop & Resize
           },
         ),
         AppGlassMenuQuickCell(
@@ -125,7 +126,7 @@ Future<void> showImageCardContextMenu(
             // With an active multi-selection send the whole set, mirroring
             // the share action's behavior.
             workbenchUIState.addAssistantImages(targets);
-            appState.setWorkbenchTab(4); // Prompt Assistant
+            appState.setWorkbenchTab(WorkbenchTab.assistant); // Prompt Assistant
           },
         ),
       ]),
@@ -156,7 +157,7 @@ Future<void> showImageCardContextMenu(
           try {
             final path = await PersistentMediaService.instance.importFile(imageFile.path);
             workbenchUIState.addVideoReferenceFiles([path], audio: false);
-            appState.setWorkbenchTab(5);
+            appState.setWorkbenchTab(WorkbenchTab.video);
             workbenchUIState.requestVideoPanel();
           } catch (error) {
             if (context.mounted) AppSnackBar.error(context, l10n.importFailed('$error'));
@@ -192,7 +193,7 @@ Future<void> showImageCardContextMenu(
           label: l10n.menuSetAsFirstFrame,
           onSelected: () {
             workbenchUIState.setVideoFirstFrame(imageFile);
-            appState.setWorkbenchTab(5); // Video Generation
+            appState.setWorkbenchTab(WorkbenchTab.video); // Video Generation
           },
         ),
         AppGlassMenuItem(
@@ -200,7 +201,7 @@ Future<void> showImageCardContextMenu(
           label: l10n.menuSetAsLastFrame,
           onSelected: () {
             workbenchUIState.setVideoLastFrame(imageFile);
-            appState.setWorkbenchTab(5); // Video Generation
+            appState.setWorkbenchTab(WorkbenchTab.video); // Video Generation
           },
         ),
       ]),
@@ -217,7 +218,7 @@ Future<void> showImageCardContextMenu(
         label: l10n.sendToVideoReferences,
         onSelected: () {
           workbenchUIState.addVideoReferenceImage(imageFile);
-          appState.setWorkbenchTab(5); // Video Generation
+          appState.setWorkbenchTab(WorkbenchTab.video); // Video Generation
         },
       ),
       // `3a`: the verdict on one run, distinct from the quick block's

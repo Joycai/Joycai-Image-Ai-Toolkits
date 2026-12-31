@@ -15,12 +15,12 @@ import '../../../../models/image_layer.dart';
 import '../../../../services/media/image_metadata_service.dart';
 import '../../../../services/media/layer_composite_service.dart';
 import '../../../../state/gallery_state.dart';
+import '../../../../widgets/media/media_preview_dialog.dart';
 import '../../../../widgets/shell/shell_cover.dart';
 import '../../../../widgets/ui/app_button.dart';
 import '../../../../widgets/ui/app_icon_button.dart';
 import '../../../../widgets/ui/app_section_label.dart';
 import '../../../../widgets/ui/app_snackbar.dart';
-import '../preview/media_preview_dialog.dart';
 import 'layer_stack_view.dart';
 
 /// Opens the layer canvas for the decomposition [path] belongs to, or says

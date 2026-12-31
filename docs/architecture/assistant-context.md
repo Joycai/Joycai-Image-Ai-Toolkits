@@ -11,7 +11,7 @@ which alternatives were tried and rejected (so they don't get "fixed" back in).
 
 ## Where it lives
 
-`PromptOptimizerAgent` is one library in nine files, joined with `part`. The
+`PromptOptimizerAgent` is one library in ten files, joined with `part`. The
 class in `prompt_optimizer_agent.dart` holds every public entry point (the turn
 loop, the measures, the staging and ask-user APIs, the markers); the private
 machinery sits beside it as library-private top-level declarations, so the
@@ -21,18 +21,28 @@ names below are written unqualified wherever they appear.
 |---|---|
 | `prompt_optimizer_agent.dart` | the class: `runTurn` (the loop itself), `_request`, persistence, `occupiedChars` / `toolSchemaChars` / `measureContext`, `shouldCompact` / `compactionBoundary`, KB-edit staging, ask-user resolution |
 | `assistant_context_window.dart` | everything on this page that starts with `_`: the tuning constants, `_readCapNow`, the turn classifiers and `_boundaryOf`, liveness (`_liveReadPages` / `_staleFrom` / `_liveViewedPaths` / `_liveAttachmentIndices`), `_trimForSend` / `_elide`, `_maybeCompact` / `_serializeForSummary` |
+| `assistant_round.dart` | sends a round, records replies and pairs tool batches before a pause or cancellation |
 | `assistant_turn.dart` | what `runTurn` calls around the loop: `_systemPromptFor`, `_warnIfSystemPromptCrowds`, `_prepareTurn` (pairing repair, edit outcomes, persistence, compaction), `_drainKbEditOutcomes`, and `_dispatchToolCall` — one call of a batch, `null` when it staged an ask_user card |
 | `assistant_tool_calls.dart` | `_executeTool` and the delegate / note / write-knowledge executors |
 | `assistant_toolset.dart` | the tool schemas (`toolsetFor` and `delegateToolFor` stay on the class) |
 | `assistant_history_repair.dart` | tool-call pairing repair and dangling `ask_user` handling |
 | `assistant_system_prompts.dart` | the four mode prompts and the two sub-agent prompts |
 | `prompt_optimizer_session.dart` | `PromptOptimizerSession` |
-| `assistant_chat_entries.dart` | `OptimizerChatEntry` (with `KbEditScope`), the ask-user and mode types |
+| `assistant_chat_entries.dart` | `OptimizerChatEntry` (with `KbEditScope`), the ask-user types |
 
 Why `part` and not separate libraries: the coupling runs both ways through
 private members (the session calls `_isRealUserTurn`; the loop calls thirteen
 different `session._*`). Separate libraries would mean publishing ~30 members
 that are private on purpose.
+
+The session repository and agent share `models/assistant_mode.dart`. The agent
+re-exports the enum for callers. User-role messages persist a local
+`userOrigin` in their JSON, outside the wire format. Only explicit
+`kbDistill` turns can enable distillation. Untagged histories still recover
+summaries, image results, feedback and edit outcomes by prefix. A legacy
+distill marker restores its request card and wrap-up for review, but requires a
+fresh distill action to enable edits. New typed text always stays a user bubble,
+even if the user pastes an entire distillation request.
 
 ## The shape
 
@@ -277,7 +287,7 @@ nothing throws, the numbers just quietly stop meaning what they claim.
     persisted, so later requests keep the same prefix, and it states facts
     rather than giving instructions, so it cannot harden into a standing
     directive (standard 08 §3.6, 11 §21). It is not a real user turn
-    (`_isRealUserTurn` excludes the marker): boundaries, titles and the distill
+    (`_isRealUserTurn` excludes this origin): boundaries, titles and the distill
     escalation ignore it, and restore does not render it as a chat line. Edits
     applied with confirmation off are marked reported at once — their tool
     result already said what happened. Which edits were reported is tracked in

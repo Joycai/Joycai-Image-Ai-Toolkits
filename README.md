@@ -115,6 +115,8 @@ On first launch, use the setup wizard to add a channel and fetch or add models, 
 
 ## Development
 
+For Codex workflows, see the [optional project skills and installation commands](docs/skills.md).
+
 Run the three repository gates after code changes:
 
 ```bash

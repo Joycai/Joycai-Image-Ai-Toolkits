@@ -56,6 +56,9 @@ class ImageProcessingDraft {
   final List<CharacterPartDraft> characterParts;
   final Set<int> hiddenSlots;
 
+  int get enabledPartCount => characterParts.where((part) => part.enabled).length;
+  bool get canEnablePart => enabledPartCount < maxEnabledCharacterParts;
+
   ImageProcessingDraft copyWith({
     List<String>? names,
     List<ImageProcessingPin>? pins,
@@ -547,7 +550,9 @@ class ImageProcessingState extends ChangeNotifier {
     if (!sourceAvailable) return false;
     if (mode == ImageProcessingMode.characterParts) {
       final enabled = draft.characterParts.where((p) => p.enabled).toList();
-      return enabled.isNotEmpty && enabled.every((p) => p.name.trim().isNotEmpty);
+      return enabled.isNotEmpty &&
+          enabled.length <= maxEnabledCharacterParts &&
+          enabled.every((p) => p.name.trim().isNotEmpty);
     }
     return draft.names.every((name) => name.trim().isNotEmpty);
   }
@@ -743,6 +748,19 @@ class ImageProcessingState extends ChangeNotifier {
       for (final part in draft.characterParts)
         if (part.isCustom) part,
     ]..sort((a, b) => a.zIndex.compareTo(b.zIndex));
+    // Keep custom parts and retained choices. A larger preset can introduce
+    // more defaults than there are available slots; leave those unchecked.
+    var available =
+        maxEnabledCharacterParts -
+        merged.where((p) => p.enabled && (p.isCustom || existingByRole.containsKey(p.role))).length;
+    for (final (index, part) in merged.indexed) {
+      if (part.isCustom || existingByRole.containsKey(part.role) || !part.enabled) continue;
+      if (available > 0) {
+        available--;
+      } else {
+        merged[index] = part.copyWith(enabled: false);
+      }
+    }
     return merged;
   }
 
@@ -827,6 +845,7 @@ class ImageProcessingState extends ChangeNotifier {
       return;
     }
     final next = [...draft.characterParts];
+    if (!next[index].enabled && !draft.canEnablePart) return;
     next[index] = next[index].copyWith(enabled: !next[index].enabled);
     _change(draft.copyWith(characterParts: next));
   }
@@ -858,9 +877,7 @@ class ImageProcessingState extends ChangeNotifier {
   }
 
   void addCustomCharacterPart(String defaultName) {
-    if (_locked ||
-        mode != ImageProcessingMode.characterParts ||
-        draft.characterParts.length >= 16) {
+    if (_locked || mode != ImageProcessingMode.characterParts || !draft.canEnablePart) {
       return;
     }
     final next = [

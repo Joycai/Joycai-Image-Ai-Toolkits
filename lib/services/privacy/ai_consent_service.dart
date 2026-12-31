@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 
-import '../db/database_service.dart';
+import 'ai_consent_store.dart';
 
 /// A versioned recipient scope, without credentials or request content.
 class AiConsentScope {
@@ -68,7 +68,7 @@ class AiConsentRequired implements Exception {
 /// Only the local UI can supply [requestConsent]. Missing UI/storage fails closed.
 /// Decisions are not portable: backups and installation imports exclude this key.
 class AiConsentService extends ChangeNotifier {
-  static const settingKey = 'ai_data_sharing_consent_v1';
+  static const settingKey = AiConsentStore.settingKey;
   static AiConsentService instance = AiConsentService();
 
   final Future<String?> Function() _read;
@@ -84,9 +84,17 @@ class AiConsentService extends ChangeNotifier {
   int _revision = 0;
   final Set<String> _pendingGrants = {};
 
-  AiConsentService({DatabaseService? database})
-    : _read = (() => (database ?? DatabaseService()).getSetting(settingKey)),
-      _write = ((value) => (database ?? DatabaseService()).saveSetting(settingKey, value));
+  /// An unconfigured process must never default to the user's database or
+  /// present a prompt whose decision it cannot durably record.
+  AiConsentService({AiConsentStore? database})
+    : _read = (() async {
+        if (database == null) throw const AiConsentRequired();
+        return database.getSetting(settingKey);
+      }),
+      _write = ((value) async {
+        if (database == null) throw const AiConsentRequired();
+        await database.saveSetting(settingKey, value);
+      });
 
   @visibleForTesting
   AiConsentService.withStore({required this._read, required this._write});

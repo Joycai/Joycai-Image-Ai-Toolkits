@@ -126,7 +126,7 @@ void main() {
         'lib/screens/workbench/widgets/config/prompt_history_sheet.dart',
         'lib/screens/workbench/widgets/config/prompt_library_sheet.dart',
         'lib/screens/workbench/widgets/layers/layer_canvas_page.dart',
-        'lib/screens/workbench/widgets/preview/media_preview_dialog.dart',
+        'lib/widgets/media/media_preview_dialog.dart',
         'lib/screens/workbench/widgets/size_picker/size_picker_panel.dart',
         'lib/screens/workbench/widgets/size_picker/size_picker_parts.dart',
         'lib/widgets/models/chat_model_selector.dart',

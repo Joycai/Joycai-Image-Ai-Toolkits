@@ -207,6 +207,39 @@ void main() {
     expect(state.draft.results.map((result) => result.version), [1, 2]);
   });
 
+  for (final preprocess in [true, false]) {
+    test(
+      'a larger preset keeps custom parts and caps new defaults (preprocess=$preprocess)',
+      () async {
+        state.selectMode(ImageProcessingMode.characterParts);
+        state.setCharacterPreset(CharacterPartPreset.light);
+        for (var i = 0; i < 5; i++) {
+          state.addCustomCharacterPart('custom $i');
+        }
+        state.setCharacterPreset(CharacterPartPreset.detailed);
+        state.setRemoveBgFirst(preprocess);
+        expect(state.draft.characterParts, hasLength(17));
+        expect(state.draft.enabledPartCount, 16);
+        expect(state.draft.characterParts.where((p) => p.isCustom && p.enabled), hasLength(5));
+        final off = state.draft.characterParts.indexWhere((part) => !part.enabled);
+        state.toggleCharacterPart(off);
+        state.addCustomCharacterPart('overflow');
+        expect(state.draft.enabledPartCount, 16);
+        expect(state.draft.characterParts, hasLength(17));
+        expect(state.valid, isTrue);
+        await state.run(fixture.modelId);
+        await finish();
+        expect(fixture.service.calls, hasLength(preprocess ? 17 : 16));
+        if (preprocess) {
+          expect(state.openReview(slot: 16), isTrue);
+          await state.run(fixture.modelId);
+          await finish();
+          expect(fixture.service.slots.last, 16);
+        }
+      },
+    );
+  }
+
   test('characterParts mode detects transparency, edits parts, runs, toggles visibility, and adopts', () async {
     state.selectMode(ImageProcessingMode.characterParts);
     expect(state.draft.removeBgFirst, isTrue);

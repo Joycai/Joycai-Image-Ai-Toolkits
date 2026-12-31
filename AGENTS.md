@@ -7,8 +7,9 @@ around a multi-vendor LLM layer, for artists and designers working with AI media
 
 ## Codex workflow
 
-This file is the canonical repository guidance. Project skills are discovered from
-`.agents/skills/`; use `joycai-ui-design`, `joycai-l10n`, `joycai-add-task-type`,
+This file is the canonical repository guidance. Project skills are installed locally
+in `.agents/skills/` following [the installation guide](docs/skills.md).
+Use `joycai-ui-design`, `joycai-l10n`, `joycai-add-task-type`,
 `joycai-add-llm-provider`, `bump-version`, or `update-build-count` for their
 respective workflows. The Dart/Flutter skills in the same directory are reusable
 guidance; this repository's architecture rules and verification gates apply to them.
@@ -32,6 +33,7 @@ flutter test -x screenshots                        # gate 2 — everything but t
 flutter test -t golden test/golden                 # component goldens (temporarily skipped)
 flutter build macos                                # or windows / linux / apk / ipa
 flutter test test/screenshots                      # render every screen to build/ui-screenshots/*.png
+dart run tool/architecture_metrics.dart            # file and library sizes, estimated method sizes, dependency cycles
 dart run tool/screenshot_diff.dart compare         # HTML diff report after snapshot + re-render
 flutter test test/screenshots/component_gallery_test.dart  # every component, 8 theme seeds × light/dark
 flutter test test/screenshots/render_probe.dart    # UI-thread rebuild/repaint cost (not in CI)
@@ -54,14 +56,14 @@ launches the standalone interactive design catalog (`lib/bench/design_catalog.da
 ```
 main.dart          MultiProvider root → MyApp → AppWindowFrame → MainNavigationScreen
 core/              Responsive breakpoints, AppConstants/enums, AppPaths, file utils, design_tokens,
-                     app_shortcuts (the one keyboard-shortcut table)
-                     (incl. AppDock, the phone dock's size), app_theme, app_semantic_colors, theme_accent
+                     (incl. AppDock, the phone dock's size), app_theme, app_semantic_colors, theme_accent,
+                     app_shortcuts (the one keyboard-shortcut table), workbench_tab (stable tab IDs)
 l10n/              generated (`app_localizations*.dart` — never edit; sources are l10n/src/<lang>/<module>.arb)
                      plus hand-written `localizations_delegates.dart` (for `material_ui`/`cupertino_ui`)
 models/            LLMModel, LLMChannel, PricingGroup, Prompt/SystemPrompt (+ PresetOutputKind), PromptTag, PromptHistoryEntry,
                      TaskItem (+ TaskType, TaskEvent), TokenUsage (one billed request; owns its
                      cost arithmetic) + UsageCheckpoint, AppImage, BrowserFile, LogEntry,
-                     ImageLayer (a saved Seedream layer decomposition)
+                     ImageLayer (a saved Seedream layer decomposition), workflow/ (graph, batch and run documents)
 services/          all business logic, in domain folders only:
   llm/               the API stack — llm_service (facade) · llm_dispatcher (the ONLY routing table) ·
                        protocols/ (layer 1, wire formats) · vendors/ (layer 2, VendorProfile registry,
@@ -69,14 +71,19 @@ services/          all business logic, in domain folders only:
                        model_family (layer 3, the only place model-id sniffing is allowed) ·
                        context_budget (sole reader of a context window) · channel_routes (a channel's
                        routes, v45 document) · model_routes (RouteParams, RoutedChannel = the channel
-                       as one model sees it)
+                       as one model sees it) · endpoint (URL normalization) · llm_response_replay (tool loops)
   db/                database_service · database_migrations (onCreate + onUpgrade in lockstep) ·
                        repositories/ (model, prompt, task, usage, assistant session/note, cookie,
-                       image_layer)
+                       image_layer, workflow) · backup/ (format, export, restore, catalogue ID remapping,
+                       prompt and workflow import)
   tasks/             task_queue_service (concurrency, Stream<TaskEvent>, ETA) · task_executors
-                       (`part of` it, one _executeXxxTask per TaskType) · task_list_ordering ·
+                       and workflow_tasks (queue adapters) · task_list_ordering ·
                        ai_rename_agent · ai_rename_review (neither deletes a file the run placed)
-  assistant/         Prompt Assistant — prompt_optimizer_agent + its eight `part`s (assistant_*,
+  workflow/          workflow_validator · workflow_signature · workflow_inputs · workflow_model_resolver ·
+                       workflow_process_policy · execution/ (DAG and batch scheduling, node handlers,
+                       immutable run transitions) · workflow_node_runner (provider and filesystem I/O)
+  privacy/           ai_consent_service takes AiConsentStore from main before restoring queued work
+  assistant/         Prompt Assistant — prompt_optimizer_agent + its `part`s (assistant_*,
                        prompt_optimizer_session), sub_agent_runner, knowledge_base_*, prompt_provenance
   catalogue/         what backs the models page (ordering, id uniqueness, context/output scales,
                        route_switching, channel_merge + its executor) — not llm/
@@ -84,13 +91,15 @@ services/          all business logic, in domain folders only:
                        ui_prefs (the panel widths screens persist) · spec billing
 state/             ChangeNotifier singletons: AppState (app_state{,_data,_workbench}.dart), GalleryState,
                      FileBrowserState, FileStagingState, DownloaderState, ModelListState,
-                     WorkbenchUIState, TaskListState, LogState
+                     WorkbenchUIState, TaskListState, LogState, ImageProcessingState,
+                     WorkflowState (WorkflowEditor, WorkflowRunController, WorkflowReviewDrafts)
 widgets/           shared UI, in domain folders only:
   ui/ glass/ drag/   the design system — app_* controls, generic inputs, drawing primitives,
                        listenable_selector (a Selector for a plain Listenable)
   shell/             nav chrome: window frame, top bar, phone dock, destinations, shell_cover, baked_backdrop
+  media/             shared preview dialog and handlers
   models/ tasks/ settings/ files/ dialogs/
-screens/           workbench · browser · batch · downloader · prompts · settings · metrics · models · wizard
+screens/           workbench · workflow · browser · batch · downloader · prompts · settings · metrics · models · wizard
 bench/             render_bench.dart — GPU benchmark, inert unless RBENCH=1
 ```
 
@@ -100,8 +109,12 @@ xai, gemini chat/interactions/imagen/veo, anthropic, dashscope, minimax, midjour
 reused across families. The anthropic protocol is split over seven `anthropic_*` files —
 mapped in the LLM architecture note.
 
-**Task types** (`TaskType`): `imageProcess` · `imageDownload` · `promptRefine` · `aiRename` · `videoGenerate`
+**Task types** (`TaskType`): `imageProcess` · `imageDownload` · `promptRefine` · `aiRename` · `videoGenerate` · `imageDecomposition` · `workflowRun`
 **Protocol families** (`ProtocolFamily`): `openai` · `gemini` · `anthropic` · `midjourney` · `dashscope`
+
+Workflow checkpoints carry the same run in `tasks.parameters` and `workflow_runs`. Use
+`TaskRepository.saveTask` to commit both together. Keep draft batch values in the editor and
+submit only `WorkflowBatchConfig.resolveRows` output. Existing queued tasks use their frozen rows.
 
 ## Read Before You Touch
 
@@ -244,7 +257,7 @@ skill has the checklist).
 
 - **New task type** (skill: `joycai-add-task-type`): add a `TaskType` value in
   `lib/models/task_item.dart` → implement `_executeXxxTask()` in
-  `services/tasks/task_executors.dart` → add its branch to `_executeTask()` in
+  `services/tasks/task_executors.dart` → add its branch to `_executeOrdinaryTask()` in
   `task_queue_service.dart`. `addTask()` needs no change.
 - **New LLM vendor** (OpenAI/Gemini-compatible; skill: `joycai-add-llm-provider`): add a
   `VendorProfile` in `lib/services/llm/vendors/vendors.dart` → add a preset in

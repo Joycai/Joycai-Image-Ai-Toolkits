@@ -10,6 +10,7 @@ import '../../models/workflow/workflow_node.dart';
 import '../../models/workflow/workflow_port.dart';
 import '../../models/workflow/workflow_run.dart';
 import '../llm/model_routes.dart';
+import 'workflow_model_resolver.dart';
 import 'workflow_validator.dart';
 
 /// Deterministic SHA-256 input signatures for cache reuse and dirty propagation.
@@ -68,6 +69,9 @@ class WorkflowSignature {
     if (node.type == WorkflowNodeType.llmPrompt && !node.lockOverride) {
       sanitizedConfig.remove('manualPromptOverride');
     }
+    if (node.type == WorkflowNodeType.imageProcess) {
+      sanitizedConfig['imageSize'] = node.processImageSize;
+    }
     final imagePath = node.imagePath.trim();
     if (node.type == WorkflowNodeType.imageInput && imagePath.isNotEmpty) {
       sanitizedConfig['_fileFingerprint'] =
@@ -109,7 +113,7 @@ class WorkflowSignature {
           node.type != WorkflowNodeType.imageProcess) {
         continue;
       }
-      final model = _resolveModel(node, models);
+      final model = resolveWorkflowModel(node, models);
       if (model == null) continue;
       final channel = channels.cast<LLMChannel?>().firstWhere(
         (c) => c?.id == model.channelId,
@@ -119,20 +123,6 @@ class WorkflowSignature {
       fingerprints[node.id] = '${model.id}:${model.modelId}:${channel?.id}:${routed?.wireProtocol}';
     }
     return fingerprints;
-  }
-
-  static LLMModel? _resolveModel(WorkflowNode node, List<LLMModel> models) {
-    if (node.modelDbId != null) {
-      for (final m in models) {
-        if (m.id == node.modelDbId) return m;
-      }
-    }
-    if (node.modelIdFallback.isNotEmpty) {
-      for (final m in models) {
-        if (m.modelId == node.modelIdFallback) return m;
-      }
-    }
-    return null;
   }
 
   /// Identifies every node whose cached output in [lastRun] is stale due to

@@ -109,7 +109,13 @@ Future<bool> _prepareTurn(
   // call and its result; before persistence, so it is saved with the turn.
   final outcomes = _drainKbEditOutcomes(session);
   if (outcomes != null) {
-    session.history.add(LLMMessage(role: LLMRole.user, content: outcomes));
+    session.history.add(
+      LLMMessage(
+        role: LLMRole.user,
+        userOrigin: UserMessageOrigin.kbEditOutcomes,
+        content: outcomes,
+      ),
+    );
   }
   if (!persistSession) return true;
   // Persist the pending user turn, then compact if the history has grown

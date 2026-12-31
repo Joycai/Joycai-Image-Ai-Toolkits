@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/app_theme.dart';
 import '../../../../core/design_tokens.dart';
+import '../../../../core/workbench_tab.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../../models/app_image.dart';
 import '../../../../services/media/image_metadata_service.dart';
@@ -403,7 +404,7 @@ class _CropResizeToolbarState extends State<CropResizeToolbar> {
       }
 
       unawaited(appState.galleryState.refreshImages());
-      appState.setWorkbenchTab(0);
+      appState.setWorkbenchTab(WorkbenchTab.image);
     } on UnsupportedImageFormatException {
       // Named separately from the generic catch: this one is not a failure the
       // user can retry, it is a fact about their file, and the message has to

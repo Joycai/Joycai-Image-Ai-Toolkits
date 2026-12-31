@@ -492,7 +492,7 @@ class _ProcessingConfiguration extends StatelessWidget {
     final layers = mode == ImageProcessingMode.layers;
     final characterParts = mode == ImageProcessingMode.characterParts;
     final requestCount = characterParts
-        ? (draft.removeBgFirst ? 1 : 0) + draft.characterParts.where((p) => p.enabled).length
+        ? (draft.removeBgFirst ? 1 : 0) + draft.enabledPartCount
         : 0;
     return _ProcessingPanel(
       title: l10n.ipConfig,
@@ -596,11 +596,13 @@ class _ProcessingConfiguration extends StatelessWidget {
               part: part,
               label: _characterPartRoleLabel(l10n, part.role, fallback: part.name),
               enabled: !locked,
-              onToggle: () => state.toggleCharacterPart(index),
+              onToggle: part.enabled || draft.canEnablePart
+                  ? () => state.toggleCharacterPart(index)
+                  : null,
               onNameChanged: part.isCustom ? (v) => state.setCharacterPartName(index, v) : null,
               onRemove: part.isCustom ? () => state.removeCustomCharacterPart(index) : null,
             ),
-          if (draft.characterParts.length < 16)
+          if (draft.canEnablePart)
             AppButton(
               label: l10n.ipAddCustomPart,
               variant: AppButtonVariant.secondary,
@@ -847,7 +849,7 @@ class _CharacterPartRow extends StatelessWidget {
   final CharacterPartDraft part;
   final String label;
   final bool enabled;
-  final VoidCallback onToggle;
+  final VoidCallback? onToggle;
   final ValueChanged<String>? onNameChanged;
   final VoidCallback? onRemove;
 
@@ -858,7 +860,7 @@ class _CharacterPartRow extends StatelessWidget {
     final colors = theme.colorScheme;
     final checkbox = Checkbox(
       value: part.enabled,
-      onChanged: enabled ? (_) => onToggle() : null,
+      onChanged: enabled && onToggle != null ? (_) => onToggle!() : null,
       visualDensity: VisualDensity.compact,
       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
     );

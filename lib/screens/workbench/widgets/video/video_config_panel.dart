@@ -15,6 +15,7 @@ import '../../../../core/app_theme.dart';
 import '../../../../core/constants.dart';
 import '../../../../core/design_tokens.dart';
 import '../../../../core/responsive.dart';
+import '../../../../core/workbench_tab.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../../models/app_image.dart';
 import '../../../../models/llm_channel.dart';
@@ -33,6 +34,7 @@ import '../../../../state/workbench_ui_state.dart';
 import '../../../../widgets/drag/app_drag_session.dart';
 import '../../../../widgets/drag/app_drop_zone.dart';
 import '../../../../widgets/files/file_visuals.dart';
+import '../../../../widgets/media/media_preview_dialog.dart';
 import '../../../../widgets/models/model_picker_options.dart';
 import '../../../../widgets/ui/app_action_target.dart';
 import '../../../../widgets/ui/app_button.dart';
@@ -50,12 +52,12 @@ import '../config/prompt_history_sheet.dart';
 import '../config/prompt_library_sheet.dart';
 import '../generation_params/generation_param_panel.dart';
 import '../generation_params/generation_param_texts.dart';
-import '../preview/media_preview_dialog.dart';
 
 part 'video_drop_parts.dart';
 part 'video_frame_slots.dart';
 part 'video_model_section.dart';
 part 'video_panel_chrome.dart';
+part 'video_prompt_section.dart';
 part 'video_reference_files.dart';
 part 'video_reference_images.dart';
 part 'video_source_slot.dart';
@@ -145,63 +147,18 @@ class _VideoConfigPanelState extends State<VideoConfigPanel> {
 
   void _handleSubmit() {
     final appState = Provider.of<AppState>(context, listen: false);
-    final uiState = Provider.of<WorkbenchUIState>(context, listen: false);
     final l10n = AppLocalizations.of(context)!;
-
-    // Find selected model
-    final videoModels = appState.videoModels;
-    if (videoModels.isEmpty) {
+    final model = appState.selectedVideoModel;
+    if (model == null) {
       AppSnackBar.warning(context, l10n.noModelsConfigured);
       return;
     }
-
-    final savedModelId = appState.lastVideoModelId;
-    final selectedModel = videoModels.cast<LLMModel?>().firstWhere(
-      (m) => m?.id.toString() == savedModelId || m?.modelId == savedModelId,
-      orElse: () => videoModels.first,
-    );
-
-    if (selectedModel == null) return;
-
-    final operation = appState.videoOperationFor(selectedModel);
-    final media = appState.videoMediaFor(selectedModel);
-    final transforming =
-        operation == GenerationOperation.editVideo || operation == GenerationOperation.extendVideo;
-    final params = <String, dynamic>{
-      'prompt': _promptController.text,
-      'referenceImagePaths': [
-        for (final m in media)
-          if (m.role == GenerationMediaRole.reference) m.path,
-      ],
-      'referenceVideoPaths': [
-        for (final m in media)
-          if (m.role == GenerationMediaRole.referenceVideo) m.path,
-      ],
-      'referenceAudioPaths': [
-        for (final m in media)
-          if (m.role == GenerationMediaRole.referenceAudio) m.path,
-      ],
-      if (transforming) 'sourceVideoPath': uiState.videoSourceVideoPath,
-      if (!transforming) 'firstFramePath': uiState.videoFirstFrame?.path,
-      if (!transforming) 'lastFramePath': uiState.videoLastFrame?.path,
-      // Every video control is declared per family (resolution, ratio,
-      // seconds, quality…); only what the model declares is sent.
-      ...appState.effectiveVideoParams(selectedModel),
-    };
-
-    final diagnostics = [...appState.generationInputDiagnostics(selectedModel, params, media)];
-    final schema = appState.generationSchemaForModel(selectedModel);
-    final promptDiagnostics = schema.validatePrompt(_promptController.text, media, operation);
-    if (promptDiagnostics.isNotEmpty) {
-      AppSnackBar.warning(context, GenerationParamTexts.diagnostic(l10n, promptDiagnostics.first));
+    final draft = appState.prepareVideoTask(model, _promptController.text);
+    if (draft.diagnostic case final diagnostic?) {
+      AppSnackBar.warning(context, GenerationParamTexts.diagnostic(l10n, diagnostic));
       return;
     }
-    diagnostics.addAll(appState.videoSourceInputDiagnostics(selectedModel));
-    if (diagnostics.isNotEmpty) {
-      AppSnackBar.warning(context, GenerationParamTexts.diagnostic(l10n, diagnostics.first));
-      return;
-    }
-    appState.submitVideoTask(selectedModel.id, params, modelIdDisplay: selectedModel.modelName);
+    appState.submitVideoTask(model.id, draft.params, modelIdDisplay: model.modelName);
 
     AppSnackBar.info(context, l10n.taskSubmitted);
   }
@@ -240,21 +197,7 @@ class _VideoConfigPanelState extends State<VideoConfigPanel> {
 
     final videoModels = appState.videoModels;
 
-    // Determine selected model
-    LLMModel? selectedModel;
-
-    if (videoModels.isNotEmpty) {
-      final savedModelId = appState.lastVideoModelId;
-      final savedDbId = int.tryParse(savedModelId ?? '');
-      for (final m in videoModels) {
-        if (m.id == savedDbId || m.modelId == savedModelId) {
-          selectedModel = m;
-          break;
-        }
-      }
-
-      selectedModel ??= videoModels.first;
-    }
+    final selectedModel = appState.selectedVideoModel;
     // Derived once per data load rather than filtered here; this was a nested
     // `any` over the model list, O(channels × models) every frame to answer a
     // question about a dozen rows. See `AppState._channelsServing`.
@@ -299,6 +242,33 @@ class _VideoConfigPanelState extends State<VideoConfigPanel> {
       letterSpacing: AppType.trackedLabelSpacing,
       color: colorScheme.onAccentTint,
     );
+
+    final references = <Widget>[
+      if (caps.supportsReferenceImages || uiState.videoReferenceImages.isNotEmpty) ...[
+        const SizedBox(height: _kCardGap),
+        _PanelCard(
+          child: _ReferenceImagesSection(
+            images: uiState.videoReferenceImages,
+            onDrop: uiState.addVideoReferenceImage,
+            onRemove: uiState.removeVideoReferenceImage,
+            maxImages: caps.maxReferenceImages,
+            captionStyle: captionStyle,
+          ),
+        ),
+      ],
+      if (schema?.contract.referenceAudioVideo == true ||
+          uiState.videoReferenceVideos.isNotEmpty ||
+          uiState.videoReferenceAudios.isNotEmpty) ...[
+        const SizedBox(height: _kCardGap),
+        _PanelCard(
+          child: _ReferenceFilesSection(
+            contract: schema?.contract ?? GenerationProtocolContract.standard,
+            maxImages: caps.maxReferenceImages ?? 0,
+            captionStyle: captionStyle,
+          ),
+        ),
+      ],
+    ];
 
     // Everything above the prompt. Fixed content — on the desktop column this
     // is the half that scrolls when the window is short.
@@ -397,59 +367,10 @@ class _VideoConfigPanelState extends State<VideoConfigPanel> {
             tilePadding: EdgeInsets.zero,
             childrenPadding: EdgeInsets.zero,
             title: Text(l10n.videoAdditionalReferences, style: captionStyle),
-            children: [
-              if (caps.supportsReferenceImages || uiState.videoReferenceImages.isNotEmpty) ...[
-                const SizedBox(height: _kCardGap),
-                _PanelCard(
-                  child: _ReferenceImagesSection(
-                    images: uiState.videoReferenceImages,
-                    onDrop: uiState.addVideoReferenceImage,
-                    onRemove: uiState.removeVideoReferenceImage,
-                    maxImages: caps.maxReferenceImages,
-                    captionStyle: captionStyle,
-                  ),
-                ),
-              ],
-              if (schema?.contract.referenceAudioVideo == true ||
-                  uiState.videoReferenceVideos.isNotEmpty ||
-                  uiState.videoReferenceAudios.isNotEmpty) ...[
-                const SizedBox(height: _kCardGap),
-                _PanelCard(
-                  child: _ReferenceFilesSection(
-                    contract: schema?.contract ?? GenerationProtocolContract.standard,
-                    maxImages: caps.maxReferenceImages ?? 0,
-                    captionStyle: captionStyle,
-                  ),
-                ),
-              ],
-            ],
+            children: references,
           )
-        else ...[
-          if (caps.supportsReferenceImages || uiState.videoReferenceImages.isNotEmpty) ...[
-            const SizedBox(height: _kCardGap),
-            _PanelCard(
-              child: _ReferenceImagesSection(
-                images: uiState.videoReferenceImages,
-                onDrop: uiState.addVideoReferenceImage,
-                onRemove: uiState.removeVideoReferenceImage,
-                maxImages: caps.maxReferenceImages,
-                captionStyle: captionStyle,
-              ),
-            ),
-          ],
-          if (schema?.contract.referenceAudioVideo == true ||
-              uiState.videoReferenceVideos.isNotEmpty ||
-              uiState.videoReferenceAudios.isNotEmpty) ...[
-            const SizedBox(height: _kCardGap),
-            _PanelCard(
-              child: _ReferenceFilesSection(
-                contract: schema?.contract ?? GenerationProtocolContract.standard,
-                maxImages: caps.maxReferenceImages ?? 0,
-                captionStyle: captionStyle,
-              ),
-            ),
-          ],
-        ],
+        else
+          ...references,
         for (final diagnostic in [...diagnostics, ...sourceDiagnostics]) ...[
           const SizedBox(height: AppSpace.s4),
           Text(
@@ -471,190 +392,41 @@ class _VideoConfigPanelState extends State<VideoConfigPanel> {
       ],
     );
 
-    // The prompt card. `fill: true` lets it take whatever height the column
-    // leaves; only the desktop column passes it — the bottom sheet is scrolled
-    // from above, where a flex child throws.
-    Widget buildPrompt({required bool fill}) => _PanelCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: fill ? MainAxisSize.max : MainAxisSize.min,
-        children: [
-          // Pinned to its height: [PromptHistoryButton] brings a 32px
-          // target, which the row clamps to 28 instead of growing.
-          SizedBox(
-            height: _kPromptHeaderRow,
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    l10n.prompt,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: captionStyle,
-                  ),
-                ),
-                PromptHistoryButton(
-                  size: AppSize.compact,
-                  color: colorScheme.onAccentTint,
-                  entries: appState.videoPromptHistory,
-                  type: PromptHistoryType.video,
-                  onApply: (content) {
-                    _promptController.text = content;
-                    appState.updateVideoConfig(prompt: content);
-                  },
-                ),
-                AppIconButton(
-                  icon: Icons.library_books_outlined,
-                  tooltip: l10n.library,
-                  outlined: false,
-                  size: AppSize.compact,
-                  iconSize: AppSize.iconMd,
-                  color: colorScheme.onAccentTint,
-                  onPressed: _allUserPrompts.isEmpty ? null : _showPromptPickerMenu,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: _kCardInnerGap),
-          if (transforming &&
-              schema != null &&
-              ((operation == GenerationOperation.editVideo
-                      ? schema.contract.videoEdit?.promptRouted
-                      : schema.contract.videoExtend?.promptRouted) ==
-                  true))
-            ValueListenableBuilder<TextEditingValue>(
-              valueListenable: _promptController,
-              builder: (context, value, _) {
-                final direction =
-                    appState.effectiveVideoParams(modelInChannel!)['extendDirection'] as String?;
-                final composed = composeDashScopeIntentPrompt(
-                  prompt: value.text,
-                  operation: operation,
-                  extendDirection: direction,
-                );
-                final prefix = composed.endsWith(value.text)
-                    ? composed.substring(0, composed.length - value.text.length)
-                    : '';
-                final conflict =
-                    operation == GenerationOperation.extendVideo &&
-                    ((direction == 'forward' &&
-                            RegExp(
-                              r'向后|backward|append',
-                              caseSensitive: false,
-                            ).hasMatch(value.text)) ||
-                        (direction == 'backward' &&
-                            RegExp(
-                              r'向前|forward|prepend',
-                              caseSensitive: false,
-                            ).hasMatch(value.text)));
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (prefix.isNotEmpty) ...[
-                      Text(l10n.videoIntentPrefixHint(prefix), style: textTheme.labelSmall),
-                      AppButton(
-                        label: l10n.insertIntentPrefix,
-                        variant: AppButtonVariant.text,
-                        onPressed: () {
-                          _promptController.text = composed;
-                          appState.setVideoPromptDraft(composed);
-                        },
-                      ),
-                    ],
-                    if (conflict) Text(l10n.videoIntentConflict, style: textTheme.labelSmall),
-                  ],
-                );
-              },
-            ),
-          if (transforming && media.isNotEmpty)
-            Wrap(
-              spacing: AppSpace.s4,
-              runSpacing: AppSpace.s4,
-              children: [
-                for (final role in [
-                  GenerationMediaRole.reference,
-                  GenerationMediaRole.sourceVideo,
-                  GenerationMediaRole.referenceAudio,
-                ])
-                  for (
-                    var i = 0;
-                    i <
-                        media
-                            .where(
-                              (m) => role == GenerationMediaRole.sourceVideo
-                                  ? [
-                                      GenerationMediaRole.sourceVideo,
-                                      GenerationMediaRole.referenceVideo,
-                                    ].contains(m.role)
-                                  : m.role == role,
-                            )
-                            .length;
-                    i++
-                  )
-                    ActionChip(
-                      label: Text(
-                        role == GenerationMediaRole.reference
-                            ? l10n.imageReferenceToken(i + 1)
-                            : role == GenerationMediaRole.referenceAudio
-                            ? l10n.audioReferenceToken(i + 1)
-                            : l10n.videoReferenceToken(i + 1),
-                      ),
-                      onPressed: () {
-                        final token = role == GenerationMediaRole.reference
-                            ? l10n.imageReferenceToken(i + 1)
-                            : role == GenerationMediaRole.referenceAudio
-                            ? l10n.audioReferenceToken(i + 1)
-                            : l10n.videoReferenceToken(i + 1);
-                        final value = _promptController.value;
-                        final selection = value.selection;
-                        final start = selection.isValid ? selection.start : value.text.length;
-                        final end = selection.isValid ? selection.end : value.text.length;
-                        final text = value.text.replaceRange(start, end, token);
-                        _promptController.value = TextEditingValue(
-                          text: text,
-                          selection: TextSelection.collapsed(offset: start + token.length),
-                        );
-                        appState.setVideoPromptDraft(text);
-                      },
-                    ),
-              ],
-            ),
-          _fillable(
-            fill: fill,
-            child: ConstrainedBox(
-              // A floor for the bottom sheet; under the desktop
-              // [Expanded] the height is already tight.
-              constraints: const BoxConstraints(minHeight: _kMinPromptEditorHeight),
-              child: _EditorWell(
-                child: MarkdownEditor(
-                  controller: _promptController,
-                  label: l10n.prompt,
-                  isMarkdown: appState.isMarkdownWorkbench,
-                  onMarkdownChanged: appState.setIsMarkdownWorkbench,
-                  maxLines: 8,
-                  hint:
-                      operation == GenerationOperation.extendVideo &&
-                          appState.effectiveVideoParams(modelInChannel!)['extendDirection'] ==
-                              'bidirectional'
-                      ? l10n.videoBidirectionalHint
-                      : l10n.promptHint,
-                  // Silent draft path — typing here must not notify the whole app.
-                  // See AppStateWorkbench.setVideoPromptDraft.
-                  onChanged: appState.setVideoPromptDraft,
-                  expand: fill,
-                  probeAvailableHeight: !fill,
-                  // The well is the frame; the editor draws its markdown
-                  // row inside it over a hairline.
-                  bordered: false,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
+    Widget buildPrompt({required bool fill}) => _buildVideoPrompt(
+      fill: fill,
+      appState: appState,
+      schema: schema,
+      operation: operation,
+      media: media,
+      transforming: transforming,
+      captionStyle: captionStyle,
+      extendDirection: modelInChannel == null || !transforming
+          ? null
+          : appState.effectiveVideoParams(modelInChannel)['extendDirection'] as String?,
     );
 
-    final bool hasModels = videoModels.isNotEmpty;
+    final actionArea = _buildVideoActions(
+      hasModels: videoModels.isNotEmpty,
+      inSheet: inSheet,
+      schema: schema,
+      inputsValid: diagnostics.isEmpty && sourceDiagnostics.isEmpty,
+      media: media,
+      operation: operation,
+    );
+
+    return _layoutPanel(inSheet, head, buildPrompt, actionArea, transforming);
+  }
+
+  Widget _buildVideoActions({
+    required bool hasModels,
+    required bool inSheet,
+    required GenerationSchema? schema,
+    required bool inputsValid,
+    required List<GenerationMedia> media,
+    required GenerationOperation operation,
+  }) {
+    final l10n = AppLocalizations.of(context)!;
+    final colorScheme = Theme.of(context).colorScheme;
     // 40 in the column, the touch 44 in the phone sheet (`1d`).
     final double actionHeight = inSheet ? AppSize.touch : AppSize.large;
 
@@ -666,8 +438,7 @@ class _VideoConfigPanelState extends State<VideoConfigPanel> {
         final bool enabled =
             hasModels &&
             schema != null &&
-            diagnostics.isEmpty &&
-            sourceDiagnostics.isEmpty &&
+            inputsValid &&
             (promptValue.text.trim().isNotEmpty ||
                 schema.allowsEmptyPrompt(media, operation: operation));
         return DecoratedBox(
@@ -712,7 +483,7 @@ class _VideoConfigPanelState extends State<VideoConfigPanel> {
       backgroundColor: colorScheme.surface,
     );
 
-    final actionArea = Column(
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -730,7 +501,15 @@ class _VideoConfigPanelState extends State<VideoConfigPanel> {
         ),
       ],
     );
+  }
 
+  Widget _layoutPanel(
+    bool inSheet,
+    Widget head,
+    Widget Function({required bool fill}) buildPrompt,
+    Widget actionArea,
+    bool transforming,
+  ) {
     if (inSheet) {
       // Mobile bottom sheet: Generate pinned at the top (`1d`).
       return Column(
@@ -833,9 +612,4 @@ class _VideoConfigPanelState extends State<VideoConfigPanel> {
       ],
     );
   }
-
-  /// [Expanded] when the column may stretch, the child untouched when it may
-  /// not.
-  static Widget _fillable({required bool fill, required Widget child}) =>
-      fill ? Expanded(child: child) : child;
 }

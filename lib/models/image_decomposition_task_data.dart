@@ -160,7 +160,10 @@ class ImageDecompositionTaskData {
       ImageProcessingMode.cutout => (1, 1),
       ImageProcessingMode.segment => (2, 8),
       ImageProcessingMode.layers => (4, 7),
-      ImageProcessingMode.characterParts => (1, 17),
+      // Old documents can contain 17 ordinary parts. Keep those readable
+      // and slot 16 addressable in single-part reruns. Cap new submissions
+      // independently of this persisted slot range.
+      ImageProcessingMode.characterParts => (1, maxEnabledCharacterParts + 1),
     };
     if (!digest.hasMatch(workspaceId) ||
         !digest.hasMatch(sourceDigest) ||

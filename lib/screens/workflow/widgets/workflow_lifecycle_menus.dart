@@ -6,10 +6,9 @@ import '../../../core/design_tokens.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../models/llm_model.dart';
 import '../../../models/workflow/workflow_graph.dart';
-import '../../../models/workflow/workflow_port.dart';
 import '../../../services/workflow/workflow_codec.dart';
+import '../../../services/workflow/workflow_process_policy.dart';
 import '../../../services/workflow/workflow_templates.dart';
-import '../../../services/workflow/workflow_validator.dart';
 import '../../../state/app_state.dart';
 import '../../../state/workflow_state.dart';
 import '../../../widgets/glass/app_glass_menu.dart';
@@ -49,20 +48,12 @@ WorkflowTemplateLabels workflowTemplateLabelsFor(AppLocalizations l10n, Workflow
 }
 
 /// Filters image models whose current channel route supports cutout processing.
-List<LLMModel> resolveWorkflowProcessModels(AppState appState) => [
-  for (final model in appState.imageModels)
-    if (appState.allChannels.any(
-      (ch) =>
-          ch.id == model.channelId &&
-          WorkflowValidator.supportsImageProcessOperation(
-            model: model,
-            channel: ch,
-            operation: WorkflowImageProcessOperation.cutout,
-            generationProfile: appState.generationProfileFor(model.id),
-          ),
-    ))
-      model,
-];
+List<LLMModel> resolveWorkflowProcessModels(AppState appState) =>
+    WorkflowProcessPolicy.eligibleModels(
+      models: appState.imageModels,
+      channels: appState.allChannels,
+      profileFor: appState.generationProfileFor,
+    );
 
 /// Opens an [AppGlassMenu] aligned to the left edge of [anchor], 4px below it.
 Future<void> showAppGlassMenuAlignedStart(

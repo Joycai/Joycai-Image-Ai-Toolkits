@@ -13,6 +13,7 @@ import '../../../models/workflow/workflow_graph.dart';
 import '../../../models/workflow/workflow_node.dart';
 import '../../../models/workflow/workflow_port.dart';
 import '../../../models/workflow/workflow_run.dart';
+import '../../../services/workflow/workflow_model_resolver.dart';
 import '../../../services/workflow/workflow_validator.dart';
 import '../../../state/app_state.dart';
 import '../../../state/workflow_state.dart';
@@ -71,13 +72,8 @@ class _WorkflowCanvasViewState extends State<WorkflowCanvasView>
   }
 
   String? _modelLabelFor(WorkflowNode node, List<LLMModel> allModels) {
-    if (node.modelDbId != null) {
-      for (final m in allModels) {
-        if (m.id == node.modelDbId) {
-          return m.modelName.isNotEmpty ? m.modelName : m.modelId;
-        }
-      }
-    }
+    final model = resolveWorkflowModel(node, allModels);
+    if (model != null) return model.modelName.isNotEmpty ? model.modelName : model.modelId;
     return node.modelIdFallback.isNotEmpty ? node.modelIdFallback : null;
   }
 

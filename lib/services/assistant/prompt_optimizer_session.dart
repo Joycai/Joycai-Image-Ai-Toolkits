@@ -115,8 +115,8 @@ class PromptOptimizerSession extends ChangeNotifier {
           (mode == AssistantMode.knowledgeBase && hasPendingKbDistill)) &&
       writePolicy.allowWrites;
 
-  /// True while the most recent *real* user turn is a distill request
-  /// ([PromptOptimizerAgent.kbDistillMarker]).
+  /// True while the most recent *real* user turn is an explicitly staged
+  /// distill request. Legacy marker-only cards carry no write authorization.
   ///
   /// Derived from [history] rather than tracked in a flag (invariant: derive,
   /// don't track — see assistant-context.md): tool results, view-image
@@ -142,7 +142,7 @@ class PromptOptimizerSession extends ChangeNotifier {
       // 08 §3.5). Only that specific free-text reply counts. The card path
       // needs no exception — it appends a tool message, never a user turn.
       if (i > 0 && _isFreeTextAskUserReply(history[i - 1])) continue;
-      return m.content.startsWith(PromptOptimizerAgent.kbDistillMarker);
+      return m.userOrigin == UserMessageOrigin.kbDistill;
     }
     return false;
   }
@@ -259,7 +259,7 @@ class PromptOptimizerSession extends ChangeNotifier {
   }
 
   void addUserTurn(String text) {
-    history.add(LLMMessage(role: LLMRole.user, content: text));
+    history.add(LLMMessage(role: LLMRole.user, userOrigin: UserMessageOrigin.typed, content: text));
     _addEntry(OptimizerChatEntry(kind: OptimizerEntryKind.user, text: text));
   }
 
@@ -299,6 +299,7 @@ class PromptOptimizerSession extends ChangeNotifier {
     history.add(
       LLMMessage(
         role: LLMRole.user,
+        userOrigin: UserMessageOrigin.resultFeedback,
         content: '${PromptOptimizerAgent.resultFeedbackMarker} $header\n${feedback.trim()}',
       ),
     );
@@ -321,7 +322,9 @@ class PromptOptimizerSession extends ChangeNotifier {
   void addKbDistillTurn(String content) {
     assert(content.startsWith(PromptOptimizerAgent.kbDistillMarker));
     assert(usesKnowledgeBase);
-    history.add(LLMMessage(role: LLMRole.user, content: content));
+    history.add(
+      LLMMessage(role: LLMRole.user, userOrigin: UserMessageOrigin.kbDistill, content: content),
+    );
     _addEntry(
       OptimizerChatEntry(
         kind: OptimizerEntryKind.kbDistill,
@@ -631,7 +634,7 @@ class PromptOptimizerSession extends ChangeNotifier {
       final msg = restored[msgIndex];
       switch (msg.role) {
         case LLMRole.user:
-          if (msg.content.startsWith(PromptOptimizerAgent.viewResultMarker)) {
+          if (msg.assistantOrigin == UserMessageOrigin.viewResult) {
             // Synthetic image-attach message: recover the viewed path.
             for (final att in msg.attachments) {
               final path = att.path;
@@ -640,7 +643,7 @@ class PromptOptimizerSession extends ChangeNotifier {
                 if (!File(path).existsSync()) anyImageMissing = true;
               }
             }
-          } else if (msg.content.startsWith(PromptOptimizerAgent.summaryMarker)) {
+          } else if (msg.assistantOrigin == UserMessageOrigin.summary) {
             // A compaction summary is context for the model, not a chat
             // line — but the delivery it carries is the session's latest
             // prompt: the call it came from was folded away, so nothing
@@ -653,9 +656,9 @@ class PromptOptimizerSession extends ChangeNotifier {
               final version = carried.version ?? (session.promptVersions + 1);
               if (version > session.promptVersions) session.promptVersions = version;
             }
-          } else if (msg.content.startsWith(PromptOptimizerAgent.kbEditOutcomesMarker)) {
+          } else if (msg.assistantOrigin == UserMessageOrigin.kbEditOutcomes) {
             // Edit-outcome records are context for the model, not chat lines.
-          } else if (msg.content.startsWith(PromptOptimizerAgent.resultFeedbackMarker)) {
+          } else if (msg.assistantOrigin == UserMessageOrigin.resultFeedback) {
             final parsed = PromptOptimizerAgent.tryParseResultFeedback(msg.content);
             // A header that fails to parse degrades to a plain user bubble —
             // the text is still the user's words, only the card dressing is lost.
@@ -671,7 +674,7 @@ class PromptOptimizerSession extends ChangeNotifier {
                       feedbackReasons: parsed.reasons,
                     ),
             );
-          } else if (msg.content.startsWith(PromptOptimizerAgent.kbDistillMarker)) {
+          } else if (msg.assistantOrigin == UserMessageOrigin.kbDistill) {
             entries.add(
               OptimizerChatEntry(
                 kind: OptimizerEntryKind.kbDistill,
