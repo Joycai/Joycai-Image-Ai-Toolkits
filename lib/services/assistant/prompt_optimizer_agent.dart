@@ -396,13 +396,14 @@ class PromptOptimizerAgent {
     required bool editMode,
     Set<String> delegateKinds = const {},
     bool contextExhausted = false,
+    bool allowAskUser = true,
   }) {
-    final baseTools = acceptsImageInput
-        ? _tools
-        : [
-            for (final t in _tools)
-              if (t.name != 'view_image' && t.name != 'list_reference_images') t,
-          ];
+    final baseTools = [
+      for (final t in _tools)
+        if ((acceptsImageInput || (t.name != 'view_image' && t.name != 'list_reference_images')) &&
+            (allowAskUser || t.name != 'ask_user'))
+          t,
+    ];
     final tools = [
       ...baseTools,
       if (knowledgeMode || editMode) ..._knowledgeTools,
@@ -456,6 +457,7 @@ class PromptOptimizerAgent {
     bool Function()? isCancelled,
     DatabaseService? database,
     bool persistSession = true,
+    bool allowAskUser = true,
   }) async {
     session._setRunning(true);
     final knowledgeMode = session.usesKnowledgeBase;
@@ -527,6 +529,7 @@ class PromptOptimizerAgent {
       outputKind: outputKind,
       refCount: effectiveRefs.length,
       forceView: effectiveForceView,
+      allowAskUser: allowAskUser,
     );
     _warnIfSystemPromptCrowds(
       session,
@@ -578,6 +581,7 @@ class PromptOptimizerAgent {
                   editMode: editMode,
                   delegateKinds: delegateKinds,
                   contextExhausted: contextExhausted,
+                  allowAskUser: allowAskUser,
                 ),
                 if (supportsHostedImages &&
                     !distillTurn &&

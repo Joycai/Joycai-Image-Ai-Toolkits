@@ -730,12 +730,15 @@ extension WorkflowQueue on TaskQueueService {
       } on Object catch (error) {
         anyRowFailure = true;
         final failure = taskFailure(error, locale: taskLocale?.call());
+        final message = error is StateError
+            ? error.message
+            : (failure['message']?.toString() ?? error.toString());
         batchItems[i] = batchItems[i].copyWith(
           status: WorkflowRunStatus.failed,
-          errorMessage: failure['message']?.toString() ?? error.toString(),
+          errorMessage: message,
           finishedAt: DateTime.now(),
         );
-        task.addLog('Batch row "${row.label}" failed: ${batchItems[i].errorMessage}');
+        task.addLog('Batch row "${row.label}" failed: $error');
       }
 
       run = run.copyWith(batchItems: batchItems);
@@ -1371,7 +1374,10 @@ extension WorkflowQueue on TaskQueueService {
             if (delay != null) extendBackoff(delay);
           }
           final failure = taskFailure(error, locale: taskLocale?.call());
-          task.addLog('Node "${node.title}" failed: ${failure['message']}');
+          final message = error is StateError
+              ? error.message
+              : (failure['message']?.toString() ?? error.toString());
+          task.addLog('Node "${node.title}" failed: $error');
           // Branch failure isolation: do NOT throw so sibling image branches
           // keep running and finish cleanly.
           await updateNode(
@@ -1380,7 +1386,7 @@ extension WorkflowQueue on TaskQueueService {
               attempt: attempt,
               inputSignature: sig,
               errorCode: failure['code']?.toString(),
-              errorMessage: failure['message']?.toString() ?? error.toString(),
+              errorMessage: message,
               startedAt: startedAt,
               finishedAt: DateTime.now(),
             ),
@@ -1415,11 +1421,35 @@ extension WorkflowQueue on TaskQueueService {
       return (run: run.copyWith(status: WorkflowRunStatus.pausedForReview), paused: true);
     }
 
-    final anySucceeded = run.nodes.values.any((n) => n.succeeded);
+    final anySucceeded = _hasSucceededDeliverableNode(workflow, run);
     final finalStatus = anyFailure
         ? (anySucceeded ? WorkflowRunStatus.partialFailed : WorkflowRunStatus.failed)
         : WorkflowRunStatus.completed;
     return (run: run.copyWith(status: finalStatus, finishedAt: DateTime.now()), paused: false);
+  }
+
+  bool _hasSucceededDeliverableNode(WorkflowDocument workflow, WorkflowRunDocument run) {
+    final scope = run.targetNodeIds == null
+        ? workflow.nodes
+        : [
+            for (final n in workflow.nodes)
+              if (run.targetNodeIds!.contains(n.id)) n,
+          ];
+    final mediaNodes = [
+      for (final n in scope)
+        if (n.type == WorkflowNodeType.imageGenerate || n.type == WorkflowNodeType.imageProcess) n,
+    ];
+    if (mediaNodes.isNotEmpty) {
+      return mediaNodes.any((n) => run.stateOf(n.id).succeeded);
+    }
+    final llmNodes = [
+      for (final n in scope)
+        if (n.type == WorkflowNodeType.llmPrompt) n,
+    ];
+    if (llmNodes.isNotEmpty) {
+      return llmNodes.any((n) => run.stateOf(n.id).succeeded);
+    }
+    return scope.any((n) => run.stateOf(n.id).succeeded);
   }
 
   String _collectTextInput(

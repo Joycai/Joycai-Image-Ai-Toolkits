@@ -144,6 +144,7 @@ class WorkflowNodeRunner {
         isCancelled: isCancelled,
         database: _db,
         persistSession: false,
+        allowAskUser: false,
       );
       if (isCancelled()) throw const LLMCancelled();
 
@@ -151,6 +152,20 @@ class WorkflowNodeRunner {
           ? session.refinedPrompt!.trim()
           : _lastAssistantText(session);
       if (output.isEmpty) {
+        if (session.pendingAskUser != null) {
+          throw StateError('LLM prompt node unexpectedly paused waiting for user input.');
+        }
+        OptimizerChatEntry? lastError;
+        for (var i = session.transcript.length - 1; i >= 0; i--) {
+          final entry = session.transcript[i];
+          if (entry.kind == OptimizerEntryKind.error && entry.text.trim().isNotEmpty) {
+            lastError = entry;
+            break;
+          }
+        }
+        if (lastError != null) {
+          throw StateError('LLM prompt node failed: ${lastError.text.trim()}');
+        }
         throw StateError('LLM prompt node returned empty output.');
       }
       onTextChunk(output);

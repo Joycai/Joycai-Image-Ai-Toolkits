@@ -189,4 +189,52 @@ void main() {
     expect(session.history.first.content, isNot(contains(PromptOptimizerAgent.latestPromptMarker)));
     expect(session.refinedPrompt, isNull);
   });
+
+  test('allowAskUser false hides ask_user and rejects hallucinated calls', () async {
+    final session = PromptOptimizerSession(mode: AssistantMode.knowledgeBase);
+    session.addUserTurn('Synthesize cosplay prompt');
+    var requests = 0;
+    PromptOptimizerAgent.debugRequestOverride = (messages, tools, options) async {
+      requests++;
+      final systemPrompt = messages.first.content;
+      expect(systemPrompt, isNot(contains('ask_user')));
+      expect(systemPrompt, contains('non-interactive automated workflow'));
+      expect(tools?.map((t) => t.name), isNot(contains('ask_user')));
+      if (requests == 1) {
+        return LLMResponse(text: '', toolCalls: [ask('hallucinated-ask')]);
+      }
+      if (requests == 2) {
+        final toolResult = messages.last;
+        expect(toolResult.role, LLMRole.tool);
+        expect(toolResult.toolCallId, 'hallucinated-ask');
+        expect(jsonDecode(toolResult.content)['status'], 'error');
+        return LLMResponse(
+          text: '',
+          toolCalls: [
+            LLMToolCall(
+              id: 'final-prompt',
+              name: 'submit_prompt',
+              arguments: const {'prompt': 'Automated cosplay synthesis prompt'},
+            ),
+          ],
+        );
+      }
+      return LLMResponse(text: 'Done');
+    };
+
+    await PromptOptimizerAgent.runTurn(
+      session: session,
+      modelIdentifier: 'test-model',
+      referenceImages: const [],
+      knowledgeRoot: '.',
+      knowledgeEntryContent: 'Ask for a scene before writing a prompt.',
+      database: db,
+      persistSession: false,
+      allowAskUser: false,
+    );
+
+    expect(requests, 3);
+    expect(session.pendingAskUser, isNull);
+    expect(session.refinedPrompt, 'Automated cosplay synthesis prompt');
+  });
 }
