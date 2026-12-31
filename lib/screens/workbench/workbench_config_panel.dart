@@ -18,20 +18,18 @@ import '../../state/workbench_ui_state.dart';
 import '../../widgets/drag/app_drag_lift.dart';
 import '../../widgets/drag/app_reorder_gap.dart';
 import '../../widgets/files/file_visuals.dart';
-import '../../widgets/shell/app_destinations.dart';
 import '../../widgets/ui/app_action_target.dart';
 import '../../widgets/ui/app_button.dart';
-import '../../widgets/ui/app_snackbar.dart';
 import '../../widgets/ui/dashed_border.dart';
 import '../../widgets/ui/markdown_editor.dart';
 import '../../widgets/ui/scroll_edge_fade.dart';
+import 'config_panel/config_submit_button.dart';
 import 'widgets/config/config_action_bar.dart';
 import 'widgets/config/generation_settings_dialog.dart';
 import 'widgets/config/output_config_dialog.dart';
 import 'widgets/config/output_config_list_card.dart';
 import 'widgets/config/prompt_history_sheet.dart';
 import 'widgets/config/prompt_library_sheet.dart';
-import 'widgets/generation_params/generation_param_texts.dart';
 
 part 'config_panel/config_panel_chrome.dart';
 part 'config_panel/config_selection_card.dart';
@@ -114,16 +112,8 @@ class _WorkbenchConfigPanelState extends State<WorkbenchConfigPanel> {
 
   Future<void> _handleAddOutput() async {
     final appState = Provider.of<AppState>(context, listen: false);
-    final l10n = AppLocalizations.of(context)!;
     if (appState.imageModels.isEmpty) {
-      AppSnackBar.warning(
-        context,
-        l10n.noModelsConfigured,
-        action: AppSnackBarAction(
-          label: l10n.models,
-          onPressed: () => appState.navigateToScreen(AppDestination.models.index),
-        ),
-      );
+      showMissingImageModels(context);
       return;
     }
     await showOutputConfigDialog(context, onCommit: appState.addImageOutputConfig);
@@ -140,7 +130,7 @@ class _WorkbenchConfigPanelState extends State<WorkbenchConfigPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final imageModels = context.select<AppState, List<LLMModel>>((s) => s.imageModels);
+    context.select<AppState, List<LLMModel>>((s) => s.imageModels);
     final outputConfigs = context.select<AppState, List<ImageOutputConfig>>(
       (s) => s.imageOutputConfigs,
     );
@@ -161,12 +151,102 @@ class _WorkbenchConfigPanelState extends State<WorkbenchConfigPanel> {
         selection: TextSelection.collapsed(offset: lastPrompt.length),
       );
     }
+
+    final l10n = AppLocalizations.of(context)!;
+    final inSheet = widget.scrollController != null;
+    final requirements = ImageOutputRequirements(appState, outputConfigs);
+    final hidePrompt = requirements.upscaleOnly;
+    final processButton = ConfigSubmitButton(
+      outputs: requirements,
+      controller: _promptController,
+      inSheet: inSheet,
+    );
+    final Widget selectionCard = Selector<GalleryState, List<AppImage>>(
+      selector: (_, s) => s.selectedImages,
+      builder: (context, selectedImages, _) => _buildSelectionCard(context, selectedImages, l10n),
+    );
+
+    Widget buildPrompt({required bool fill}) => _PromptCard(
+      controller: _promptController,
+      fill: fill,
+      inSheet: inSheet,
+      isMarkdownWorkbench: isMarkdownWorkbench,
+      promptHistory: promptHistory,
+      onPickPrompt: _allUserPrompts.isEmpty ? null : _showPromptPickerMenu,
+    );
+
+    Widget buildOutputs({required bool scrollable}) => Selector<GalleryState, int>(
+      selector: (_, s) => s.selectedImages.length,
+      builder: (context, selectedCount, _) => OutputConfigListCard(
+        configs: outputConfigs,
+        selectedImageCount: selectedCount,
+        scrollable: scrollable,
+        onAdd: _handleAddOutput,
+        onEdit: _handleEditOutput,
+        onDuplicate: (c) =>
+            appState.duplicateImageOutputConfig(c.id, copySuffix: l10n.duplicateOutputConfig),
+        onDelete: (c) => appState.deleteImageOutputConfig(c.id),
+        onToggle: appState.toggleImageOutputConfig,
+      ),
+    );
+
+    return _ConfigLayout(
+      scrollController: widget.scrollController,
+      selectionCard: selectionCard,
+      processButton: processButton,
+      hidePrompt: hidePrompt,
+      buildPrompt: buildPrompt,
+      buildOutputs: buildOutputs,
+    );
+  }
+
+  void _showPromptPickerMenu() {
+    PromptLibrarySheet.show(
+      context: context,
+      allPrompts: _allUserPrompts,
+      tags: _tags,
+      initialContent: _promptController.text,
+      onApply: (content, isAppend) {
+        if (isAppend) {
+          final existing = _promptController.text;
+          _promptController.text = existing.isEmpty ? content : '$existing\n\n$content';
+        } else {
+          _promptController.text = content;
+        }
+        Provider.of<AppState>(
+          context,
+          listen: false,
+        ).updateWorkbenchConfig(prompt: _promptController.text);
+      },
+    );
+  }
+}
+
+class _PromptCard extends StatelessWidget {
+  const _PromptCard({
+    required this.controller,
+    required this.fill,
+    required this.inSheet,
+    required this.isMarkdownWorkbench,
+    required this.promptHistory,
+    required this.onPickPrompt,
+  });
+
+  final MarkdownTextEditingController controller;
+  final bool fill;
+  final bool inSheet;
+  final bool isMarkdownWorkbench;
+  final List<PromptHistoryEntry> promptHistory;
+  final VoidCallback? onPickPrompt;
+
+  @override
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final textTheme = theme.textTheme;
     final l10n = AppLocalizations.of(context)!;
 
-    final bool inSheet = widget.scrollController != null;
+    final appState = context.read<AppState>();
 
     final captionStyle = textTheme.labelSmall?.copyWith(
       letterSpacing: AppType.trackedLabelSpacing,
@@ -184,14 +264,13 @@ class _WorkbenchConfigPanelState extends State<WorkbenchConfigPanel> {
               variant: AppButtonVariant.text,
               size: AppButtonSize.compact,
               onPressed: () {
-                final appState = Provider.of<AppState>(context, listen: false);
                 final workbenchUIState = Provider.of<WorkbenchUIState>(context, listen: false);
 
-                workbenchUIState.sendToOptimizer(_promptController.text, appState.selectedImages);
+                workbenchUIState.sendToOptimizer(controller.text, appState.selectedImages);
 
                 appState.setWorkbenchTab(WorkbenchTab.assistant);
 
-                if (widget.scrollController != null) {
+                if (inSheet) {
                   Navigator.pop(context);
                 }
               },
@@ -207,12 +286,7 @@ class _WorkbenchConfigPanelState extends State<WorkbenchConfigPanel> {
       ],
     );
 
-    final Widget selectionCard = Selector<GalleryState, List<AppImage>>(
-      selector: (_, s) => s.selectedImages,
-      builder: (context, selectedImages, _) => _buildSelectionCard(context, selectedImages, l10n),
-    );
-
-    Widget buildPrompt({required bool fill}) => _PanelCard(
+    return _PanelCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: fill ? MainAxisSize.max : MainAxisSize.min,
@@ -233,7 +307,7 @@ class _WorkbenchConfigPanelState extends State<WorkbenchConfigPanel> {
                   entries: promptHistory,
                   type: PromptHistoryType.image,
                   onApply: (content) {
-                    _promptController.text = content;
+                    controller.text = content;
                     appState.updateWorkbenchConfig(prompt: content);
                   },
                 ),
@@ -241,7 +315,7 @@ class _WorkbenchConfigPanelState extends State<WorkbenchConfigPanel> {
                   icon: const Icon(Icons.library_books_outlined),
                   tooltip: l10n.library,
                   style: _cardIconStyle(colorScheme, colorScheme.onAccentTint),
-                  onPressed: _allUserPrompts.isEmpty ? null : () => _showPromptPickerMenu(l10n),
+                  onPressed: onPickPrompt,
                 ),
               ],
             ),
@@ -258,7 +332,7 @@ class _WorkbenchConfigPanelState extends State<WorkbenchConfigPanel> {
                   _fillable(
                     fill: fill,
                     child: MarkdownEditor(
-                      controller: _promptController,
+                      controller: controller,
                       label: l10n.prompt,
                       isMarkdown: isMarkdownWorkbench,
                       onMarkdownChanged: (v) =>
@@ -281,157 +355,53 @@ class _WorkbenchConfigPanelState extends State<WorkbenchConfigPanel> {
         ],
       ),
     );
+  }
 
-    Widget buildOutputs({required bool scrollable}) => Selector<GalleryState, int>(
-      selector: (_, s) => s.selectedImages.length,
-      builder: (context, selectedCount, _) => OutputConfigListCard(
-        configs: outputConfigs,
-        selectedImageCount: selectedCount,
-        scrollable: scrollable,
-        onAdd: _handleAddOutput,
-        onEdit: _handleEditOutput,
-        onDuplicate: (c) =>
-            appState.duplicateImageOutputConfig(c.id, copySuffix: l10n.duplicateOutputConfig),
-        onDelete: (c) => appState.deleteImageOutputConfig(c.id),
-        onToggle: appState.toggleImageOutputConfig,
-      ),
-    );
+  static Widget _fillable({required bool fill, required Widget child}) =>
+      fill ? Expanded(child: child) : child;
 
-    final enabledConfigs = outputConfigs.where((c) => c.enabled).toList(growable: false);
+  static ButtonStyle _cardIconStyle(ColorScheme colorScheme, Color ink) => IconButton.styleFrom(
+    foregroundColor: ink,
+    disabledForegroundColor: colorScheme.outline,
+    iconSize: AppSize.iconMd,
+    minimumSize: const Size.square(AppSize.compact),
+    maximumSize: const Size.square(AppSize.compact),
+    padding: EdgeInsets.zero,
+    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+  );
+}
 
-    // Upscale sends the source alone. When every enabled output is an upscale
-    // task the prompt card gives way to the selection card, and the CTA asks
-    // for a source instead of a prompt; a mixed set still needs both. The
-    // task is the config's own mode value, so no media is needed to read it.
-    bool configUpscale(ImageOutputConfig config) {
-      final model = appState.resolveOutputModel(config);
-      if (model == null) return false;
-      return appState.effectiveParamsForOutput(
-            model,
-            config.params,
-            media: const [],
-          )['imageTask'] ==
-          'upscale';
-    }
+class _ConfigLayout extends StatelessWidget {
+  const _ConfigLayout({
+    required this.scrollController,
+    required this.selectionCard,
+    required this.processButton,
+    required this.hidePrompt,
+    required this.buildPrompt,
+    required this.buildOutputs,
+  });
 
-    final anyUpscale = enabledConfigs.any(configUpscale);
-    final allUpscale = enabledConfigs.isNotEmpty && enabledConfigs.every(configUpscale);
-    final hidePrompt = allUpscale;
+  final ScrollController? scrollController;
+  final Widget selectionCard;
+  final Widget processButton;
+  final bool hidePrompt;
+  final Widget Function({required bool fill}) buildPrompt;
+  final Widget Function({required bool scrollable}) buildOutputs;
 
-    final processButton = Selector<GalleryState, int>(
-      selector: (_, s) => s.selectedImages.length,
-      builder: (context, selectedCount, _) => ValueListenableBuilder<TextEditingValue>(
-        valueListenable: _promptController,
-        builder: (context, promptValue, _) {
-          final upscaleNeedsSource = anyUpscale && selectedCount == 0;
-          final bool enabled =
-              enabledConfigs.isNotEmpty &&
-              (allUpscale || promptValue.text.isNotEmpty) &&
-              !upscaleNeedsSource;
+  Widget _scrollingCards({required bool showPrompt}) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      selectionCard,
+      const SizedBox(height: _kCardGap),
+      if (showPrompt) ...[buildPrompt(fill: false), const SizedBox(height: _kCardGap)],
+      buildOutputs(scrollable: false),
+    ],
+  );
 
-          final String ctaLabel;
-          if (outputConfigs.isEmpty) {
-            ctaLabel = l10n.addOutputConfigFirst;
-          } else if (enabledConfigs.isEmpty) {
-            ctaLabel = l10n.enableOutputConfigFirst;
-          } else if (upscaleNeedsSource) {
-            ctaLabel = l10n.generationUpscaleSource;
-          } else if (enabledConfigs.length == 1) {
-            final single = enabledConfigs.single;
-            final singleModel = appState.resolveOutputModel(single);
-            final singleBatch = single.useBatch && appState.supportsImageBatch(singleModel);
-            ctaLabel = singleBatch
-                ? l10n.batchSubmit
-                : selectedCount == 0
-                ? l10n.processPrompt
-                : l10n.processImages(selectedCount);
-          } else {
-            ctaLabel = selectedCount == 0
-                ? l10n.processPromptOutputs(enabledConfigs.length)
-                : l10n.processImagesOutputs(enabledConfigs.length, selectedCount);
-          }
-
-          return DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(AppRadius.control),
-              boxShadow: enabled
-                  ? [
-                      BoxShadow(
-                        color: colorScheme.accentRing,
-                        blurRadius: 12,
-                        offset: const Offset(0, 4),
-                      ),
-                    ]
-                  : null,
-            ),
-            child: FilledButton(
-              onPressed: !enabled
-                  ? null
-                  : () async {
-                      final appState = Provider.of<AppState>(context, listen: false);
-                      if (imageModels.isEmpty) {
-                        AppSnackBar.warning(
-                          context,
-                          l10n.noModelsConfigured,
-                          action: AppSnackBarAction(
-                            label: l10n.models,
-                            onPressed: () => appState.navigateToScreen(AppDestination.models.index),
-                          ),
-                        );
-                        return;
-                      }
-
-                      final ({int submitted, OutputSubmitFailure? failure}) result;
-                      try {
-                        result = await appState.submitImageOutputs(prompt: _promptController.text);
-                      } catch (error) {
-                        if (context.mounted) AppSnackBar.warning(context, error.toString());
-                        return;
-                      }
-                      if (!context.mounted) return;
-
-                      if (result.failure case final failure?) {
-                        final modelLabel =
-                            failure.model?.modelName ??
-                            failure.config.modelIdFallback ??
-                            l10n.model;
-                        final message = failure.modelMissing
-                            ? l10n.outputConfigValidationError(
-                                modelLabel,
-                                l10n.outputConfigModelUnavailable,
-                              )
-                            : l10n.outputConfigValidationError(
-                                modelLabel,
-                                GenerationParamTexts.diagnostic(l10n, failure.diagnostic!),
-                              );
-                        AppSnackBar.warning(context, message);
-                        return;
-                      }
-
-                      if (result.submitted == 0) return;
-
-                      if (widget.scrollController != null) {
-                        Navigator.pop(context);
-                      }
-
-                      AppSnackBar.info(
-                        context,
-                        result.submitted == 1
-                            ? l10n.taskSubmitted
-                            : l10n.tasksSubmittedCount(result.submitted),
-                      );
-                    },
-              style: FilledButton.styleFrom(
-                minimumSize: Size(double.infinity, inSheet ? AppSize.touch : AppSize.large),
-              ),
-              child: Text(ctaLabel, maxLines: 1, overflow: TextOverflow.ellipsis),
-            ),
-          );
-        },
-      ),
-    );
-
-    if (inSheet) {
+  @override
+  Widget build(BuildContext context) {
+    if (scrollController != null) {
       return Column(
         mainAxisSize: MainAxisSize.max,
         children: [
@@ -447,21 +417,9 @@ class _WorkbenchConfigPanelState extends State<WorkbenchConfigPanel> {
           Expanded(
             child: ScrollEdgeFade(
               child: SingleChildScrollView(
-                controller: widget.scrollController,
+                controller: scrollController,
                 padding: const EdgeInsets.fromLTRB(AppSpace.s16, 0, AppSpace.s16, AppSpace.s16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    selectionCard,
-                    const SizedBox(height: _kCardGap),
-                    if (!hidePrompt) ...[
-                      buildPrompt(fill: false),
-                      const SizedBox(height: _kCardGap),
-                    ],
-                    buildOutputs(scrollable: false),
-                  ],
-                ),
+                child: _scrollingCards(showPrompt: !hidePrompt),
               ),
             ),
           ),
@@ -479,36 +437,21 @@ class _WorkbenchConfigPanelState extends State<WorkbenchConfigPanel> {
                 final double promptFloor = hidePrompt
                     ? 0
                     : kMinPromptEditorHeight + _kPromptCardChrome;
-                final double minPinnedHeight =
-                    promptFloor +
-                    _kSelectionReserveHeight +
-                    _kMinOutputsHeight +
+                final availableForOutputs =
+                    box.maxHeight -
+                    promptFloor -
+                    _kSelectionReserveHeight -
                     _kCardGap * (hidePrompt ? 1 : 2);
-
-                if (box.maxHeight < minPinnedHeight) {
+                if (availableForOutputs < _kMinOutputsHeight) {
                   return ScrollEdgeFade(
-                    child: SingleChildScrollView(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          selectionCard,
-                          const SizedBox(height: _kCardGap),
-                          buildPrompt(fill: false),
-                          const SizedBox(height: _kCardGap),
-                          buildOutputs(scrollable: false),
-                        ],
-                      ),
-                    ),
+                    child: SingleChildScrollView(child: _scrollingCards(showPrompt: true)),
                   );
                 }
 
-                final double outputsCap =
-                    (box.maxHeight -
-                            promptFloor -
-                            _kSelectionReserveHeight -
-                            _kCardGap * (hidePrompt ? 1 : 2))
-                        .clamp(_kMinOutputsHeight, _kMaxOutputsHeight);
+                final outputsCap = availableForOutputs.clamp(
+                  _kMinOutputsHeight,
+                  _kMaxOutputsHeight,
+                );
 
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -534,40 +477,6 @@ class _WorkbenchConfigPanelState extends State<WorkbenchConfigPanel> {
         ),
         ConfigActionBar(child: processButton),
       ],
-    );
-  }
-
-  static Widget _fillable({required bool fill, required Widget child}) =>
-      fill ? Expanded(child: child) : child;
-
-  static ButtonStyle _cardIconStyle(ColorScheme colorScheme, Color ink) => IconButton.styleFrom(
-    foregroundColor: ink,
-    disabledForegroundColor: colorScheme.outline,
-    iconSize: AppSize.iconMd,
-    minimumSize: const Size.square(AppSize.compact),
-    maximumSize: const Size.square(AppSize.compact),
-    padding: EdgeInsets.zero,
-    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-  );
-
-  void _showPromptPickerMenu(AppLocalizations l10n) {
-    PromptLibrarySheet.show(
-      context: context,
-      allPrompts: _allUserPrompts,
-      tags: _tags,
-      initialContent: _promptController.text,
-      onApply: (content, isAppend) {
-        if (isAppend) {
-          final existing = _promptController.text;
-          _promptController.text = existing.isEmpty ? content : '$existing\n\n$content';
-        } else {
-          _promptController.text = content;
-        }
-        Provider.of<AppState>(
-          context,
-          listen: false,
-        ).updateWorkbenchConfig(prompt: _promptController.text);
-      },
     );
   }
 }

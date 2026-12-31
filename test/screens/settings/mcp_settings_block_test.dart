@@ -183,6 +183,14 @@ void main() {
       );
       expect(state.token, isNot(originalToken));
 
+      // Server notifications during rotation must not overwrite unapplied edits.
+      expect(state.port, 39287);
+      expect(state.roots, isEmpty);
+      expect(find.text('http://127.0.0.1:40100/mcp'), findsOneWidget);
+      expect(find.text('/Users/demo/PickedRefs/**'), findsOneWidget);
+      expect(find.text(l10n.mcpUnsavedChanges), findsOneWidget);
+      expect(find.text(state.token), findsOneWidget);
+
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
