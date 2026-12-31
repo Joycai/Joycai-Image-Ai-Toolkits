@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/app_semantic_colors.dart';
 import '../../../core/app_theme.dart';
 import '../../../core/design_tokens.dart';
+import '../../../core/responsive.dart';
 import '../../../core/workflow_port_palette.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../models/workflow/workflow_node.dart';
@@ -756,7 +757,10 @@ class _NodeBody extends StatelessWidget {
                         color: AppOverlay.onImagePlate,
                       ),
                       tooltip: l10n.workflowPickFromGallery,
-                      constraints: const BoxConstraints.tightFor(width: 24, height: 24),
+                      constraints: BoxConstraints.tightFor(
+                        width: Responsive.isMobile(context) ? AppSize.touch : 24,
+                        height: Responsive.isMobile(context) ? AppSize.touch : 24,
+                      ),
                       padding: EdgeInsets.zero,
                       style: IconButton.styleFrom(
                         minimumSize: Size.zero,

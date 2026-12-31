@@ -338,26 +338,30 @@ class WorkflowState extends ChangeNotifier {
     final active = _activeWorkflow;
     if (active != null && active.id == workflowId) {
       if (active.name == trimmed) return true;
-      final renamed = active.copyWith(name: trimmed, updatedAt: DateTime.now());
+      final now = DateTime.now();
+      final renamed = active.copyWith(name: trimmed, updatedAt: now);
       if (persist) {
         await _repo.updateWorkflow(renamed);
       }
       final current = _activeWorkflow;
       if (current == null || current.id != workflowId) {
         _workflows = List.unmodifiable([
-          for (final w in _workflows) w.id == renamed.id ? renamed : w,
+          for (final w in _workflows)
+            w.id == workflowId ? w.copyWith(name: trimmed, updatedAt: now) : w,
         ]);
         notifyListeners();
         return true;
       }
+      final unchangedDuringSave = identical(current, active);
+      final merged = unchangedDuringSave
+          ? renamed
+          : current.copyWith(name: trimmed, updatedAt: now);
       _undoStack.add(current);
       if (_undoStack.length > _maxUndoDepth) _undoStack.removeAt(0);
       _redoStack.clear();
-      _activeWorkflow = renamed;
-      _workflows = List.unmodifiable([
-        for (final w in _workflows) w.id == renamed.id ? renamed : w,
-      ]);
-      _hasUnsavedChanges = !persist;
+      _activeWorkflow = merged;
+      _workflows = List.unmodifiable([for (final w in _workflows) w.id == merged.id ? merged : w]);
+      _hasUnsavedChanges = !(persist && unchangedDuringSave);
       _recomputeDerived();
       notifyListeners();
       return true;
@@ -369,11 +373,15 @@ class WorkflowState extends ChangeNotifier {
     );
     if (target == null) return false;
     if (target.name == trimmed) return true;
-    final renamed = target.copyWith(name: trimmed, updatedAt: DateTime.now());
+    final now = DateTime.now();
+    final renamed = target.copyWith(name: trimmed, updatedAt: now);
     if (persist) {
       await _repo.updateWorkflow(renamed);
     }
-    _workflows = List.unmodifiable([for (final w in _workflows) w.id == renamed.id ? renamed : w]);
+    _workflows = List.unmodifiable([
+      for (final w in _workflows)
+        w.id == workflowId ? w.copyWith(name: trimmed, updatedAt: now) : w,
+    ]);
     notifyListeners();
     return true;
   }

@@ -547,7 +547,7 @@ class _WorkflowGlassToolbarState extends State<WorkflowGlassToolbar> {
         value: widget.mobileCanvasMode,
         showLabels: showSegLabels,
         accent: true,
-        dense: true,
+        dense: showSegLabels,
         segmentHeight: AppSize.touch,
         onChanged: (v) => widget.onMobileCanvasModeChanged?.call(v),
       ),
