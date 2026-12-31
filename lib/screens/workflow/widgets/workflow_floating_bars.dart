@@ -372,7 +372,7 @@ class _WorkflowGlassToolbarState extends State<WorkflowGlassToolbar> {
             child: AnimatedContainer(
               duration: AppMotion.durationOf(context, AppMotion.hover),
               curve: AppMotion.quick,
-              height: compact ? 36 : AppSize.control,
+              height: compact ? AppSize.touch : AppSize.control,
               padding: const EdgeInsets.symmetric(horizontal: AppSpace.s10),
               decoration: BoxDecoration(
                 color: _switcherOpen
@@ -521,7 +521,7 @@ class _WorkflowGlassToolbarState extends State<WorkflowGlassToolbar> {
         AppSize.iconSm +
         AppSpace.s6 +
         20;
-    const moreWidth = 36.0;
+    const moreWidth = AppSize.touch;
     const minSwitcherWidth = 88.0;
 
     var showSegLabels = true;
@@ -548,7 +548,7 @@ class _WorkflowGlassToolbarState extends State<WorkflowGlassToolbar> {
         showLabels: showSegLabels,
         accent: true,
         dense: true,
-        segmentHeight: AppSize.control,
+        segmentHeight: AppSize.touch,
         onChanged: (v) => widget.onMobileCanvasModeChanged?.call(v),
       ),
       if (isRunning || isPaused)
@@ -557,7 +557,7 @@ class _WorkflowGlassToolbarState extends State<WorkflowGlassToolbar> {
           icon: Icons.stop_rounded,
           variant: AppButtonVariant.destructiveOutline,
           size: AppButtonSize.compact,
-          minimumHeight: 36,
+          minimumHeight: AppSize.touch,
           onPressed: widget.onCancel,
         )
       else
@@ -566,7 +566,7 @@ class _WorkflowGlassToolbarState extends State<WorkflowGlassToolbar> {
           icon: Icons.play_arrow_rounded,
           variant: AppButtonVariant.primary,
           size: AppButtonSize.compact,
-          minimumHeight: 36,
+          minimumHeight: AppSize.touch,
           onPressed: doc == null || issueCount > 0 ? null : widget.onRun,
         ),
       Builder(
@@ -574,7 +574,7 @@ class _WorkflowGlassToolbarState extends State<WorkflowGlassToolbar> {
           icon: Icons.more_horiz,
           tooltip: l10n.more,
           active: _moreMenuOpen,
-          size: 36,
+          size: AppSize.touch,
           onPressed: () => _openMoreMenu(
             btnCtx,
             foldedNew: true,
@@ -734,6 +734,8 @@ class _WorkflowGlassToolbarState extends State<WorkflowGlassToolbar> {
                 const SizedBox(width: AppSpace.s4),
                 Text(
                   validationText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.labelSmall?.metricsOnly
                       .copyWith(color: scheme.onErrorContainer, fontWeight: FontWeight.w500),
                 ),

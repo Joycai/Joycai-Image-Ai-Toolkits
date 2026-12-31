@@ -27,6 +27,7 @@ import '../../../widgets/ui/app_empty_state.dart';
 import '../../../widgets/ui/app_search_field.dart';
 import '../../../widgets/ui/app_section_label.dart';
 import '../../../widgets/ui/app_segmented_control.dart';
+import '../../../widgets/ui/app_snackbar.dart';
 import '../../../widgets/ui/scroll_edge_fade.dart';
 import '../../workbench/widgets/preview/media_preview_dialog.dart';
 
@@ -283,23 +284,33 @@ class _WorkflowGalleryPickerContentState extends State<_WorkflowGalleryPickerCon
   }
 
   Future<void> _pickFromDisk() async {
-    final files = await FilePicker.pickFiles(type: FileType.image);
-    final paths = [
-      for (final file in files)
-        if (file.path != null && file.path!.isNotEmpty) file.path!,
-    ];
-    if (paths.isEmpty || !mounted) return;
-    _popWith(widget.multiSelect ? paths : [paths.first]);
+    try {
+      final files = await FilePicker.pickFiles(type: FileType.image);
+      final paths = [
+        for (final file in files)
+          if (file.path != null && file.path!.isNotEmpty) file.path!,
+      ];
+      if (paths.isEmpty || !mounted) return;
+      _popWith(widget.multiSelect ? paths : [paths.first]);
+    } catch (error) {
+      if (!mounted) return;
+      AppSnackBar.error(context, error.toString());
+    }
   }
 
   Future<void> _addSourceFolder() async {
     final l10n = AppLocalizations.of(context)!;
     final appState = context.read<AppState>();
-    final selected = await DirectoryAccessService.instance.pickDirectory(
-      dialogTitle: l10n.selectSourceDirectory,
-    );
-    if (selected == null || !mounted) return;
-    await appState.addBaseDirectory(selected);
+    try {
+      final selected = await DirectoryAccessService.instance.pickDirectory(
+        dialogTitle: l10n.selectSourceDirectory,
+      );
+      if (selected == null || !mounted) return;
+      await appState.addBaseDirectory(selected);
+    } catch (error) {
+      if (!mounted) return;
+      AppSnackBar.error(context, error.toString());
+    }
   }
 
   List<AppImage> _itemsForSource(_PickerGalleryInputs inputs, _PickerSource src) => switch (src) {
@@ -375,7 +386,13 @@ class _WorkflowGalleryPickerContentState extends State<_WorkflowGalleryPickerCon
               visibleCount: filtered.length,
               isScanning: inputs.isScanning,
               wide: wide,
-              onRefresh: () => unawaited(galleryState.refreshImages()),
+              onRefresh: () {
+                unawaited(
+                  galleryState.refreshImages().catchError((Object error) {
+                    if (mounted) AppSnackBar.error(this.context, error.toString());
+                  }),
+                );
+              },
             ),
             Divider(height: 1, color: scheme.outlineVariant),
             if (!wide) ...[
@@ -423,7 +440,9 @@ class _WorkflowGalleryPickerContentState extends State<_WorkflowGalleryPickerCon
               ),
               if (folderKeys.length > 1)
                 SizedBox(
-                  height: AppSize.control + AppSpace.s4,
+                  height: Responsive.isMobile(context)
+                      ? AppSize.touch + AppSpace.s6
+                      : AppSize.control + AppSpace.s4,
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(AppSpace.s16, 0, AppSpace.s16, AppSpace.s6),
                     scrollDirection: Axis.horizontal,
@@ -575,7 +594,7 @@ class _WorkflowGalleryPickerContentState extends State<_WorkflowGalleryPickerCon
           IconButton(
             icon: const Icon(Icons.close, size: AppSize.iconLg),
             tooltip: l10n.close,
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => _popWith(null),
           ),
         ],
       ),
@@ -794,8 +813,6 @@ class _WorkflowGalleryPickerContentState extends State<_WorkflowGalleryPickerCon
   }) {
     final textTheme = Theme.of(context).textTheme;
     final hasSelection = _selectedPaths.isNotEmpty;
-    final selectedThumbExists =
-        hasSelection && !widget.multiSelect && File(_selectedPaths.first).existsSync();
     final confirmLabel = widget.multiSelect
         ? l10n.workflowGalleryAddSelected(_selectedPaths.length)
         : l10n.workflowGalleryUseSelected;
@@ -821,7 +838,7 @@ class _WorkflowGalleryPickerContentState extends State<_WorkflowGalleryPickerCon
               ),
               if (wide && hasSelection) ...[
                 const SizedBox(width: AppSpace.s10),
-                if (selectedThumbExists) ...[
+                if (!widget.multiSelect) ...[
                   ClipRRect(
                     borderRadius: BorderRadius.circular(AppRadius.xs),
                     child: SizedBox(

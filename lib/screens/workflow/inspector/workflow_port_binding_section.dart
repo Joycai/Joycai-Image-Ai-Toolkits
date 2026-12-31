@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/app_theme.dart';
 import '../../../core/design_tokens.dart';
+import '../../../core/responsive.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../models/workflow/workflow_graph.dart';
 import '../../../models/workflow/workflow_node.dart';
@@ -188,7 +189,10 @@ class _InputPortBindingCard extends StatelessWidget {
                           icon: const Icon(Icons.arrow_upward, size: AppSize.iconSm),
                           tooltip: l10n.moveUp,
                           visualDensity: VisualDensity.compact,
-                          constraints: const BoxConstraints.tightFor(width: 24, height: 24),
+                          constraints: BoxConstraints.tightFor(
+                            width: Responsive.isMobile(context) ? AppSize.touch : 24,
+                            height: Responsive.isMobile(context) ? AppSize.touch : 24,
+                          ),
                           padding: EdgeInsets.zero,
                           onPressed: index == 0
                               ? null
@@ -203,7 +207,10 @@ class _InputPortBindingCard extends StatelessWidget {
                           icon: const Icon(Icons.arrow_downward, size: AppSize.iconSm),
                           tooltip: l10n.moveDown,
                           visualDensity: VisualDensity.compact,
-                          constraints: const BoxConstraints.tightFor(width: 24, height: 24),
+                          constraints: BoxConstraints.tightFor(
+                            width: Responsive.isMobile(context) ? AppSize.touch : 24,
+                            height: Responsive.isMobile(context) ? AppSize.touch : 24,
+                          ),
                           padding: EdgeInsets.zero,
                           onPressed: index == incoming.length - 1
                               ? null
@@ -219,7 +226,10 @@ class _InputPortBindingCard extends StatelessWidget {
                         icon: const Icon(Icons.link_off, size: AppSize.iconSm),
                         tooltip: l10n.workflowDeleteEdge,
                         visualDensity: VisualDensity.compact,
-                        constraints: const BoxConstraints.tightFor(width: 24, height: 24),
+                        constraints: BoxConstraints.tightFor(
+                          width: Responsive.isMobile(context) ? AppSize.touch : 24,
+                          height: Responsive.isMobile(context) ? AppSize.touch : 24,
+                        ),
                         padding: EdgeInsets.zero,
                         onPressed: () => workflowState.disconnectEdge(edge.id),
                       ),

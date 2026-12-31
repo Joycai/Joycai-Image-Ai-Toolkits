@@ -220,7 +220,15 @@ class _PipelineNodeCard extends StatelessWidget {
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        Image.file(File(node.imagePath), fit: BoxFit.cover, cacheWidth: 420),
+                        Image.file(
+                          File(node.imagePath),
+                          fit: BoxFit.cover,
+                          cacheWidth: 420,
+                          errorBuilder: (_, _, _) => ColoredBox(
+                            color: scheme.surfaceContainerHigh,
+                            child: Icon(Icons.broken_image_outlined, color: scheme.outline),
+                          ),
+                        ),
                         Positioned(
                           top: AppSpace.s6,
                           right: AppSpace.s6,
@@ -338,7 +346,15 @@ class _PipelineNodeCard extends StatelessWidget {
                       border: Border.all(color: scheme.outlineVariant),
                     ),
                     clipBehavior: Clip.antiAlias,
-                    child: Image.file(File(outPath), fit: BoxFit.cover, cacheWidth: 420),
+                    child: Image.file(
+                      File(outPath),
+                      fit: BoxFit.cover,
+                      cacheWidth: 420,
+                      errorBuilder: (_, _, _) => ColoredBox(
+                        color: scheme.surfaceContainerHigh,
+                        child: Icon(Icons.broken_image_outlined, color: scheme.outline),
+                      ),
+                    ),
                   ),
                 ],
               ],

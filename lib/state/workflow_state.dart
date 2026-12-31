@@ -54,6 +54,7 @@ class WorkflowState extends ChangeNotifier {
   bool _hasUnsavedChanges = false;
   bool _loaded = false;
   Future<void>? _loadFuture;
+  Future<void>? _seedFuture;
 
   String? _selectedNodeId;
   String? _selectedEdgeId;
@@ -187,7 +188,17 @@ class WorkflowState extends ChangeNotifier {
   }
 
   /// Lazily seeds the starter workflow using the active locale when the DB is empty.
-  Future<void> ensureSeeded({WorkflowTemplateLabels? defaultLabels}) async {
+  Future<void> ensureSeeded({WorkflowTemplateLabels? defaultLabels}) {
+    final inFlight = _seedFuture;
+    if (inFlight != null) return inFlight;
+    final future = _performEnsureSeeded(defaultLabels: defaultLabels);
+    _seedFuture = future;
+    return future.whenComplete(() {
+      if (identical(_seedFuture, future)) _seedFuture = null;
+    });
+  }
+
+  Future<void> _performEnsureSeeded({WorkflowTemplateLabels? defaultLabels}) async {
     if (_workflows.isNotEmpty) return;
     final existing = await _repo.getWorkflows();
     if (existing.isNotEmpty) {
@@ -327,24 +338,28 @@ class WorkflowState extends ChangeNotifier {
     final active = _activeWorkflow;
     if (active != null && active.id == workflowId) {
       if (active.name == trimmed) return true;
-      _undoStack.add(active);
+      final renamed = active.copyWith(name: trimmed, updatedAt: DateTime.now());
+      if (persist) {
+        await _repo.updateWorkflow(renamed);
+      }
+      final current = _activeWorkflow;
+      if (current == null || current.id != workflowId) {
+        _workflows = List.unmodifiable([
+          for (final w in _workflows) w.id == renamed.id ? renamed : w,
+        ]);
+        notifyListeners();
+        return true;
+      }
+      _undoStack.add(current);
       if (_undoStack.length > _maxUndoDepth) _undoStack.removeAt(0);
       _redoStack.clear();
-      final renamed = active.copyWith(name: trimmed, updatedAt: DateTime.now());
       _activeWorkflow = renamed;
       _workflows = List.unmodifiable([
         for (final w in _workflows) w.id == renamed.id ? renamed : w,
       ]);
-      _hasUnsavedChanges = true;
+      _hasUnsavedChanges = !persist;
       _recomputeDerived();
       notifyListeners();
-      if (persist) {
-        await _repo.updateWorkflow(renamed);
-        if (identical(_activeWorkflow, renamed)) {
-          _hasUnsavedChanges = false;
-          notifyListeners();
-        }
-      }
       return true;
     }
 
@@ -355,11 +370,11 @@ class WorkflowState extends ChangeNotifier {
     if (target == null) return false;
     if (target.name == trimmed) return true;
     final renamed = target.copyWith(name: trimmed, updatedAt: DateTime.now());
-    _workflows = List.unmodifiable([for (final w in _workflows) w.id == renamed.id ? renamed : w]);
-    notifyListeners();
     if (persist) {
       await _repo.updateWorkflow(renamed);
     }
+    _workflows = List.unmodifiable([for (final w in _workflows) w.id == renamed.id ? renamed : w]);
+    notifyListeners();
     return true;
   }
 

@@ -388,9 +388,14 @@ Future<void> showWorkflowSwitcherMenu(
         label: doc.name,
         trailing: '${doc.nodes.length}',
         onSelected: () async {
-          await workflowState.selectWorkflow(doc.id);
-          if (!targetCtx.mounted) return;
-          onWorkflowSwitched?.call();
+          try {
+            await workflowState.selectWorkflow(doc.id);
+            if (!targetCtx.mounted) return;
+            onWorkflowSwitched?.call();
+          } catch (error) {
+            if (!targetCtx.mounted) return;
+            AppSnackBar.error(targetCtx, error.toString());
+          }
         },
       ),
     const AppGlassMenuDivider(),

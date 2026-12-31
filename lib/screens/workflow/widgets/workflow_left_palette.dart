@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/constants.dart';
 import '../../../core/design_tokens.dart';
+import '../../../core/responsive.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../models/app_image.dart';
 import '../../../models/workflow/workflow_port.dart';
@@ -327,7 +328,13 @@ class _AssetsTabState extends State<_AssetsTab> {
                           children: [
                             ColoredBox(color: scheme.surfaceContainerHigh),
                             if (File(img.path).existsSync())
-                              Image.file(File(img.path), fit: BoxFit.cover, cacheWidth: 180)
+                              Image.file(
+                                File(img.path),
+                                fit: BoxFit.cover,
+                                cacheWidth: 180,
+                                errorBuilder: (_, _, _) =>
+                                    Icon(Icons.broken_image_outlined, color: scheme.outline),
+                              )
                             else
                               Icon(Icons.broken_image_outlined, color: scheme.outline),
                             Positioned(
@@ -458,7 +465,10 @@ class _TemplatesTab extends StatelessWidget {
                         builder: (menuAnchor) => IconButton(
                           icon: const Icon(Icons.more_horiz, size: AppSize.iconMd),
                           tooltip: l10n.more,
-                          constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+                          constraints: BoxConstraints.tightFor(
+                            width: Responsive.isMobile(context) ? AppSize.touch : AppSize.compact,
+                            height: Responsive.isMobile(context) ? AppSize.touch : AppSize.compact,
+                          ),
                           padding: EdgeInsets.zero,
                           onPressed: () => showAppGlassMenuBelow(
                             menuAnchor,

@@ -816,7 +816,13 @@ class _NodeBody extends StatelessWidget {
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(AppRadius.sm),
                           child: File(p).existsSync()
-                              ? Image.file(File(p), fit: BoxFit.cover, cacheWidth: 160)
+                              ? Image.file(
+                                  File(p),
+                                  fit: BoxFit.cover,
+                                  cacheWidth: 160,
+                                  errorBuilder: (_, _, _) =>
+                                      Icon(Icons.broken_image_outlined, color: scheme.outline),
+                                )
                               : Icon(Icons.broken_image_outlined, color: scheme.outline),
                         ),
                       ),
@@ -920,7 +926,15 @@ class _NodeBody extends StatelessWidget {
               child: hasResult
                   ? _framedPreview(
                       context,
-                      child: Image.file(File(imgPath), fit: BoxFit.cover, cacheWidth: 320),
+                      child: Image.file(
+                        File(imgPath),
+                        fit: BoxFit.cover,
+                        cacheWidth: 320,
+                        errorBuilder: (_, _, _) => ColoredBox(
+                          color: scheme.surfaceContainerHigh,
+                          child: Icon(Icons.broken_image_outlined, color: scheme.outline),
+                        ),
+                      ),
                     )
                   : isFailed
                   ? Container(
@@ -990,7 +1004,15 @@ class _NodeBody extends StatelessWidget {
                                 child: ClipRRect(
                                   borderRadius: BorderRadius.circular(AppRadius.sm),
                                   child: File(p).existsSync()
-                                      ? Image.file(File(p), fit: BoxFit.cover, cacheWidth: 220)
+                                      ? Image.file(
+                                          File(p),
+                                          fit: BoxFit.cover,
+                                          cacheWidth: 220,
+                                          errorBuilder: (_, _, _) => Icon(
+                                            Icons.broken_image_outlined,
+                                            color: scheme.outline,
+                                          ),
+                                        )
                                       : Icon(Icons.broken_image_outlined, color: scheme.outline),
                                 ),
                               ),
@@ -1050,7 +1072,13 @@ class _NodeBody extends StatelessWidget {
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(AppRadius.sm),
                       child: File(p).existsSync()
-                          ? Image.file(File(p), fit: BoxFit.cover, cacheWidth: 220)
+                          ? Image.file(
+                              File(p),
+                              fit: BoxFit.cover,
+                              cacheWidth: 220,
+                              errorBuilder: (_, _, _) =>
+                                  Icon(Icons.broken_image_outlined, color: scheme.outline),
+                            )
                           : Icon(Icons.broken_image_outlined, color: scheme.outline),
                     ),
                   ),

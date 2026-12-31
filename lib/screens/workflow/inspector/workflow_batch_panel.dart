@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import '../../../core/app_semantic_colors.dart';
 import '../../../core/app_theme.dart';
 import '../../../core/design_tokens.dart';
+import '../../../core/responsive.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../models/app_image.dart';
 import '../../../models/workflow/workflow_batch.dart';
@@ -252,7 +253,7 @@ class _VariableChip extends StatelessWidget {
       borderRadius: BorderRadius.circular(AppRadius.sm),
       onTap: onTap,
       child: Container(
-        height: AppSize.compact,
+        height: Responsive.isMobile(context) ? AppSize.touch : AppSize.compact,
         padding: const EdgeInsets.symmetric(horizontal: AppSpace.s10),
         decoration: BoxDecoration(
           color: selected ? scheme.accentTint : scheme.surfaceContainerLow,
@@ -360,8 +361,8 @@ class _BatchRowCardState extends State<_BatchRowCard> {
           Row(
             children: [
               SizedBox(
-                width: 24,
-                height: 24,
+                width: Responsive.isMobile(context) ? AppSize.touch : 24,
+                height: Responsive.isMobile(context) ? AppSize.touch : 24,
                 child: Checkbox(
                   value: row.enabled,
                   onChanged: (v) => widget.workflowState.updateBatchRow(row.id, enabled: v ?? true),
@@ -380,9 +381,9 @@ class _BatchRowCardState extends State<_BatchRowCard> {
                 icon: Icon(Icons.delete_outline, size: AppSize.iconMd, color: scheme.error),
                 tooltip: l10n.delete,
                 visualDensity: VisualDensity.compact,
-                constraints: const BoxConstraints.tightFor(
-                  width: AppSize.compact,
-                  height: AppSize.compact,
+                constraints: BoxConstraints.tightFor(
+                  width: Responsive.isMobile(context) ? AppSize.touch : AppSize.compact,
+                  height: Responsive.isMobile(context) ? AppSize.touch : AppSize.compact,
                 ),
                 padding: EdgeInsets.zero,
                 onPressed: () => widget.workflowState.removeBatchRow(row.id),
@@ -470,7 +471,16 @@ class _BatchImageOverrideField extends StatelessWidget {
               child: ColoredBox(
                 color: scheme.surfaceContainerHigh,
                 child: hasFile
-                    ? Image.file(File(path), fit: BoxFit.cover, cacheWidth: 80)
+                    ? Image.file(
+                        File(path),
+                        fit: BoxFit.cover,
+                        cacheWidth: 80,
+                        errorBuilder: (_, _, _) => Icon(
+                          Icons.broken_image_outlined,
+                          size: AppSize.iconSm,
+                          color: scheme.outline,
+                        ),
+                      )
                     : Icon(Icons.image_outlined, size: AppSize.iconSm, color: scheme.outline),
               ),
             ),
@@ -672,7 +682,15 @@ class _BatchResultRow extends StatelessWidget {
                         width: 44,
                         height: 44,
                         child: File(imgPath).existsSync()
-                            ? Image.file(File(imgPath), fit: BoxFit.cover, cacheWidth: 100)
+                            ? Image.file(
+                                File(imgPath),
+                                fit: BoxFit.cover,
+                                cacheWidth: 100,
+                                errorBuilder: (_, _, _) => ColoredBox(
+                                  color: scheme.surfaceContainerHigh,
+                                  child: Icon(Icons.broken_image_outlined, color: scheme.outline),
+                                ),
+                              )
                             : ColoredBox(
                                 color: scheme.surfaceContainerHigh,
                                 child: Icon(Icons.broken_image_outlined, color: scheme.outline),

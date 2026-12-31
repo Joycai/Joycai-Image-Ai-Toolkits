@@ -96,8 +96,11 @@ class _WorkflowScreenState extends State<WorkflowScreen> {
               generationProfiles: profiles,
               seedIfEmpty: false,
             )
-            .then((_) {
-              if (mounted) workflowState.ensureSeeded(defaultLabels: labels);
+            .then((_) async {
+              if (mounted) await workflowState.ensureSeeded(defaultLabels: labels);
+            })
+            .catchError((Object error) {
+              if (mounted) AppSnackBar.error(context, error.toString());
             });
       } else {
         workflowState.updateModelCatalog(
@@ -106,7 +109,9 @@ class _WorkflowScreenState extends State<WorkflowScreen> {
           generationProfiles: profiles,
         );
         if (workflowState.workflows.isEmpty) {
-          workflowState.ensureSeeded(defaultLabels: labels);
+          workflowState.ensureSeeded(defaultLabels: labels).catchError((Object error) {
+            if (mounted) AppSnackBar.error(context, error.toString());
+          });
         }
       }
     });
@@ -240,9 +245,14 @@ class _WorkflowScreenState extends State<WorkflowScreen> {
   Future<void> _exportJson(WorkflowState workflowState) async {
     final json = workflowState.exportActiveJson();
     if (json == null) return;
-    await Clipboard.setData(ClipboardData(text: json));
-    if (!mounted) return;
-    AppSnackBar.success(context, AppLocalizations.of(context)!.workflowExportedNotice);
+    try {
+      await Clipboard.setData(ClipboardData(text: json));
+      if (!mounted) return;
+      AppSnackBar.success(context, AppLocalizations.of(context)!.workflowExportedNotice);
+    } catch (error) {
+      if (!mounted) return;
+      AppSnackBar.error(context, error.toString());
+    }
   }
 
   Future<void> _importJson(WorkflowState workflowState) async {
@@ -373,7 +383,9 @@ class _WorkflowScreenState extends State<WorkflowScreen> {
       onWorkflowSwitched: () {
         if (!mounted) return;
         if (isTablet || (isMobile && _mobileCanvasMode)) {
-          Navigator.of(context).maybePop();
+          if (_scaffoldKey.currentState?.isDrawerOpen == true) {
+            _scaffoldKey.currentState!.closeDrawer();
+          }
         }
         fitActiveWorkflow();
       },

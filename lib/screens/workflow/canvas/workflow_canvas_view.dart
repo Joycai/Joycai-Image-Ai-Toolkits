@@ -136,7 +136,7 @@ class _WorkflowCanvasViewState extends State<WorkflowCanvasView>
             edge.targetPortId,
             WorkflowPortDirection.input,
           );
-      final dx = math.max(56.0, (p3.dx - p0.dx).abs() * 0.45);
+      final dx = math.max(WorkflowEdgesPainter.minBezierHandle, (p3.dx - p0.dx).abs() * 0.45);
       final p1 = Offset(p0.dx + dx, p0.dy);
       final p2 = Offset(p3.dx - dx, p3.dy);
       for (var i = 0; i <= 20; i++) {
@@ -446,7 +446,11 @@ class _WorkflowCanvasViewState extends State<WorkflowCanvasView>
                                                   picked.isNotEmpty &&
                                                   mounted &&
                                                   widget.workflowState.activeWorkflow?.id ==
-                                                      capturedWorkflowId) {
+                                                      capturedWorkflowId &&
+                                                  widget.workflowState.activeWorkflow?.nodeById(
+                                                        node.id,
+                                                      ) !=
+                                                      null) {
                                                 widget.workflowState.updateNodeConfig(node.id, {
                                                   'imagePath': picked,
                                                 });
@@ -643,5 +647,8 @@ class _MinimapPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_MinimapPainter oldDelegate) =>
-      oldDelegate.nodes != nodes || oldDelegate.selectedNodeId != selectedNodeId;
+      oldDelegate.nodes != nodes ||
+      oldDelegate.selectedNodeId != selectedNodeId ||
+      oldDelegate.nodeColor != nodeColor ||
+      oldDelegate.selectedColor != selectedColor;
 }

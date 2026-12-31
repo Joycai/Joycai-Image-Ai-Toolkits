@@ -9,6 +9,7 @@ import '../../../core/app_semantic_colors.dart';
 import '../../../core/app_theme.dart';
 import '../../../core/design_tokens.dart';
 import '../../../core/file_utils.dart';
+import '../../../core/responsive.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../models/app_image.dart';
 import '../../../models/llm_model.dart';
@@ -319,9 +320,9 @@ class _NodeInspectorState extends State<_NodeInspector> {
                     IconButton(
                       icon: Icon(Icons.delete_outline, size: AppSize.iconMd, color: scheme.error),
                       tooltip: l10n.workflowDeleteNode,
-                      constraints: const BoxConstraints.tightFor(
-                        width: AppSize.compact,
-                        height: AppSize.compact,
+                      constraints: BoxConstraints.tightFor(
+                        width: Responsive.isMobile(context) ? AppSize.touch : AppSize.compact,
+                        height: Responsive.isMobile(context) ? AppSize.touch : AppSize.compact,
                       ),
                       padding: EdgeInsets.zero,
                       onPressed: widget.workflowState.deleteSelection,
@@ -329,9 +330,9 @@ class _NodeInspectorState extends State<_NodeInspector> {
                     IconButton(
                       icon: const Icon(Icons.close, size: AppSize.iconMd),
                       tooltip: l10n.close,
-                      constraints: const BoxConstraints.tightFor(
-                        width: AppSize.compact,
-                        height: AppSize.compact,
+                      constraints: BoxConstraints.tightFor(
+                        width: Responsive.isMobile(context) ? AppSize.touch : AppSize.compact,
+                        height: Responsive.isMobile(context) ? AppSize.touch : AppSize.compact,
                       ),
                       padding: EdgeInsets.zero,
                       onPressed: () {
@@ -1172,9 +1173,9 @@ class _ImageInputPreviewState extends State<_ImageInputPreview> {
                             color: AppOverlay.onImagePlate,
                           ),
                           tooltip: l10n.preview,
-                          constraints: const BoxConstraints.tightFor(
-                            width: AppSize.compact,
-                            height: AppSize.compact,
+                          constraints: BoxConstraints.tightFor(
+                            width: Responsive.isMobile(context) ? AppSize.touch : AppSize.compact,
+                            height: Responsive.isMobile(context) ? AppSize.touch : AppSize.compact,
                           ),
                           padding: EdgeInsets.zero,
                           onPressed: widget.onPreview,
@@ -1186,9 +1187,9 @@ class _ImageInputPreviewState extends State<_ImageInputPreview> {
                             color: AppOverlay.onImagePlate,
                           ),
                           tooltip: l10n.workflowClearImage,
-                          constraints: const BoxConstraints.tightFor(
-                            width: AppSize.compact,
-                            height: AppSize.compact,
+                          constraints: BoxConstraints.tightFor(
+                            width: Responsive.isMobile(context) ? AppSize.touch : AppSize.compact,
+                            height: Responsive.isMobile(context) ? AppSize.touch : AppSize.compact,
                           ),
                           padding: EdgeInsets.zero,
                           onPressed: widget.onClear,
@@ -1375,7 +1376,10 @@ class _MuxRoleRowState extends State<_MuxRoleRow> {
                   icon: const Icon(Icons.arrow_upward, size: AppSize.iconSm),
                   tooltip: l10n.moveUp,
                   visualDensity: VisualDensity.compact,
-                  constraints: const BoxConstraints.tightFor(width: 24, height: 24),
+                  constraints: BoxConstraints.tightFor(
+                    width: Responsive.isMobile(context) ? AppSize.touch : 24,
+                    height: Responsive.isMobile(context) ? AppSize.touch : 24,
+                  ),
                   padding: EdgeInsets.zero,
                   onPressed: widget.onMoveUp,
                 ),
@@ -1383,7 +1387,10 @@ class _MuxRoleRowState extends State<_MuxRoleRow> {
                   icon: const Icon(Icons.arrow_downward, size: AppSize.iconSm),
                   tooltip: l10n.moveDown,
                   visualDensity: VisualDensity.compact,
-                  constraints: const BoxConstraints.tightFor(width: 24, height: 24),
+                  constraints: BoxConstraints.tightFor(
+                    width: Responsive.isMobile(context) ? AppSize.touch : 24,
+                    height: Responsive.isMobile(context) ? AppSize.touch : 24,
+                  ),
                   padding: EdgeInsets.zero,
                   onPressed: widget.onMoveDown,
                 ),
@@ -1436,7 +1443,15 @@ class _OutputItemCard extends StatelessWidget {
               width: 48,
               height: 48,
               child: File(path).existsSync()
-                  ? Image.file(File(path), fit: BoxFit.cover, cacheWidth: 120)
+                  ? Image.file(
+                      File(path),
+                      fit: BoxFit.cover,
+                      cacheWidth: 120,
+                      errorBuilder: (_, _, _) => ColoredBox(
+                        color: scheme.surfaceContainerHigh,
+                        child: Icon(Icons.broken_image_outlined, color: scheme.outline),
+                      ),
+                    )
                   : ColoredBox(
                       color: scheme.surfaceContainerHigh,
                       child: Icon(Icons.broken_image_outlined, color: scheme.outline),
@@ -1466,9 +1481,9 @@ class _OutputItemCard extends StatelessWidget {
             IconButton(
               icon: const Icon(Icons.layers_outlined, size: AppSize.iconMd),
               tooltip: l10n.workflowOpenLayerCanvas,
-              constraints: const BoxConstraints.tightFor(
-                width: AppSize.compact,
-                height: AppSize.compact,
+              constraints: BoxConstraints.tightFor(
+                width: Responsive.isMobile(context) ? AppSize.touch : AppSize.compact,
+                height: Responsive.isMobile(context) ? AppSize.touch : AppSize.compact,
               ),
               padding: EdgeInsets.zero,
               onPressed: () => openLayerCanvas(context, path),
@@ -1476,9 +1491,9 @@ class _OutputItemCard extends StatelessWidget {
           IconButton(
             icon: const Icon(Icons.fullscreen, size: AppSize.iconMd),
             tooltip: l10n.workflowPreviewResult,
-            constraints: const BoxConstraints.tightFor(
-              width: AppSize.compact,
-              height: AppSize.compact,
+            constraints: BoxConstraints.tightFor(
+              width: Responsive.isMobile(context) ? AppSize.touch : AppSize.compact,
+              height: Responsive.isMobile(context) ? AppSize.touch : AppSize.compact,
             ),
             padding: EdgeInsets.zero,
             onPressed: () {
@@ -1489,9 +1504,9 @@ class _OutputItemCard extends StatelessWidget {
           IconButton(
             icon: const Icon(Icons.folder_open_outlined, size: AppSize.iconMd),
             tooltip: l10n.workflowOpenFolder,
-            constraints: const BoxConstraints.tightFor(
-              width: AppSize.compact,
-              height: AppSize.compact,
+            constraints: BoxConstraints.tightFor(
+              width: Responsive.isMobile(context) ? AppSize.touch : AppSize.compact,
+              height: Responsive.isMobile(context) ? AppSize.touch : AppSize.compact,
             ),
             padding: EdgeInsets.zero,
             onPressed: () => FileUtils.openFolder(path),
