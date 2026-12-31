@@ -118,6 +118,34 @@ void main() {
     await state.viewReady;
   }
 
+  testWidgets('the compact settings shortcut follows the same draft across resizes', (
+    tester,
+  ) async {
+    await mount(tester, models);
+    final shortcut = button('Processing settings ↓');
+    expect(shortcut, findsNothing);
+    final field = find.byType(EditableText);
+    await tester.enterText(field, 'Blue orchid');
+    await tester.pumpAndSettle();
+    final controller = tester.widget<EditableText>(field).controller;
+    expect(state.draft.names.single, 'Blue orchid');
+
+    tester.view.physicalSize = const Size(390, 650);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(shortcut);
+    await tester.pumpAndSettle();
+    await tester.tap(shortcut);
+    await tester.pumpAndSettle();
+    expect(field.hitTestable(), findsOneWidget);
+    expect(tester.widget<EditableText>(field).controller, same(controller));
+
+    tester.view.physicalSize = const Size(1440, 1000);
+    await tester.pumpAndSettle();
+    expect(shortcut, findsNothing);
+    expect(tester.widget<EditableText>(field).controller, same(controller));
+    expect(controller.text, 'Blue orchid');
+  });
+
   testWidgets(
     'leaving the workbench twice keeps one task running and renders its result on return',
     (tester) async {

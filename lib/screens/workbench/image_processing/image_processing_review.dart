@@ -33,14 +33,14 @@ class _ProcessingReviewState extends State<_ProcessingReview> {
           title: l10n.ipReview,
           subtitle: state.reviewSlot == null || before == null
               ? null
-              : _resultName(l10n, before.target),
+              : processingResultName(l10n, before.target),
           maxWidth: 770,
           maxHeight: 660,
           scrollable: true,
           content: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _ProcessingMessage(l10n.ipReviewScope),
+              ProcessingMessage(l10n.ipReviewScope),
               if (slots.length > 1) ...[
                 const SizedBox(height: AppSpace.s10),
                 AppDropdown<int>(
@@ -50,7 +50,7 @@ class _ProcessingReviewState extends State<_ProcessingReview> {
                     for (final i in slots)
                       AppDropdownItem(
                         value: i,
-                        label: _resultName(l10n, (candidate[i] ?? current[i])!.target),
+                        label: processingResultName(l10n, (candidate[i] ?? current[i])!.target),
                       ),
                   ],
                   onChanged: (i) => setState(() => _selection = i),
@@ -100,7 +100,7 @@ class _ProcessingReviewState extends State<_ProcessingReview> {
                 _QualityBanner(messages: _qualityMessages(l10n, q)),
               ],
               const SizedBox(height: AppSpace.s10),
-              _ProcessingField(
+              ProcessingField(
                 value: state.correction,
                 label: l10n.ipCorrection,
                 lines: 2,
@@ -112,11 +112,11 @@ class _ProcessingReviewState extends State<_ProcessingReview> {
               ),
               if (state.busy) ...[
                 const SizedBox(height: AppSpace.s10),
-                _ProcessingProgress(state: state),
+                ProcessingProgress(state: state),
               ],
               if (state.error case final error?) ...[
                 const SizedBox(height: AppSpace.s10),
-                _ProcessingMessage(_errorLabel(l10n, error), error: true),
+                ProcessingMessage(processingErrorLabel(l10n, error), error: true),
               ],
             ],
           ),
@@ -150,7 +150,7 @@ class _ProcessingReviewState extends State<_ProcessingReview> {
                   AppButton(
                     label: l10n.ipRetryRemaining,
                     onPressed: state.sourceAvailable || state.completed == state.total
-                        ? () => _retryProcessing(context, state)
+                        ? () => retryProcessing(context, state)
                         : null,
                   ),
                 if (widget.modelId case final model?)

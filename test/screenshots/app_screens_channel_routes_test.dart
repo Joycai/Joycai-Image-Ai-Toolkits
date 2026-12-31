@@ -12,6 +12,8 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:joycai_image_ai_toolkits/l10n/app_localizations.dart';
 import 'package:joycai_image_ai_toolkits/screens/models/models_screen.dart';
+import 'package:joycai_image_ai_toolkits/screens/models/widgets/channel_edit_dialog.dart';
+import 'package:joycai_image_ai_toolkits/screens/models/widgets/channel_route_table.dart';
 import 'package:joycai_image_ai_toolkits/services/catalogue/route_switching.dart';
 import 'package:joycai_image_ai_toolkits/services/llm/model_routes.dart';
 import 'package:joycai_image_ai_toolkits/services/llm/vendors/platforms.dart';
@@ -60,32 +62,34 @@ void main() {
   }
 
   // 4c / 4g: the relay's route table.
-  for (final (String size, Brightness brightness) in const <(String, Brightness)>[
-    ('desktop', Brightness.dark),
-    ('mobile', Brightness.dark),
-  ]) {
-    testWidgets('routes channel editor @ $size ${brightness.name}', (WidgetTester tester) async {
-      await shoot(
-        tester,
-        env: env,
-        screen: AppScreen.models,
-        size: sized(size),
-        brightness: brightness,
-        suffix: 'routesChannelEdit',
-        after: (WidgetTester tester) async {
-          if (size == 'mobile') {
-            await tapText(tester, '渠道管理');
-            await tapText(tester, 'NewAPI 中转');
-          } else {
-            await tapText(tester, 'NewAPI 中转');
-            final Finder edit = findTooltip('编辑');
-            if (edit.evaluate().isEmpty) return;
-            await tester.tap(edit.first, warnIfMissed: false);
-            await settle(tester);
-          }
-        },
-      );
-    });
+  for (final size in kShotSizes) {
+    for (final brightness in Brightness.values) {
+      testWidgets('routes channel editor @ ${size.label} ${brightness.name}', (tester) async {
+        await shoot(
+          tester,
+          env: env,
+          screen: AppScreen.models,
+          size: size,
+          brightness: brightness,
+          suffix: 'routesChannelEdit',
+          after: (tester) async {
+            if (size.label == 'mobile') {
+              await tapText(tester, '渠道管理');
+              await tapText(tester, 'NewAPI 中转');
+            } else {
+              await tapText(tester, 'NewAPI 中转');
+              await tester.tap(findTooltip('编辑').first);
+              await settle(tester);
+            }
+            final dialog = tester.widget<ChannelEditDialog>(find.byType(ChannelEditDialog));
+            if (dialog.channel?.displayName != 'NewAPI 中转' ||
+                find.byType(ChannelRouteTable).evaluate().isEmpty) {
+              throw StateError('Relay route editor did not open at ${size.label}');
+            }
+          },
+        );
+      });
+    }
   }
 
   // 4d: ① on Chat, ② Responses tapped (never set up: the preview), ③ after

@@ -76,6 +76,9 @@ void main() {
       (w) => w is TextField && w.controller?.text == 'https://dashscope.aliyuncs.com/api/v1',
     );
     expect(uploadField, findsOneWidget);
+    const unsavedUrl = 'https://upload.example.test/api';
+    await tester.enterText(uploadField, unsavedUrl);
+    await tester.pump();
     await tester.ensureVisible(find.text(l10n.channelTokenPlan));
     await tester.tap(
       find.descendant(
@@ -98,7 +101,8 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(uploadField, findsOneWidget);
+    expect(find.text(unsavedUrl), findsOneWidget);
+    expect(uploadField, findsNothing);
     expect(tester.takeException(), isNull);
   });
 
