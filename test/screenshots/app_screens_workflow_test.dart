@@ -51,6 +51,18 @@ void main() {
 
   shootMatrix(() => env, const <AppScreen>[AppScreen.workflow]);
 
+  for (final size in kShotSizes.take(kShotSizes.length - 1)) {
+    testWidgets('workflow @ ${size.label} dark', (tester) async {
+      await shoot(
+        tester,
+        env: env,
+        screen: AppScreen.workflow,
+        size: size,
+        brightness: Brightness.dark,
+      );
+    });
+  }
+
   testWidgets('workflow @ desktop dark Orange accent', (WidgetTester tester) async {
     await shoot(
       tester,

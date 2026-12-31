@@ -187,6 +187,28 @@ void main() {
     expect(find.textContaining('批处理 (1)'), findsWidgets);
   });
 
+  testWidgets('mobile inspector is single-instance and reopens on the requested tab', (
+    tester,
+  ) async {
+    await pumpWorkflow(tester, const Size(390, 844));
+    final toolbar = tester.widget<WorkflowGlassToolbar>(find.byType(WorkflowGlassToolbar));
+    toolbar.onOpenBatch!();
+    toolbar.onOpenBatch!();
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet, skipOffstage: false), findsOneWidget);
+    expect(find.text('添加一行'), findsOneWidget);
+
+    Navigator.of(tester.element(find.byType(BottomSheet))).pop();
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+
+    tester.widget<WorkflowGlassToolbar>(find.byType(WorkflowGlassToolbar)).onValidationTap!();
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(find.text('尚未选择图片。'), findsWidgets);
+    expect(find.text('添加一行'), findsNothing);
+  });
+
   testWidgets('desktop canvas can select node placed past initial viewport width', (tester) async {
     await pumpWorkflow(tester, const Size(1440, 900));
     // Output Comparison is the rightmost node on starter template (x > viewport width).
