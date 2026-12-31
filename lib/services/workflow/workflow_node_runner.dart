@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
@@ -8,7 +7,6 @@ import 'package:uuid/uuid.dart';
 import '../../core/file_utils.dart';
 import '../../core/image_magic.dart';
 import '../../models/image_layer.dart';
-import '../../models/image_processing.dart';
 import '../../models/prompt.dart';
 import '../../models/workflow/workflow_node.dart';
 import '../../models/workflow/workflow_port.dart';
@@ -20,15 +18,14 @@ import '../files/directory_access_service.dart';
 import '../files/persistent_media_service.dart';
 import '../llm/generation/generation_execution_context.dart';
 import '../llm/generation/generation_profile_store.dart';
-import '../llm/generation/generation_request.dart';
 import '../llm/generation/generation_schema.dart';
-import '../llm/generation/generation_value.dart';
 import '../llm/llm_dispatcher.dart';
 import '../llm/llm_service.dart';
 import '../llm/llm_types.dart';
 import '../llm/model_routes.dart';
 import '../llm/output_spec.dart' show reportedCostOf;
 import '../media/image_processing_workspace_service.dart' as ws_ip;
+import 'workflow_image_processing.dart';
 import 'workflow_model_resolver.dart';
 import 'workflow_process_policy.dart';
 
@@ -418,27 +415,13 @@ class WorkflowNodeRunner {
 
     final contextId = 'workflow:$runId:${node.id}:$attempt';
     final outputDir = await _resolveOutputDir(outputDirectory);
-    final prefix = FileUtils.safeFilenamePrefix(
-      'workflow_${node.id}_${operation.name}',
-      fallback: 'workflow_process',
+    final schema = LLMDispatcher.generationSchemaFor(
+      channelType: routed.channelType,
+      modelId: model.modelId,
+      tag: model.tag,
+      wireProtocol: routed.wireProtocol,
+      profile: profile,
     );
-    final label = model.modelName.isNotEmpty ? model.modelName : model.modelId;
-
-    Future<File> savePng(Uint8List bytes, int slot) async {
-      final stamp = DateTime.now().millisecondsSinceEpoch;
-      final ext = imageExtensionFromBytes(bytes);
-      final name = '${prefix}_${stamp}_${slot}_${_uuid.v4().substring(0, 6)}$ext';
-      final preferred = p.join(outputDir, name);
-      final saved = await _media.saveResult(
-        bytes,
-        preferred,
-        allowFallback: Platform.isMacOS || Platform.isIOS,
-      );
-      onImageSaved(saved);
-      onLog('Saved processed image: ${saved.path}');
-      return saved;
-    }
-
     final usesNb3 = WorkflowProcessPolicy.imageProcessUsesNb3Workspace(
       model: model,
       channel: channel,
@@ -446,11 +429,8 @@ class WorkflowNodeRunner {
       generationProfile: profile,
     );
 
+    final WorkflowProcessedImages result;
     if (usesNb3) {
-      final source = await _imageProcessing.loadSource(sourceImagePath);
-      final size = node.processImageSize == '1K'
-          ? ImageProcessingSize.s1k
-          : ImageProcessingSize.s2k;
       final config = LLMModelConfig(
         modelId: model.modelId,
         id: model.id,
@@ -463,155 +443,53 @@ class WorkflowNodeRunner {
         faceBases: routed.faceBases,
         generationProfile: profile,
       );
-      final dispatcher = LLMDispatcher();
-      final schema = LLMDispatcher.generationSchemaFor(
-        channelType: routed.channelType,
-        modelId: model.modelId,
-        tag: model.tag,
-        wireProtocol: routed.wireProtocol,
-        profile: profile,
+      result = await processWorkspaceImages(
+        service: _imageProcessing,
+        node: node,
+        sourceImagePath: sourceImagePath,
+        instruction: instruction,
+        contextId: contextId,
+        isCancelled: isCancelled,
+        config: config,
+        schema: schema,
       );
-      final intent = GenerationRequest(
-        prompt: '',
-        operation: GenerationOperation.editImage,
-        values: {
-          'outputFormat': const GenerationValue(GenerationValueKind.choice, 'png'),
-          'imageSize': GenerationValue(GenerationValueKind.choice, size.apiValue),
-        },
-        media: [GenerationMedia(GenerationMediaRole.source, source.path)],
-        modelId: model.modelId,
-        modelRowId: model.id!,
-        channelRowId: channel.id!,
-        channelType: routed.channelType,
-        protocolId: schema.protocol?.id,
-        profileId: schema.profileId,
+    } else {
+      final response = await _requestNativeImages(
+        node: node,
+        modelId: model.id!,
+        sourceImagePath: sourceImagePath,
+        instruction: instruction,
+        contextId: contextId,
+        isCancelled: isCancelled,
+        schema: schema,
       );
-      final routeDigest = dispatcher.imageProcessingRouteDigest(config);
-
-      final List<ImageProcessingTarget> targets;
-      final String correction;
-      if (operation == WorkflowImageProcessOperation.cutout) {
-        final subject = node.processSubject.trim().isNotEmpty
-            ? node.processSubject.trim()
-            : (instruction.trim().isNotEmpty ? instruction.trim() : 'the main subject');
-        targets = [ImageProcessingTarget(slot: 0, subject: subject)];
-        correction = node.processCorrection.trim();
-      } else if (operation == WorkflowImageProcessOperation.segment) {
-        final subjects = WorkflowProcessPolicy.parseProcessSubjects(
-          node.processSubjects,
-          instruction,
-        );
-        if (subjects.length < 2 || subjects.length > 8) {
-          throw StateError('Segmentation requires between 2 and 8 subjects.');
-        }
-        targets = [
-          for (var i = 0; i < subjects.length; i++)
-            ImageProcessingTarget(slot: i, subject: subjects[i]),
-        ];
-        correction = node.processCorrection.trim();
-      } else {
-        final subjects = WorkflowProcessPolicy.parseProcessSubjects(
-          node.processSubjects,
-          instruction,
-        );
-        if (subjects.length < 3 || subjects.length > 6) {
-          throw StateError('Layer decomposition requires between 3 and 6 subjects.');
-        }
-        targets = [
-          ImageProcessingTarget(
-            slot: 0,
-            subject: 'background',
-            isBackground: true,
-            removeSubjects: subjects,
-          ),
-          for (var i = 0; i < subjects.length; i++)
-            ImageProcessingTarget(slot: i + 1, subject: subjects[i]),
-        ];
-        correction = node.processCorrection.trim();
-      }
-
-      final outputs = List<Uint8List?>.filled(targets.length, null);
-      final workerCount = targets.length > 1 ? math.min(2, targets.length) : 1;
-      var cursor = 0;
-      Object? fatalError;
-
-      Future<void> worker() async {
-        while (cursor < targets.length) {
-          if (isCancelled()) throw const LLMCancelled();
-          if (fatalError != null) return;
-          final index = cursor++;
-          final target = targets[index];
-          try {
-            final png = await _imageProcessing.process(
-              source: source,
-              target: target,
-              modelId: model.id!,
-              cancelled: () => isCancelled() || fatalError != null,
-              correction: correction,
-              imageSize: size,
-              execution: (
-                intent: intent,
-                routeDigest: routeDigest,
-                taskId: contextId,
-                usageRowId: '$contextId:s${target.slot}',
-              ),
-            );
-            outputs[index] = png;
-          } on LLMCancelled {
-            if (fatalError != null) return;
-            rethrow;
-          } on Object catch (e) {
-            fatalError ??= e;
-            rethrow;
-          }
-        }
-      }
-
-      await Future.wait(List.generate(workerCount, (_) => worker()));
       if (isCancelled()) throw const LLMCancelled();
-
-      final savedPaths = <String>[];
-      final itemLabels = <String>[];
-      String? layerSetId;
-      if (operation == WorkflowImageProcessOperation.layers) {
-        layerSetId = 'wf_${runId}_${node.id}_$attempt';
-      }
-      final layerRepo = ImageLayerRepository(db: _db);
-      for (var i = 0; i < targets.length; i++) {
-        if (isCancelled()) throw const LLMCancelled();
-        final bytes = outputs[i];
-        if (bytes == null) continue;
-        final target = targets[i];
-        final saved = await savePng(bytes, target.slot);
-        savedPaths.add(saved.path);
-        itemLabels.add(target.isBackground ? 'background' : target.subject);
-        if (layerSetId != null) {
-          try {
-            await layerRepo.save(
-              ImageLayer(
-                path: saved.path,
-                setId: layerSetId,
-                zIndex: target.slot,
-                name: target.isBackground ? 'background' : target.subject,
-              ),
-            );
-          } catch (e) {
-            onLog('Warning: could not record workflow layer ${target.slot}: $e');
-          }
-        }
-      }
-
-      if (savedPaths.isEmpty) {
-        throw StateError('Image processing node "${node.title}" produced no images.');
-      }
-      return WorkflowImageResult(
-        imagePaths: savedPaths,
-        modelLabel: label,
-        layerSetId: layerSetId,
-        itemLabels: itemLabels,
-      );
+      result = WorkflowProcessedImages.fromNative(response);
     }
+    return _saveProcessedImages(
+      result: result,
+      node: node,
+      modelLabel: model.modelName.isNotEmpty ? model.modelName : model.modelId,
+      layerSetId: operation == WorkflowImageProcessOperation.layers && result.hasLayers
+          ? 'wf_${runId}_${node.id}_$attempt'
+          : null,
+      outputDir: outputDir,
+      isCancelled: isCancelled,
+      onImageSaved: onImageSaved,
+      onLog: onLog,
+    );
+  }
 
+  Future<LLMResponse> _requestNativeImages({
+    required WorkflowNode node,
+    required int modelId,
+    required String sourceImagePath,
+    required String instruction,
+    required String contextId,
+    required bool Function() isCancelled,
+    required GenerationSchema schema,
+  }) {
+    final operation = node.processOperation;
     // Native `imageTask` path: `upscale`, Seedream `transparent`, Seedream `layers`.
     final taskKey = switch (operation) {
       WorkflowImageProcessOperation.upscale => 'upscale',
@@ -621,13 +499,6 @@ class WorkflowNodeRunner {
         'Segmentation is only supported on NB3 workspace routes.',
       ),
     };
-    final schema = LLMDispatcher.generationSchemaFor(
-      channelType: routed.channelType,
-      modelId: model.modelId,
-      tag: model.tag,
-      wireProtocol: routed.wireProtocol,
-      profile: profile,
-    );
     final options = <String, dynamic>{
       'imageTask': taskKey,
       'imageSize': node.processImageSize,
@@ -647,8 +518,8 @@ class WorkflowNodeRunner {
     ];
     final prompt = promptParts.join('\n');
     final llm = LLMService(database: _db);
-    final response = await llm.request(
-      modelIdentifier: model.id!,
+    return llm.request(
+      modelIdentifier: modelId,
       messages: [
         LLMMessage(
           role: LLMRole.user,
@@ -661,23 +532,48 @@ class WorkflowNodeRunner {
       useStream: false,
       isCancelled: isCancelled,
     );
-    if (isCancelled()) throw const LLMCancelled();
+  }
+
+  Future<WorkflowImageResult> _saveProcessedImages({
+    required WorkflowProcessedImages result,
+    required WorkflowNode node,
+    required String modelLabel,
+    required String? layerSetId,
+    required String outputDir,
+    required bool Function() isCancelled,
+    required void Function(File file) onImageSaved,
+    required void Function(String message) onLog,
+  }) async {
+    final prefix = FileUtils.safeFilenamePrefix(
+      'workflow_${node.id}_${node.processOperation.name}',
+      fallback: 'workflow_process',
+    );
+
+    Future<File> savePng(Uint8List bytes, int slot) async {
+      final stamp = DateTime.now().millisecondsSinceEpoch;
+      final ext = imageExtensionFromBytes(bytes);
+      final name = '${prefix}_${stamp}_${slot}_${_uuid.v4().substring(0, 6)}$ext';
+      final preferred = p.join(outputDir, name);
+      final saved = await _media.saveResult(
+        bytes,
+        preferred,
+        allowFallback: Platform.isMacOS || Platform.isIOS,
+      );
+      onImageSaved(saved);
+      onLog('Saved processed image: ${saved.path}');
+      return saved;
+    }
 
     final savedPaths = <String>[];
     final itemLabels = <String>[];
-    String? layerSetId;
-    if (operation == WorkflowImageProcessOperation.layers && response.imageLayers.isNotEmpty) {
-      layerSetId = 'wf_${runId}_${node.id}_$attempt';
-    }
     final layerRepo = ImageLayerRepository(db: _db);
-    for (var i = 0; i < response.generatedImages.length; i++) {
+    for (final image in result.images) {
       if (isCancelled()) throw const LLMCancelled();
-      final bytes = response.generatedImages[i];
-      if (imageMimeFromBytes(bytes) == null) continue;
-      final saved = await savePng(bytes, i);
+      if (image == null) continue;
+      final saved = await savePng(image.bytes, image.slot);
       savedPaths.add(saved.path);
-      final meta = i < response.imageLayers.length ? response.imageLayers[i] : null;
-      itemLabels.add(meta?.name ?? '');
+      itemLabels.add(image.label);
+      final meta = image.layer;
       if (layerSetId != null && meta != null) {
         try {
           await layerRepo.save(
@@ -696,13 +592,12 @@ class WorkflowNodeRunner {
       }
     }
     if (savedPaths.isEmpty) {
-      throw StateError('Image processing node "${node.title}" returned no valid images.');
+      throw StateError('Image processing node "${node.title}" ${result.emptyReason}.');
     }
-    final reportedCost = response.metadata.isNotEmpty ? reportedCostOf(response.metadata) : null;
     return WorkflowImageResult(
       imagePaths: savedPaths,
-      modelLabel: label,
-      reportedCost: reportedCost,
+      modelLabel: modelLabel,
+      reportedCost: result.reportedCost,
       layerSetId: layerSetId,
       itemLabels: itemLabels,
     );

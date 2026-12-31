@@ -178,6 +178,48 @@ void main() {
   });
 
   group('end-of-stream integrity', () {
+    test('a usage-only tail preserves the normalized and raw finish reason', () async {
+      sseLines = [
+        'data: relay-noise',
+        'data: {"choices":[{"delta":{"content":"partial"},"finish_reason":"sensitive"}]}',
+        'data: {"choices":[],"usage":{"prompt_tokens":12,"prompt_cache_hit_tokens":7}}',
+        'data: [DONE]',
+      ];
+
+      final chunks = await run();
+      expect(chunks, hasLength(3));
+      expect(chunks.first.textPart, 'partial');
+      final metadata = chunks[1].metadata!;
+      expect(metadata['finish_reason'], 'content_filter');
+      expect(metadata['finish_reason_raw'], 'sensitive');
+      expect(metadata['prompt_tokens'], 12);
+      expect(metadata['prompt_tokens_details'], {'cached_tokens': 7});
+      expect(chunks.last.isDone, isTrue);
+    });
+
+    test('a late envelope error suppresses pending tools and final metadata', () async {
+      sseLines = [
+        'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1",'
+            '"function":{"name":"submit_prompt","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}',
+        'data: {"error":{"message":"late failure"}}',
+      ];
+
+      final seen = <LLMResponseChunk>[];
+      await expectLater(
+        OpenAIChatProtocol()
+            .generateStream(target(), [LLMMessage(role: LLMRole.user, content: 'hi')])
+            .forEach(seen.add),
+        throwsA(
+          isA<LLMApiException>().having((e) => e.message, 'message', contains('late failure')),
+        ),
+      );
+      expect(seen, hasLength(1));
+      expect(seen.single.toolArgumentChars, 2);
+      expect(seen.single.toolCallPart, isNull);
+      expect(seen.single.metadata, isNull);
+      expect(seen.single.isDone, isFalse);
+    });
+
     test('a finish reason reaches metadata even when no usage was sent', () async {
       // llama.cpp, LM Studio and many relays send no usage block; the
       // metadata chunk used to be gated on usage alone, so `length` never
