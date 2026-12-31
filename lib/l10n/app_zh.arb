@@ -2401,7 +2401,7 @@
   "shortcutGridExtend": "扩展项目选区",
   "shortcutGridFocus": "仅移动项目焦点",
   "shortcutGridToggle": "切换焦点项目的选择状态",
-  "shortcutNavigateToDestination": "切到第 1…8 个页面",
+  "shortcutNavigateToDestination": "切到第 1…9 个页面",
   "shortcutShowShortcutPanel": "快捷键面板",
   "shortcutOpenSettings": "设置",
   "shortcutFocusSearch": "搜索文件",
@@ -2430,6 +2430,15 @@
   "shortcutsPaneGrid": "文件网格",
   "shortcutsPaneGallery": "画廊",
   "shortcutsPaneStaging": "暂存栏",
+  "shortcutsPaneCanvas": "流程画布",
+  "shortcutWorkflowRun": "运行流程",
+  "shortcutWorkflowSave": "保存流程",
+  "shortcutWorkflowFitView": "适配画布",
+  "shortcutWorkflowAutoLayout": "自动整理节点",
+  "shortcutWorkflowUndo": "撤销流程编辑",
+  "shortcutWorkflowRedo": "重做流程编辑",
+  "shortcutWorkflowDeleteSelection": "删除选中节点或连线",
+  "shortcutWorkflowClearSelection": "取消选中或放弃连线",
   "shortcutsActiveRegion": "活动区：{region}",
   "@shortcutsActiveRegion": {
     "placeholders": {
@@ -4297,5 +4306,228 @@
         "type": "int"
       }
     }
-  }
+  },
+  "workflow": "流程",
+  "workflowUnsaved": "未保存",
+  "workflowSave": "保存",
+  "workflowSaved": "流程已保存",
+  "workflowRun": "运行流程",
+  "workflowForceRerun": "强制全量重跑",
+  "workflowCancel": "取消",
+  "workflowContinue": "确认并继续下游",
+  "workflowResume": "继续",
+  "workflowRetryNode": "重试此节点",
+  "workflowRunNodeOnly": "仅重跑此节点",
+  "workflowRunDownstream": "从此节点向下运行",
+  "workflowDeleteNode": "删除节点",
+  "workflowDeleteEdge": "断开连线",
+  "workflowAutoLayout": "自动整理",
+  "workflowFitView": "适配画布",
+  "workflowMinimap": "小地图",
+  "workflowUndo": "撤销",
+  "workflowRedo": "重做",
+  "workflowExportJson": "导出 JSON",
+  "workflowImportJson": "导入 JSON",
+  "workflowExportedNotice": "脱敏流程 JSON 已复制到剪贴板",
+  "workflowImportedNotice": "流程已导入",
+  "workflowImportFailed": "导入流程失败：{error}",
+  "@workflowImportFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "workflowTabNodes": "节点",
+  "workflowTabAssets": "素材",
+  "workflowTabTemplates": "模板",
+  "workflowSavedWorkflows": "已保存流程",
+  "workflowNewFromTemplate": "从模板新建",
+  "workflowTemplateCosplay": "Cosplay 双图合成",
+  "workflowTemplateCosplayDesc": "角色图 + 服装图 -> LLM 提示词审核 -> 双模型并行生图 -> 对比输出。",
+  "workflowTemplateBenchmark": "多模型对比测试",
+  "workflowTemplateBenchmarkDesc": "一段指令 -> LLM 提示词 -> 多模型并行出图对比。",
+  "workflowTemplateBlank": "空白流程",
+  "workflowTemplateBlankDesc": "从空白 DAG 画布开始编排。",
+  "workflowEmptyTitle": "画布为空",
+  "workflowEmptyDesc": "从左侧添加节点，或载入内置模板。",
+  "workflowNodeImageInput": "图片输入",
+  "workflowNodeTextInput": "任务提示词",
+  "workflowNodeLlmPrompt": "LLM 提示词生成",
+  "workflowNodeImageGenerate": "图片生成",
+  "workflowNodeOutputPreview": "结果输出",
+  "workflowPortImage": "图片",
+  "workflowPortImageList": "图片组",
+  "workflowPortText": "文本",
+  "workflowPortVideo": "视频",
+  "workflowPortAudio": "音频",
+  "workflowPortIncompatible": "端口类型不匹配",
+  "workflowPortCycleError": "禁止循环连线",
+  "workflowPortConnected": "已连接",
+  "workflowBindUpstream": "添加上游输入",
+  "workflowNoUpstreamCandidates": "无兼容上游节点",
+  "workflowUpstreamBindings": "上游输入绑定",
+  "workflowStatusIdle": "待机",
+  "workflowStatusQueued": "排队中",
+  "workflowStatusRunning": "运行中",
+  "workflowStatusPausedForReview": "待审核",
+  "workflowStatusCached": "已缓存 · 0ms",
+  "workflowStatusCompleted": "已完成",
+  "workflowStatusFailed": "失败",
+  "workflowStatusCancelled": "已取消",
+  "workflowDirtyBadge": "待更新",
+  "workflowPickImage": "选择图片",
+  "workflowUseFromGallery": "画廊素材",
+  "workflowRoleLabel": "角色标签",
+  "workflowRoleCharacter": "角色本体",
+  "workflowRoleCostume": "服装/场景",
+  "workflowInstruction": "指令内容",
+  "workflowLoadFromLibrary": "从提示词库载入",
+  "workflowLlmMode": "执行模式",
+  "workflowLlmModeDirect": "单次直出",
+  "workflowLlmModeAgent": "助手代理",
+  "workflowSystemPrompt": "系统提示词",
+  "workflowUseKnowledgeBase": "启用知识库",
+  "workflowPauseForReview": "生成后暂停审核",
+  "workflowPauseBanner": "已暂停，确认提示词后继续执行下游生图。",
+  "workflowLockOverride": "锁定人工覆写",
+  "workflowGeneratedPrompt": "生成后提示词",
+  "workflowModel": "模型",
+  "workflowNoModelsHint": "尚未配置可用模型。",
+  "workflowGoToModels": "前往模型页",
+  "workflowStreaming": "流式输出",
+  "workflowAlias": "显示别名",
+  "workflowAutoSaveGallery": "自动回流画廊",
+  "workflowCompareSideBySide": "在工作台并排对比",
+  "workflowOpenFolder": "打开目录",
+  "workflowPreviewResult": "预览",
+  "workflowOverview": "流程概览",
+  "workflowValidation": "校验结果",
+  "workflowValidationOk": "流程校验通过，可运行",
+  "workflowValidationCount": "{count} 项提示",
+  "@workflowValidationCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workflowRunHistory": "运行历史",
+  "workflowNoRunsYet": "暂无运行记录。",
+  "workflowNodesCount": "{count} 个节点",
+  "@workflowNodesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workflowEdgesCount": "{count} 条连线",
+  "@workflowEdgesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workflowPipelineView": "流水线",
+  "workflowCanvasView": "画布",
+  "workflowWaveLabel": "第 {step} 步",
+  "@workflowWaveLabel": {
+    "placeholders": {
+      "step": {
+        "type": "int"
+      }
+    }
+  },
+  "workflowNodeTitleLabel": "节点标题",
+  "workflowNameLabel": "流程名称",
+  "workflowDeleteConfirmTitle": "删除此流程？",
+  "workflowDeleteConfirmBody": "将同时删除该流程的运行历史。",
+  "workflowIssueEmpty": "当前流程没有节点。",
+  "workflowIssueCycle": "检测到循环依赖。",
+  "workflowIssueDangling": "存在失效连线。",
+  "workflowIssueIncompatible": "端口类型不兼容。",
+  "workflowIssueMissingPort": "缺少必填输入连线。",
+  "workflowIssueMissingImage": "尚未选择图片。",
+  "workflowIssueMissingText": "尚未填写任务提示词。",
+  "workflowIssueMissingModel": "未配置模型。",
+  "workflowIssueMissingChannel": "未找到对应渠道。",
+  "workflowIssueMissingRoute": "当前线路不可用。",
+  "workflowPausedForReview": "待审核",
+  "workflowOpenInCanvas": "在流程画布中打开",
+  "workflowNodesProgress": "{done}/{total} 节点",
+  "@workflowNodesProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "workflowDefaultCosplayInstruction": "将图 1 的角色人物融入图 2 的服装与场景光影中，保持面部特征一致、自然肤质与真实织物纹理。",
+  "workflowDefaultBenchmarkInstruction": "暖色调黄昏逆光下的电影感人像，浅景深与细腻胶片颗粒。",
+  "workflowNodeImageMux": "图片整理",
+  "workflowNodeImageProcess": "图像处理",
+  "workflowTemplateCosplayProcess": "Cosplay 合成 + 抠图精修",
+  "workflowTemplateCosplayProcessDesc": "图片整理 -> LLM 审核 -> 生图 -> 抠图/放大 -> 对比输出。",
+  "workflowMuxRoleNotes": "参考图角色说明",
+  "workflowMuxRoleNoteHint": "例如：角色本体 / 服装参考",
+  "workflowMuxEmptyHint": "请连入一张或多张图片以整理顺序与角色说明。",
+  "workflowMuxImagesCount": "{count} 张图片",
+  "@workflowMuxImagesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workflowProcessOperation": "处理操作",
+  "workflowProcessOpCutout": "抠图",
+  "workflowProcessOpUpscale": "放大",
+  "workflowProcessOpSegment": "分割",
+  "workflowProcessOpLayers": "拆层",
+  "workflowProcessSize": "输出尺寸",
+  "workflowProcessSubject": "主体说明（可选）",
+  "workflowProcessSubjectHint": "例如：画面中的角色人物",
+  "workflowProcessSubjects": "主体列表（每行一个）",
+  "workflowProcessSubjectsHint": "分割需 2–8 个，NB3 拆层需 3–6 个",
+  "workflowProcessCorrection": "补充修整（可选）",
+  "workflowProcessCorrectionHint": "针对边缘、发丝或光影的额外说明",
+  "workflowOpenLayerCanvas": "在图层画布打开",
+  "workflowNoProcessModelsHint": "当前渠道没有支持该操作的模型。",
+  "workflowIssueUnsupportedOperation": "所选模型在当前线路上不支持该操作。",
+  "workflowIssueInvalidProcessSubjects": "主体数量不符合要求（分割 2–8 个，NB3 拆层 3–6 个）。",
+  "workflowBatchTab": "批处理",
+  "workflowBatchVariables": "变量节点",
+  "workflowBatchNoVariableNodes": "请先添加图片输入或任务提示词节点。",
+  "workflowBatchAddRow": "添加一行",
+  "workflowBatchAddImages": "批量添加图片",
+  "workflowBatchRowLabel": "行名称",
+  "workflowBatchSkipPause": "批处理时自动跳过 LLM 审核暂停",
+  "workflowBatchRunCount": "运行批处理 ({count})",
+  "@workflowBatchRunCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workflowBatchEmptyHint": "添加多组变量（如多套服装图或提示词），一次排队批量运行。",
+  "workflowBatchProgress": "批处理 {done}/{total}",
+  "@workflowBatchProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "workflowBatchResults": "批处理结果",
+  "workflowBatchRowFailed": "失败",
+  "workflowBatchUseDefault": "使用节点默认值"
 }

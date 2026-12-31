@@ -55,6 +55,7 @@ class KeyboardSection extends StatelessWidget {
   String _screenCaption(AppLocalizations l10n, ShortcutScreen screen) => switch (screen) {
     ShortcutScreen.fileBrowser => l10n.fileBrowser,
     ShortcutScreen.workbench => l10n.workbench,
+    ShortcutScreen.workflow => l10n.workflow,
   };
 }
 

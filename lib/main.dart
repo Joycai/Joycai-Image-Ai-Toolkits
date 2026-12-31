@@ -31,6 +31,7 @@ import 'screens/wizard/credential_recovery_screen.dart';
 import 'screens/wizard/installation_migration_screen.dart';
 import 'screens/wizard/setup_wizard.dart';
 import 'screens/workbench/workbench_screen.dart';
+import 'screens/workflow/workflow_screen.dart';
 import 'services/db/database_service.dart';
 import 'services/files/directory_access_service.dart';
 import 'services/files/installation_migration_service.dart';
@@ -219,6 +220,7 @@ void main() async {
         ChangeNotifierProvider.value(value: appState),
         ChangeNotifierProvider<TaskQueueService>.value(value: appState.taskQueue),
         ChangeNotifierProvider.value(value: appState.workbenchUIState),
+        ChangeNotifierProvider.value(value: appState.workflowState),
         ChangeNotifierProvider.value(value: appState.taskListState),
         ChangeNotifierProvider.value(value: appState.modelListState),
         ChangeNotifierProvider.value(value: appState.fileBrowserState),
@@ -477,6 +479,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   ShortcutScreen? _shortcutScreen(AppState appState) =>
       switch (AppDestination.values[appState.activeScreenIndex]) {
         AppDestination.workbench => ShortcutScreen.workbench,
+        AppDestination.workflow => ShortcutScreen.workflow,
         AppDestination.fileBrowser => ShortcutScreen.fileBrowser,
         _ => null,
       };
@@ -499,6 +502,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
   static Widget _screenFor(AppDestination destination) => switch (destination) {
     AppDestination.workbench => const WorkbenchScreen(),
+    AppDestination.workflow => const WorkflowScreen(),
     AppDestination.fileBrowser => const FileBrowserScreen(),
     AppDestination.tasks => const TaskQueueScreen(),
     AppDestination.downloader => const ImageDownloaderScreen(),

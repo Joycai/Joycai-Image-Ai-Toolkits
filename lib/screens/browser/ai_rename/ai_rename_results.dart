@@ -251,7 +251,10 @@ extension _ResultsArea on _AiRenameDialogState {
                   icon: Icons.tune,
                   onPressed: () {
                     Navigator.pop(context);
-                    Provider.of<AppState>(context, listen: false).navigateToScreen(6);
+                    Provider.of<AppState>(
+                      context,
+                      listen: false,
+                    ).navigateToScreen(AppDestination.models.index);
                   },
                 ),
               ),

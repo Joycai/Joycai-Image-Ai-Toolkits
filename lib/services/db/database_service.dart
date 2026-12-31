@@ -17,6 +17,8 @@ import '../../models/tag.dart';
 import '../../models/task_item.dart';
 import '../../models/token_usage.dart';
 import '../../models/usage_checkpoint.dart';
+import '../../models/workflow/workflow_graph.dart';
+import '../../models/workflow/workflow_run.dart';
 import '../llm/channel_routes.dart';
 import '../llm/channel_upload_config.dart';
 import '../security/credential_protection.dart';
@@ -27,6 +29,7 @@ import 'repositories/model_repository.dart';
 import 'repositories/prompt_repository.dart';
 import 'repositories/task_repository.dart';
 import 'repositories/usage_repository.dart';
+import 'repositories/workflow_repository.dart';
 
 /// Why a backup file was rejected before any data was touched.
 enum BackupFormatError {
@@ -195,7 +198,7 @@ class DatabaseService {
 
   /// Schema version of this build. Also stamped into full backups so a file
   /// from a newer app can be rejected instead of failing mid-restore.
-  static const int dbVersion = 57;
+  static const int dbVersion = 58;
 
   /// A separate durable spool, alongside this database. Injected in-memory
   /// databases never touch the user's filesystem.
@@ -274,6 +277,7 @@ class DatabaseService {
   late final UsageRepository _usage = UsageRepository(db: this);
   late final CookieRepository _cookies = CookieRepository(db: this);
   late final ImageLayerRepository _layers = ImageLayerRepository(db: this);
+  late final WorkflowRepository _workflows = WorkflowRepository(db: this);
 
   /// Called on every read of [database], before anything is opened or awaited.
   ///
@@ -466,6 +470,22 @@ class DatabaseService {
   Future<void> cleanupStuckTasks() => _tasks.cleanupStuckTasks();
   Future<List<double>> getTaskDurations(int modelDbId, int limit) =>
       _tasks.getTaskDurations(modelDbId, limit);
+
+  // Workflow Methods
+  Future<List<WorkflowDocument>> getWorkflows() => _workflows.getWorkflows();
+  Future<WorkflowDocument?> getWorkflow(String id) => _workflows.getWorkflow(id);
+  Future<void> saveWorkflow(WorkflowDocument doc) => _workflows.saveWorkflow(doc);
+  Future<void> updateWorkflow(WorkflowDocument doc) => _workflows.updateWorkflow(doc);
+  Future<void> updateWorkflowOrder(List<String> orderedIds) =>
+      _workflows.updateWorkflowOrder(orderedIds);
+  Future<void> deleteWorkflow(String id) => _workflows.deleteWorkflow(id);
+  Future<void> saveWorkflowRun(WorkflowRunDocument run) => _workflows.saveWorkflowRun(run);
+  Future<WorkflowRunDocument?> getWorkflowRun(String runId) => _workflows.getWorkflowRun(runId);
+  Future<List<WorkflowRunDocument>> getWorkflowRuns(String workflowId, {int limit = 20}) =>
+      _workflows.getWorkflowRuns(workflowId, limit: limit);
+  Future<WorkflowRunDocument?> getLatestWorkflowRun(String workflowId) =>
+      _workflows.getLatestWorkflowRun(workflowId);
+  Future<void> deleteWorkflowRun(String runId) => _workflows.deleteWorkflowRun(runId);
 
   // Token Usage Methods
   Future<void> recordTokenUsage(TokenUsage usage) => _usage.recordTokenUsage(usage);

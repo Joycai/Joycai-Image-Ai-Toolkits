@@ -18,7 +18,13 @@ enum UiPanel {
 
   /// Workbench's right-hand tool column. (The left one is `AppState.sidebarWidth`,
   /// which the state layer already owns under the `sidebar_width` key.)
-  workbenchRightPanel('workbench_right_panel_width');
+  workbenchRightPanel('workbench_right_panel_width'),
+
+  /// Workflow canvas's left node/asset/template sidebar.
+  workflowLeftPanel('workflow_left_panel_width'),
+
+  /// Workflow canvas's right inspector panel.
+  workflowRightPanel('workflow_right_panel_width');
 
   const UiPanel(this.settingKey);
 

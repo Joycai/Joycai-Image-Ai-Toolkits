@@ -4591,7 +4591,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get shortcutGridToggle => 'フォーカス項目の選択を切り替え';
 
   @override
-  String get shortcutNavigateToDestination => '1〜8 番目のページへ';
+  String get shortcutNavigateToDestination => '1〜9 番目のページへ';
 
   @override
   String get shortcutShowShortcutPanel => 'キーボードショートカット';
@@ -4676,6 +4676,33 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get shortcutsPaneStaging => 'ステージング';
+
+  @override
+  String get shortcutsPaneCanvas => 'キャンバス';
+
+  @override
+  String get shortcutWorkflowRun => 'ワークフローを実行';
+
+  @override
+  String get shortcutWorkflowSave => 'ワークフローを保存';
+
+  @override
+  String get shortcutWorkflowFitView => '全体を表示';
+
+  @override
+  String get shortcutWorkflowAutoLayout => 'ノードを自動整列';
+
+  @override
+  String get shortcutWorkflowUndo => '編集を元に戻す';
+
+  @override
+  String get shortcutWorkflowRedo => '編集をやり直す';
+
+  @override
+  String get shortcutWorkflowDeleteSelection => '選択ノードまたは接続を削除';
+
+  @override
+  String get shortcutWorkflowClearSelection => '選択解除または接続キャンセル';
 
   @override
   String shortcutsActiveRegion(String region) {
@@ -7642,4 +7669,484 @@ class AppLocalizationsJa extends AppLocalizations {
   String ipRequestCountHint(int count) {
     return '合計 $count 回のモデルリクエストを順番に送信します。';
   }
+
+  @override
+  String get workflow => 'ワークフロー';
+
+  @override
+  String get workflowUnsaved => '未保存';
+
+  @override
+  String get workflowSave => '保存';
+
+  @override
+  String get workflowSaved => 'ワークフローを保存しました';
+
+  @override
+  String get workflowRun => '実行';
+
+  @override
+  String get workflowForceRerun => '全体を強制再実行';
+
+  @override
+  String get workflowCancel => 'キャンセル';
+
+  @override
+  String get workflowContinue => '確認して続行';
+
+  @override
+  String get workflowResume => '再開';
+
+  @override
+  String get workflowRetryNode => 'ノードを再試行';
+
+  @override
+  String get workflowRunNodeOnly => 'このノードのみ実行';
+
+  @override
+  String get workflowRunDownstream => '下流を実行';
+
+  @override
+  String get workflowDeleteNode => 'ノードを削除';
+
+  @override
+  String get workflowDeleteEdge => '接続を解除';
+
+  @override
+  String get workflowAutoLayout => '自動整列';
+
+  @override
+  String get workflowFitView => '全体を表示';
+
+  @override
+  String get workflowMinimap => 'ミニマップ';
+
+  @override
+  String get workflowUndo => '元に戻す';
+
+  @override
+  String get workflowRedo => 'やり直す';
+
+  @override
+  String get workflowExportJson => 'JSON をエクスポート';
+
+  @override
+  String get workflowImportJson => 'JSON をインポート';
+
+  @override
+  String get workflowExportedNotice => 'サニタイズ済み JSON をコピーしました';
+
+  @override
+  String get workflowImportedNotice => 'ワークフローをインポートしました';
+
+  @override
+  String workflowImportFailed(String error) {
+    return 'インポートに失敗しました: $error';
+  }
+
+  @override
+  String get workflowTabNodes => 'ノード';
+
+  @override
+  String get workflowTabAssets => '素材';
+
+  @override
+  String get workflowTabTemplates => 'テンプレート';
+
+  @override
+  String get workflowSavedWorkflows => '保存済みフロー';
+
+  @override
+  String get workflowNewFromTemplate => 'テンプレートから作成';
+
+  @override
+  String get workflowTemplateCosplay => 'コスプレ 2画像合成';
+
+  @override
+  String get workflowTemplateCosplayDesc => '人物 + 衣装参照 -> LLM 確認 -> 複数モデル並列生成 -> 比較。';
+
+  @override
+  String get workflowTemplateBenchmark => '複数モデル比較';
+
+  @override
+  String get workflowTemplateBenchmarkDesc => '1つの指示 -> LLM プロンプト -> 並列モデル生成比較。';
+
+  @override
+  String get workflowTemplateBlank => '空のワークフロー';
+
+  @override
+  String get workflowTemplateBlankDesc => '空の DAG キャンバスから開始します。';
+
+  @override
+  String get workflowEmptyTitle => 'ノードがありません';
+
+  @override
+  String get workflowEmptyDesc => '左のパネルからノードを追加するかテンプレートを読み込んでください。';
+
+  @override
+  String get workflowNodeImageInput => '画像入力';
+
+  @override
+  String get workflowNodeTextInput => '指示テキスト';
+
+  @override
+  String get workflowNodeLlmPrompt => 'LLM プロンプト生成';
+
+  @override
+  String get workflowNodeImageGenerate => '画像生成';
+
+  @override
+  String get workflowNodeOutputPreview => '結果プレビュー';
+
+  @override
+  String get workflowPortImage => '画像';
+
+  @override
+  String get workflowPortImageList => '画像リスト';
+
+  @override
+  String get workflowPortText => 'テキスト';
+
+  @override
+  String get workflowPortVideo => '動画';
+
+  @override
+  String get workflowPortAudio => '音声';
+
+  @override
+  String get workflowPortIncompatible => 'ポート種別が一致しません';
+
+  @override
+  String get workflowPortCycleError => '循環接続はできません';
+
+  @override
+  String get workflowPortConnected => '接続済み';
+
+  @override
+  String get workflowBindUpstream => '上流入力を追加';
+
+  @override
+  String get workflowNoUpstreamCandidates => '互換する上流ノードがありません';
+
+  @override
+  String get workflowUpstreamBindings => '上流入力バインド';
+
+  @override
+  String get workflowStatusIdle => '待機';
+
+  @override
+  String get workflowStatusQueued => 'キュー中';
+
+  @override
+  String get workflowStatusRunning => '実行中';
+
+  @override
+  String get workflowStatusPausedForReview => '確認待ち';
+
+  @override
+  String get workflowStatusCached => 'キャッシュ · 0ms';
+
+  @override
+  String get workflowStatusCompleted => '完了';
+
+  @override
+  String get workflowStatusFailed => '失敗';
+
+  @override
+  String get workflowStatusCancelled => 'キャンセル';
+
+  @override
+  String get workflowDirtyBadge => '要更新';
+
+  @override
+  String get workflowPickImage => '画像を選択';
+
+  @override
+  String get workflowUseFromGallery => 'ギャラリー素材';
+
+  @override
+  String get workflowRoleLabel => '役割タグ';
+
+  @override
+  String get workflowRoleCharacter => 'キャラクター';
+
+  @override
+  String get workflowRoleCostume => '衣装 / 背景';
+
+  @override
+  String get workflowInstruction => '指示内容';
+
+  @override
+  String get workflowLoadFromLibrary => 'プロンプト集から読込';
+
+  @override
+  String get workflowLlmMode => '実行モード';
+
+  @override
+  String get workflowLlmModeDirect => 'ダイレクト';
+
+  @override
+  String get workflowLlmModeAgent => 'エージェント';
+
+  @override
+  String get workflowSystemPrompt => 'システムプロンプト';
+
+  @override
+  String get workflowUseKnowledgeBase => 'ナレッジベースを使用';
+
+  @override
+  String get workflowPauseForReview => '生成後に確認のため一時停止';
+
+  @override
+  String get workflowPauseBanner => '確認待ちで一時停止中。続行すると下流の画像生成を開始します。';
+
+  @override
+  String get workflowLockOverride => '手動編集をロック';
+
+  @override
+  String get workflowGeneratedPrompt => '生成プロンプト';
+
+  @override
+  String get workflowModel => 'モデル';
+
+  @override
+  String get workflowNoModelsHint => '利用可能なモデルが未設定です。';
+
+  @override
+  String get workflowGoToModels => 'モデル設定へ';
+
+  @override
+  String get workflowStreaming => 'ストリーミング';
+
+  @override
+  String get workflowAlias => '表示名';
+
+  @override
+  String get workflowAutoSaveGallery => 'ギャラリーへ反映';
+
+  @override
+  String get workflowCompareSideBySide => 'ワークベンチで比較';
+
+  @override
+  String get workflowOpenFolder => 'フォルダを開く';
+
+  @override
+  String get workflowPreviewResult => 'プレビュー';
+
+  @override
+  String get workflowOverview => '概要';
+
+  @override
+  String get workflowValidation => '検証結果';
+
+  @override
+  String get workflowValidationOk => '実行可能です';
+
+  @override
+  String workflowValidationCount(int count) {
+    return '$count 件の項目';
+  }
+
+  @override
+  String get workflowRunHistory => '実行履歴';
+
+  @override
+  String get workflowNoRunsYet => '実行履歴はありません。';
+
+  @override
+  String workflowNodesCount(int count) {
+    return '$count ノード';
+  }
+
+  @override
+  String workflowEdgesCount(int count) {
+    return '$count 接続';
+  }
+
+  @override
+  String get workflowPipelineView => 'パイプライン';
+
+  @override
+  String get workflowCanvasView => 'キャンバス';
+
+  @override
+  String workflowWaveLabel(int step) {
+    return 'ステップ $step';
+  }
+
+  @override
+  String get workflowNodeTitleLabel => 'タイトル';
+
+  @override
+  String get workflowNameLabel => 'ワークフロー名';
+
+  @override
+  String get workflowDeleteConfirmTitle => 'ワークフローを削除しますか？';
+
+  @override
+  String get workflowDeleteConfirmBody => '実行履歴も一緒に削除されます。';
+
+  @override
+  String get workflowIssueEmpty => 'ノードがありません。';
+
+  @override
+  String get workflowIssueCycle => '循環依存が検出されました。';
+
+  @override
+  String get workflowIssueDangling => '無効な接続があります。';
+
+  @override
+  String get workflowIssueIncompatible => 'ポート種別が非互換です。';
+
+  @override
+  String get workflowIssueMissingPort => '必須入力が未接続です。';
+
+  @override
+  String get workflowIssueMissingImage => '画像が未選択です。';
+
+  @override
+  String get workflowIssueMissingText => '指示テキストが未入力です。';
+
+  @override
+  String get workflowIssueMissingModel => 'モデルが未設定です。';
+
+  @override
+  String get workflowIssueMissingChannel => 'チャンネルが見つかりません。';
+
+  @override
+  String get workflowIssueMissingRoute => 'ルートが利用できません。';
+
+  @override
+  String get workflowPausedForReview => '確認待ち';
+
+  @override
+  String get workflowOpenInCanvas => 'ワークフローで開く';
+
+  @override
+  String workflowNodesProgress(int done, int total) {
+    return '$done/$total ノード';
+  }
+
+  @override
+  String get workflowDefaultCosplayInstruction => '画像1の人物を画像2の衣装と光線に自然に融合させ、顔の特徴・肌質・布地の質感を保ちます。';
+
+  @override
+  String get workflowDefaultBenchmarkInstruction => '暖かい夕暮れの逆光で撮影した映画的なポートレート、浅い被写界深度と自然なフィルムグレイン。';
+
+  @override
+  String get workflowNodeImageMux => '画像整理';
+
+  @override
+  String get workflowNodeImageProcess => '画像処理';
+
+  @override
+  String get workflowTemplateCosplayProcess => 'コスプレ合成 + 切り抜き';
+
+  @override
+  String get workflowTemplateCosplayProcessDesc => '画像整理 -> LLM 確認 -> 生成 -> 切り抜き/拡大 -> 比較。';
+
+  @override
+  String get workflowMuxRoleNotes => '参照画像の役割メモ';
+
+  @override
+  String get workflowMuxRoleNoteHint => '例：キャラクター / 衣装';
+
+  @override
+  String get workflowMuxEmptyHint => '順序と役割を整理する画像を接続してください。';
+
+  @override
+  String workflowMuxImagesCount(int count) {
+    return '$count 枚の画像';
+  }
+
+  @override
+  String get workflowProcessOperation => '処理内容';
+
+  @override
+  String get workflowProcessOpCutout => '切り抜き';
+
+  @override
+  String get workflowProcessOpUpscale => '高解像度化';
+
+  @override
+  String get workflowProcessOpSegment => '分割';
+
+  @override
+  String get workflowProcessOpLayers => 'レイヤー分解';
+
+  @override
+  String get workflowProcessSize => '出力サイズ';
+
+  @override
+  String get workflowProcessSubject => '対象（任意）';
+
+  @override
+  String get workflowProcessSubjectHint => '例：画面のキャラクター';
+
+  @override
+  String get workflowProcessSubjects => '対象リスト（1行に1つ）';
+
+  @override
+  String get workflowProcessSubjectsHint => '分割は 2–8 件、NB3 レイヤーは 3–6 件';
+
+  @override
+  String get workflowProcessCorrection => '補足調整（任意）';
+
+  @override
+  String get workflowProcessCorrectionHint => '境界や光線の追加指示';
+
+  @override
+  String get workflowOpenLayerCanvas => 'レイヤーキャンバスで開く';
+
+  @override
+  String get workflowNoProcessModelsHint => '現在のルートでこの処理に対応するモデルがありません。';
+
+  @override
+  String get workflowIssueUnsupportedOperation => '選択したモデルはこの処理に対応していません。';
+
+  @override
+  String get workflowIssueInvalidProcessSubjects => '対象数が不正です（分割 2–8、NB3 レイヤー 3–6）。';
+
+  @override
+  String get workflowBatchTab => 'バッチ';
+
+  @override
+  String get workflowBatchVariables => '変数ノード';
+
+  @override
+  String get workflowBatchNoVariableNodes => '画像入力または指示テキストノードを追加してください。';
+
+  @override
+  String get workflowBatchAddRow => '行を追加';
+
+  @override
+  String get workflowBatchAddImages => '画像を一括追加';
+
+  @override
+  String get workflowBatchRowLabel => '行ラベル';
+
+  @override
+  String get workflowBatchSkipPause => 'バッチ時は LLM 確認停止をスキップ';
+
+  @override
+  String workflowBatchRunCount(int count) {
+    return 'バッチ実行 ($count)';
+  }
+
+  @override
+  String get workflowBatchEmptyHint => '複数の衣装やプロンプトの行を追加して一括実行できます。';
+
+  @override
+  String workflowBatchProgress(int done, int total) {
+    return 'バッチ $done/$total';
+  }
+
+  @override
+  String get workflowBatchResults => 'バッチ結果';
+
+  @override
+  String get workflowBatchRowFailed => '失敗';
+
+  @override
+  String get workflowBatchUseDefault => 'ノードの既定値を使用';
 }

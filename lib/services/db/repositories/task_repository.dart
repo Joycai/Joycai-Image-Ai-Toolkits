@@ -83,7 +83,9 @@ class TaskRepository {
     // restart can silently abandon queued work.
     final pending = await db.query(
       'tasks',
-      where: "status = 'pending' OR (execution_mode = 'batch' AND (status NOT IN ('completed', 'failed', 'cancelled') OR COALESCE(json_extract(batch_state, '\$.settled'), 0) != 1))",
+      where:
+          "status = 'pending' OR (type = 'workflowRun' AND status = 'awaitingRemote') OR "
+          "(execution_mode = 'batch' AND (status NOT IN ('completed', 'failed', 'cancelled') OR COALESCE(json_extract(batch_state, '\$.settled'), 0) != 1))",
       orderBy: 'COALESCE(created_at, start_time, end_time) DESC',
     );
     final byId = <String, Map<String, dynamic>>{
@@ -189,7 +191,8 @@ class TaskRepository {
       'tasks',
       columns: ['start_time', 'end_time'],
       where:
-          "COALESCE(execution_mode, 'immediate') != 'batch' AND type != 'imageDecomposition' AND "
+          "COALESCE(execution_mode, 'immediate') != 'batch' AND "
+                  "type NOT IN ('imageDecomposition', 'workflowRun') AND "
                   'model_pk = ? AND status = "completed" AND start_time IS NOT NULL AND end_time IS NOT NULL'
               .replaceAll('"', "'"),
       whereArgs: [modelDbId],

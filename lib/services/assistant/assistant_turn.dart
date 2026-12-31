@@ -73,6 +73,7 @@ Future<bool> _prepareTurn(
   required double contextRatio,
   required void Function(String message)? onLog,
   required bool Function()? isCancelled,
+  bool persistSession = true,
 }) async {
   // Make the history sendable before anything else reads it. The dangling
   // ask_user guard runs first so its own semantics (pair in place, or strip
@@ -89,6 +90,7 @@ Future<bool> _prepareTurn(
   if (outcomes != null) {
     session.history.add(LLMMessage(role: LLMRole.user, content: outcomes));
   }
+  if (!persistSession) return true;
   // Persist the pending user turn, then compact if the history has grown
   // past the context budget. Persistence failures never block the turn.
   try {

@@ -20,6 +20,7 @@ import '../../state/file_browser_state.dart';
 import '../../widgets/files/transfer_dialog_parts.dart';
 import '../../widgets/glass/glass_controls.dart';
 import '../../widgets/models/chat_model_selector.dart';
+import '../../widgets/shell/app_destinations.dart';
 import '../../widgets/ui/app_button.dart';
 import '../../widgets/ui/app_dialog.dart';
 import '../../widgets/ui/app_dropdown.dart';

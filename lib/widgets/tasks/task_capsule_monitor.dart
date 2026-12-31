@@ -184,7 +184,9 @@ class _TaskCapsuleMonitorState extends State<TaskCapsuleMonitor>
 
     final int screen = context.select<AppState, int>((s) => s.activeScreenIndex);
     final bool queueIsOnScreen =
-        screen == AppDestination.workbench.index || screen == AppDestination.tasks.index;
+        screen == AppDestination.workbench.index ||
+        screen == AppDestination.workflow.index ||
+        screen == AppDestination.tasks.index;
     final visible = (pendingCount > 0 || runningCount > 0) && !queueIsOnScreen;
 
     double avgProgress = 0;

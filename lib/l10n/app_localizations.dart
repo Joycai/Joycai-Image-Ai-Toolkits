@@ -8311,7 +8311,7 @@ abstract class AppLocalizations {
   /// No description provided for @shortcutNavigateToDestination.
   ///
   /// In en, this message translates to:
-  /// **'Go to page 1–8'**
+  /// **'Go to page 1–9'**
   String get shortcutNavigateToDestination;
 
   /// No description provided for @shortcutShowShortcutPanel.
@@ -8481,6 +8481,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Staging'**
   String get shortcutsPaneStaging;
+
+  /// No description provided for @shortcutsPaneCanvas.
+  ///
+  /// In en, this message translates to:
+  /// **'Canvas'**
+  String get shortcutsPaneCanvas;
+
+  /// No description provided for @shortcutWorkflowRun.
+  ///
+  /// In en, this message translates to:
+  /// **'Run workflow'**
+  String get shortcutWorkflowRun;
+
+  /// No description provided for @shortcutWorkflowSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save workflow'**
+  String get shortcutWorkflowSave;
+
+  /// No description provided for @shortcutWorkflowFitView.
+  ///
+  /// In en, this message translates to:
+  /// **'Fit canvas to view'**
+  String get shortcutWorkflowFitView;
+
+  /// No description provided for @shortcutWorkflowAutoLayout.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto layout nodes'**
+  String get shortcutWorkflowAutoLayout;
+
+  /// No description provided for @shortcutWorkflowUndo.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo workflow edit'**
+  String get shortcutWorkflowUndo;
+
+  /// No description provided for @shortcutWorkflowRedo.
+  ///
+  /// In en, this message translates to:
+  /// **'Redo workflow edit'**
+  String get shortcutWorkflowRedo;
+
+  /// No description provided for @shortcutWorkflowDeleteSelection.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete selected node or link'**
+  String get shortcutWorkflowDeleteSelection;
+
+  /// No description provided for @shortcutWorkflowClearSelection.
+  ///
+  /// In en, this message translates to:
+  /// **'Deselect or cancel wire'**
+  String get shortcutWorkflowClearSelection;
 
   /// No description provided for @shortcutsActiveRegion.
   ///
@@ -13804,6 +13858,930 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Will send {count} model requests sequentially.'**
   String ipRequestCountHint(int count);
+
+  /// No description provided for @workflow.
+  ///
+  /// In en, this message translates to:
+  /// **'Workflow'**
+  String get workflow;
+
+  /// No description provided for @workflowUnsaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Unsaved'**
+  String get workflowUnsaved;
+
+  /// No description provided for @workflowSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get workflowSave;
+
+  /// No description provided for @workflowSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Workflow saved'**
+  String get workflowSaved;
+
+  /// No description provided for @workflowRun.
+  ///
+  /// In en, this message translates to:
+  /// **'Run'**
+  String get workflowRun;
+
+  /// No description provided for @workflowForceRerun.
+  ///
+  /// In en, this message translates to:
+  /// **'Force Full Rerun'**
+  String get workflowForceRerun;
+
+  /// No description provided for @workflowCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get workflowCancel;
+
+  /// No description provided for @workflowContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm & Continue'**
+  String get workflowContinue;
+
+  /// No description provided for @workflowResume.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume'**
+  String get workflowResume;
+
+  /// No description provided for @workflowRetryNode.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry Node'**
+  String get workflowRetryNode;
+
+  /// No description provided for @workflowRunNodeOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Run Only This Node'**
+  String get workflowRunNodeOnly;
+
+  /// No description provided for @workflowRunDownstream.
+  ///
+  /// In en, this message translates to:
+  /// **'Run Downstream'**
+  String get workflowRunDownstream;
+
+  /// No description provided for @workflowDeleteNode.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete Node'**
+  String get workflowDeleteNode;
+
+  /// No description provided for @workflowDeleteEdge.
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnect'**
+  String get workflowDeleteEdge;
+
+  /// No description provided for @workflowAutoLayout.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto Layout'**
+  String get workflowAutoLayout;
+
+  /// No description provided for @workflowFitView.
+  ///
+  /// In en, this message translates to:
+  /// **'Fit View'**
+  String get workflowFitView;
+
+  /// No description provided for @workflowMinimap.
+  ///
+  /// In en, this message translates to:
+  /// **'Minimap'**
+  String get workflowMinimap;
+
+  /// No description provided for @workflowUndo.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get workflowUndo;
+
+  /// No description provided for @workflowRedo.
+  ///
+  /// In en, this message translates to:
+  /// **'Redo'**
+  String get workflowRedo;
+
+  /// No description provided for @workflowExportJson.
+  ///
+  /// In en, this message translates to:
+  /// **'Export JSON'**
+  String get workflowExportJson;
+
+  /// No description provided for @workflowImportJson.
+  ///
+  /// In en, this message translates to:
+  /// **'Import JSON'**
+  String get workflowImportJson;
+
+  /// No description provided for @workflowExportedNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Sanitized workflow JSON copied to clipboard'**
+  String get workflowExportedNotice;
+
+  /// No description provided for @workflowImportedNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Workflow imported'**
+  String get workflowImportedNotice;
+
+  /// No description provided for @workflowImportFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to import workflow: {error}'**
+  String workflowImportFailed(String error);
+
+  /// No description provided for @workflowTabNodes.
+  ///
+  /// In en, this message translates to:
+  /// **'Nodes'**
+  String get workflowTabNodes;
+
+  /// No description provided for @workflowTabAssets.
+  ///
+  /// In en, this message translates to:
+  /// **'Assets'**
+  String get workflowTabAssets;
+
+  /// No description provided for @workflowTabTemplates.
+  ///
+  /// In en, this message translates to:
+  /// **'Templates'**
+  String get workflowTabTemplates;
+
+  /// No description provided for @workflowSavedWorkflows.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved Workflows'**
+  String get workflowSavedWorkflows;
+
+  /// No description provided for @workflowNewFromTemplate.
+  ///
+  /// In en, this message translates to:
+  /// **'New from Template'**
+  String get workflowNewFromTemplate;
+
+  /// No description provided for @workflowTemplateCosplay.
+  ///
+  /// In en, this message translates to:
+  /// **'Cosplay Dual Synthesis'**
+  String get workflowTemplateCosplay;
+
+  /// No description provided for @workflowTemplateCosplayDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Portrait + costume refs -> LLM review -> dual image models -> compare.'**
+  String get workflowTemplateCosplayDesc;
+
+  /// No description provided for @workflowTemplateBenchmark.
+  ///
+  /// In en, this message translates to:
+  /// **'Multi-Model Benchmark'**
+  String get workflowTemplateBenchmark;
+
+  /// No description provided for @workflowTemplateBenchmarkDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'One instruction -> LLM prompt -> parallel model comparison.'**
+  String get workflowTemplateBenchmarkDesc;
+
+  /// No description provided for @workflowTemplateBlank.
+  ///
+  /// In en, this message translates to:
+  /// **'Blank Workflow'**
+  String get workflowTemplateBlank;
+
+  /// No description provided for @workflowTemplateBlankDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Start from an empty DAG canvas.'**
+  String get workflowTemplateBlankDesc;
+
+  /// No description provided for @workflowEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No Nodes Yet'**
+  String get workflowEmptyTitle;
+
+  /// No description provided for @workflowEmptyDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Add nodes from the palette or load a starter template.'**
+  String get workflowEmptyDesc;
+
+  /// No description provided for @workflowNodeImageInput.
+  ///
+  /// In en, this message translates to:
+  /// **'Image Input'**
+  String get workflowNodeImageInput;
+
+  /// No description provided for @workflowNodeTextInput.
+  ///
+  /// In en, this message translates to:
+  /// **'Text Input'**
+  String get workflowNodeTextInput;
+
+  /// No description provided for @workflowNodeLlmPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'LLM Prompt'**
+  String get workflowNodeLlmPrompt;
+
+  /// No description provided for @workflowNodeImageGenerate.
+  ///
+  /// In en, this message translates to:
+  /// **'Image Generate'**
+  String get workflowNodeImageGenerate;
+
+  /// No description provided for @workflowNodeOutputPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Output Preview'**
+  String get workflowNodeOutputPreview;
+
+  /// No description provided for @workflowPortImage.
+  ///
+  /// In en, this message translates to:
+  /// **'Image'**
+  String get workflowPortImage;
+
+  /// No description provided for @workflowPortImageList.
+  ///
+  /// In en, this message translates to:
+  /// **'Images'**
+  String get workflowPortImageList;
+
+  /// No description provided for @workflowPortText.
+  ///
+  /// In en, this message translates to:
+  /// **'Text'**
+  String get workflowPortText;
+
+  /// No description provided for @workflowPortVideo.
+  ///
+  /// In en, this message translates to:
+  /// **'Video'**
+  String get workflowPortVideo;
+
+  /// No description provided for @workflowPortAudio.
+  ///
+  /// In en, this message translates to:
+  /// **'Audio'**
+  String get workflowPortAudio;
+
+  /// No description provided for @workflowPortIncompatible.
+  ///
+  /// In en, this message translates to:
+  /// **'Port types are incompatible'**
+  String get workflowPortIncompatible;
+
+  /// No description provided for @workflowPortCycleError.
+  ///
+  /// In en, this message translates to:
+  /// **'Cyclic connection is not allowed'**
+  String get workflowPortCycleError;
+
+  /// No description provided for @workflowPortConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected'**
+  String get workflowPortConnected;
+
+  /// No description provided for @workflowBindUpstream.
+  ///
+  /// In en, this message translates to:
+  /// **'Add Upstream Input'**
+  String get workflowBindUpstream;
+
+  /// No description provided for @workflowNoUpstreamCandidates.
+  ///
+  /// In en, this message translates to:
+  /// **'No compatible upstream nodes'**
+  String get workflowNoUpstreamCandidates;
+
+  /// No description provided for @workflowUpstreamBindings.
+  ///
+  /// In en, this message translates to:
+  /// **'Upstream Bindings'**
+  String get workflowUpstreamBindings;
+
+  /// No description provided for @workflowStatusIdle.
+  ///
+  /// In en, this message translates to:
+  /// **'Idle'**
+  String get workflowStatusIdle;
+
+  /// No description provided for @workflowStatusQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'Queued'**
+  String get workflowStatusQueued;
+
+  /// No description provided for @workflowStatusRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'Running'**
+  String get workflowStatusRunning;
+
+  /// No description provided for @workflowStatusPausedForReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Review Needed'**
+  String get workflowStatusPausedForReview;
+
+  /// No description provided for @workflowStatusCached.
+  ///
+  /// In en, this message translates to:
+  /// **'Cached · 0ms'**
+  String get workflowStatusCached;
+
+  /// No description provided for @workflowStatusCompleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get workflowStatusCompleted;
+
+  /// No description provided for @workflowStatusFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get workflowStatusFailed;
+
+  /// No description provided for @workflowStatusCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled'**
+  String get workflowStatusCancelled;
+
+  /// No description provided for @workflowDirtyBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Outdated'**
+  String get workflowDirtyBadge;
+
+  /// No description provided for @workflowPickImage.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick Image'**
+  String get workflowPickImage;
+
+  /// No description provided for @workflowUseFromGallery.
+  ///
+  /// In en, this message translates to:
+  /// **'Gallery Assets'**
+  String get workflowUseFromGallery;
+
+  /// No description provided for @workflowRoleLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Role Tag'**
+  String get workflowRoleLabel;
+
+  /// No description provided for @workflowRoleCharacter.
+  ///
+  /// In en, this message translates to:
+  /// **'Character'**
+  String get workflowRoleCharacter;
+
+  /// No description provided for @workflowRoleCostume.
+  ///
+  /// In en, this message translates to:
+  /// **'Costume / Scene'**
+  String get workflowRoleCostume;
+
+  /// No description provided for @workflowInstruction.
+  ///
+  /// In en, this message translates to:
+  /// **'Instruction'**
+  String get workflowInstruction;
+
+  /// No description provided for @workflowLoadFromLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'Load from Prompt Library'**
+  String get workflowLoadFromLibrary;
+
+  /// No description provided for @workflowLlmMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Mode'**
+  String get workflowLlmMode;
+
+  /// No description provided for @workflowLlmModeDirect.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct'**
+  String get workflowLlmModeDirect;
+
+  /// No description provided for @workflowLlmModeAgent.
+  ///
+  /// In en, this message translates to:
+  /// **'Agent'**
+  String get workflowLlmModeAgent;
+
+  /// No description provided for @workflowSystemPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'System Prompt'**
+  String get workflowSystemPrompt;
+
+  /// No description provided for @workflowUseKnowledgeBase.
+  ///
+  /// In en, this message translates to:
+  /// **'Use Knowledge Base'**
+  String get workflowUseKnowledgeBase;
+
+  /// No description provided for @workflowPauseForReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause for Review'**
+  String get workflowPauseForReview;
+
+  /// No description provided for @workflowPauseBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'Paused for review before downstream generation.'**
+  String get workflowPauseBanner;
+
+  /// No description provided for @workflowLockOverride.
+  ///
+  /// In en, this message translates to:
+  /// **'Lock Manual Override'**
+  String get workflowLockOverride;
+
+  /// No description provided for @workflowGeneratedPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Generated Prompt'**
+  String get workflowGeneratedPrompt;
+
+  /// No description provided for @workflowModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Model'**
+  String get workflowModel;
+
+  /// No description provided for @workflowNoModelsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'No compatible models configured.'**
+  String get workflowNoModelsHint;
+
+  /// No description provided for @workflowGoToModels.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Models'**
+  String get workflowGoToModels;
+
+  /// No description provided for @workflowStreaming.
+  ///
+  /// In en, this message translates to:
+  /// **'Streaming'**
+  String get workflowStreaming;
+
+  /// No description provided for @workflowAlias.
+  ///
+  /// In en, this message translates to:
+  /// **'Label Alias'**
+  String get workflowAlias;
+
+  /// No description provided for @workflowAutoSaveGallery.
+  ///
+  /// In en, this message translates to:
+  /// **'Send Results to Gallery'**
+  String get workflowAutoSaveGallery;
+
+  /// No description provided for @workflowCompareSideBySide.
+  ///
+  /// In en, this message translates to:
+  /// **'Compare in Workbench'**
+  String get workflowCompareSideBySide;
+
+  /// No description provided for @workflowOpenFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Folder'**
+  String get workflowOpenFolder;
+
+  /// No description provided for @workflowPreviewResult.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview'**
+  String get workflowPreviewResult;
+
+  /// No description provided for @workflowOverview.
+  ///
+  /// In en, this message translates to:
+  /// **'Overview'**
+  String get workflowOverview;
+
+  /// No description provided for @workflowValidation.
+  ///
+  /// In en, this message translates to:
+  /// **'Validation'**
+  String get workflowValidation;
+
+  /// No description provided for @workflowValidationOk.
+  ///
+  /// In en, this message translates to:
+  /// **'Graph ready to run'**
+  String get workflowValidationOk;
+
+  /// No description provided for @workflowValidationCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} issue(s)'**
+  String workflowValidationCount(int count);
+
+  /// No description provided for @workflowRunHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent Runs'**
+  String get workflowRunHistory;
+
+  /// No description provided for @workflowNoRunsYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No runs yet.'**
+  String get workflowNoRunsYet;
+
+  /// No description provided for @workflowNodesCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} nodes'**
+  String workflowNodesCount(int count);
+
+  /// No description provided for @workflowEdgesCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} links'**
+  String workflowEdgesCount(int count);
+
+  /// No description provided for @workflowPipelineView.
+  ///
+  /// In en, this message translates to:
+  /// **'Pipeline'**
+  String get workflowPipelineView;
+
+  /// No description provided for @workflowCanvasView.
+  ///
+  /// In en, this message translates to:
+  /// **'Canvas'**
+  String get workflowCanvasView;
+
+  /// No description provided for @workflowWaveLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Step {step}'**
+  String workflowWaveLabel(int step);
+
+  /// No description provided for @workflowNodeTitleLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Title'**
+  String get workflowNodeTitleLabel;
+
+  /// No description provided for @workflowNameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Workflow Name'**
+  String get workflowNameLabel;
+
+  /// No description provided for @workflowDeleteConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete workflow?'**
+  String get workflowDeleteConfirmTitle;
+
+  /// No description provided for @workflowDeleteConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This removes the workflow and its run history.'**
+  String get workflowDeleteConfirmBody;
+
+  /// No description provided for @workflowIssueEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Workflow has no nodes.'**
+  String get workflowIssueEmpty;
+
+  /// No description provided for @workflowIssueCycle.
+  ///
+  /// In en, this message translates to:
+  /// **'Cycle detected in graph.'**
+  String get workflowIssueCycle;
+
+  /// No description provided for @workflowIssueDangling.
+  ///
+  /// In en, this message translates to:
+  /// **'Broken link detected.'**
+  String get workflowIssueDangling;
+
+  /// No description provided for @workflowIssueIncompatible.
+  ///
+  /// In en, this message translates to:
+  /// **'Incompatible port types.'**
+  String get workflowIssueIncompatible;
+
+  /// No description provided for @workflowIssueMissingPort.
+  ///
+  /// In en, this message translates to:
+  /// **'Required input port is missing.'**
+  String get workflowIssueMissingPort;
+
+  /// No description provided for @workflowIssueMissingImage.
+  ///
+  /// In en, this message translates to:
+  /// **'No image selected yet.'**
+  String get workflowIssueMissingImage;
+
+  /// No description provided for @workflowIssueMissingText.
+  ///
+  /// In en, this message translates to:
+  /// **'No instruction text yet.'**
+  String get workflowIssueMissingText;
+
+  /// No description provided for @workflowIssueMissingModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Model not configured.'**
+  String get workflowIssueMissingModel;
+
+  /// No description provided for @workflowIssueMissingChannel.
+  ///
+  /// In en, this message translates to:
+  /// **'Channel not found.'**
+  String get workflowIssueMissingChannel;
+
+  /// No description provided for @workflowIssueMissingRoute.
+  ///
+  /// In en, this message translates to:
+  /// **'Route unavailable.'**
+  String get workflowIssueMissingRoute;
+
+  /// No description provided for @workflowPausedForReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Review needed'**
+  String get workflowPausedForReview;
+
+  /// No description provided for @workflowOpenInCanvas.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in Workflow'**
+  String get workflowOpenInCanvas;
+
+  /// No description provided for @workflowNodesProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'{done}/{total} nodes'**
+  String workflowNodesProgress(int done, int total);
+
+  /// No description provided for @workflowDefaultCosplayInstruction.
+  ///
+  /// In en, this message translates to:
+  /// **'Blend the character portrait from Image 1 into the costume and lighting of Image 2 while keeping facial identity, natural skin texture, and authentic fabric detail.'**
+  String get workflowDefaultCosplayInstruction;
+
+  /// No description provided for @workflowDefaultBenchmarkInstruction.
+  ///
+  /// In en, this message translates to:
+  /// **'A cinematic portrait in warm golden-hour lighting with shallow depth of field and natural film grain.'**
+  String get workflowDefaultBenchmarkInstruction;
+
+  /// No description provided for @workflowNodeImageMux.
+  ///
+  /// In en, this message translates to:
+  /// **'Image Organizer'**
+  String get workflowNodeImageMux;
+
+  /// No description provided for @workflowNodeImageProcess.
+  ///
+  /// In en, this message translates to:
+  /// **'Image Process'**
+  String get workflowNodeImageProcess;
+
+  /// No description provided for @workflowTemplateCosplayProcess.
+  ///
+  /// In en, this message translates to:
+  /// **'Cosplay Synthesis + Cutout'**
+  String get workflowTemplateCosplayProcess;
+
+  /// No description provided for @workflowTemplateCosplayProcessDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Organizer -> LLM review -> generate -> cutout/upscale -> compare.'**
+  String get workflowTemplateCosplayProcessDesc;
+
+  /// No description provided for @workflowMuxRoleNotes.
+  ///
+  /// In en, this message translates to:
+  /// **'Role Notes'**
+  String get workflowMuxRoleNotes;
+
+  /// No description provided for @workflowMuxRoleNoteHint.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. Character / Costume'**
+  String get workflowMuxRoleNoteHint;
+
+  /// No description provided for @workflowMuxEmptyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect one or more images to organize order and roles.'**
+  String get workflowMuxEmptyHint;
+
+  /// No description provided for @workflowMuxImagesCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} images'**
+  String workflowMuxImagesCount(int count);
+
+  /// No description provided for @workflowProcessOperation.
+  ///
+  /// In en, this message translates to:
+  /// **'Operation'**
+  String get workflowProcessOperation;
+
+  /// No description provided for @workflowProcessOpCutout.
+  ///
+  /// In en, this message translates to:
+  /// **'Cutout'**
+  String get workflowProcessOpCutout;
+
+  /// No description provided for @workflowProcessOpUpscale.
+  ///
+  /// In en, this message translates to:
+  /// **'Upscale'**
+  String get workflowProcessOpUpscale;
+
+  /// No description provided for @workflowProcessOpSegment.
+  ///
+  /// In en, this message translates to:
+  /// **'Segment'**
+  String get workflowProcessOpSegment;
+
+  /// No description provided for @workflowProcessOpLayers.
+  ///
+  /// In en, this message translates to:
+  /// **'Layers'**
+  String get workflowProcessOpLayers;
+
+  /// No description provided for @workflowProcessSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Output Size'**
+  String get workflowProcessSize;
+
+  /// No description provided for @workflowProcessSubject.
+  ///
+  /// In en, this message translates to:
+  /// **'Subject (Optional)'**
+  String get workflowProcessSubject;
+
+  /// No description provided for @workflowProcessSubjectHint.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. the character'**
+  String get workflowProcessSubjectHint;
+
+  /// No description provided for @workflowProcessSubjects.
+  ///
+  /// In en, this message translates to:
+  /// **'Subjects (one per line)'**
+  String get workflowProcessSubjects;
+
+  /// No description provided for @workflowProcessSubjectsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'2-8 for segment, 3-6 for NB3 layers'**
+  String get workflowProcessSubjectsHint;
+
+  /// No description provided for @workflowProcessCorrection.
+  ///
+  /// In en, this message translates to:
+  /// **'Refinement (Optional)'**
+  String get workflowProcessCorrection;
+
+  /// No description provided for @workflowProcessCorrectionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Extra guidance for edges or lighting'**
+  String get workflowProcessCorrectionHint;
+
+  /// No description provided for @workflowOpenLayerCanvas.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in Layer Canvas'**
+  String get workflowOpenLayerCanvas;
+
+  /// No description provided for @workflowNoProcessModelsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'No model supports this operation on the current route.'**
+  String get workflowNoProcessModelsHint;
+
+  /// No description provided for @workflowIssueUnsupportedOperation.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected model does not support this operation.'**
+  String get workflowIssueUnsupportedOperation;
+
+  /// No description provided for @workflowIssueInvalidProcessSubjects.
+  ///
+  /// In en, this message translates to:
+  /// **'Check subject count (segment: 2-8, NB3 layers: 3-6).'**
+  String get workflowIssueInvalidProcessSubjects;
+
+  /// No description provided for @workflowBatchTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Batch'**
+  String get workflowBatchTab;
+
+  /// No description provided for @workflowBatchVariables.
+  ///
+  /// In en, this message translates to:
+  /// **'Variable Nodes'**
+  String get workflowBatchVariables;
+
+  /// No description provided for @workflowBatchNoVariableNodes.
+  ///
+  /// In en, this message translates to:
+  /// **'Add an Image Input or Text Input node first.'**
+  String get workflowBatchNoVariableNodes;
+
+  /// No description provided for @workflowBatchAddRow.
+  ///
+  /// In en, this message translates to:
+  /// **'Add Row'**
+  String get workflowBatchAddRow;
+
+  /// No description provided for @workflowBatchAddImages.
+  ///
+  /// In en, this message translates to:
+  /// **'Add Images'**
+  String get workflowBatchAddImages;
+
+  /// No description provided for @workflowBatchRowLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Row Label'**
+  String get workflowBatchRowLabel;
+
+  /// No description provided for @workflowBatchSkipPause.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-continue LLM review in batch'**
+  String get workflowBatchSkipPause;
+
+  /// No description provided for @workflowBatchRunCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Run Batch ({count})'**
+  String workflowBatchRunCount(int count);
+
+  /// No description provided for @workflowBatchEmptyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Add variable rows to run this workflow across multiple costumes or prompts.'**
+  String get workflowBatchEmptyHint;
+
+  /// No description provided for @workflowBatchProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Batch {done}/{total}'**
+  String workflowBatchProgress(int done, int total);
+
+  /// No description provided for @workflowBatchResults.
+  ///
+  /// In en, this message translates to:
+  /// **'Batch Results'**
+  String get workflowBatchResults;
+
+  /// No description provided for @workflowBatchRowFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get workflowBatchRowFailed;
+
+  /// No description provided for @workflowBatchUseDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Use node default'**
+  String get workflowBatchUseDefault;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

@@ -2959,7 +2959,7 @@
   "shortcutGridExtend": "Extend item selection",
   "shortcutGridFocus": "Move item focus without selecting",
   "shortcutGridToggle": "Toggle focused item selection",
-  "shortcutNavigateToDestination": "Go to page 1–8",
+  "shortcutNavigateToDestination": "Go to page 1–9",
   "shortcutShowShortcutPanel": "Keyboard shortcuts",
   "shortcutOpenSettings": "Settings",
   "shortcutFocusSearch": "Search files",
@@ -2988,6 +2988,15 @@
   "shortcutsPaneGrid": "File grid",
   "shortcutsPaneGallery": "Gallery",
   "shortcutsPaneStaging": "Staging",
+  "shortcutsPaneCanvas": "Canvas",
+  "shortcutWorkflowRun": "Run workflow",
+  "shortcutWorkflowSave": "Save workflow",
+  "shortcutWorkflowFitView": "Fit canvas to view",
+  "shortcutWorkflowAutoLayout": "Auto layout nodes",
+  "shortcutWorkflowUndo": "Undo workflow edit",
+  "shortcutWorkflowRedo": "Redo workflow edit",
+  "shortcutWorkflowDeleteSelection": "Delete selected node or link",
+  "shortcutWorkflowClearSelection": "Deselect or cancel wire",
   "shortcutsActiveRegion": "active region: {region}",
   "@shortcutsActiveRegion": {
     "placeholders": {
@@ -4980,5 +4989,228 @@
         "type": "int"
       }
     }
-  }
+  },
+  "workflow": "Workflow",
+  "workflowUnsaved": "Unsaved",
+  "workflowSave": "Save",
+  "workflowSaved": "Workflow saved",
+  "workflowRun": "Run",
+  "workflowForceRerun": "Force Full Rerun",
+  "workflowCancel": "Cancel",
+  "workflowContinue": "Confirm & Continue",
+  "workflowResume": "Resume",
+  "workflowRetryNode": "Retry Node",
+  "workflowRunNodeOnly": "Run Only This Node",
+  "workflowRunDownstream": "Run Downstream",
+  "workflowDeleteNode": "Delete Node",
+  "workflowDeleteEdge": "Disconnect",
+  "workflowAutoLayout": "Auto Layout",
+  "workflowFitView": "Fit View",
+  "workflowMinimap": "Minimap",
+  "workflowUndo": "Undo",
+  "workflowRedo": "Redo",
+  "workflowExportJson": "Export JSON",
+  "workflowImportJson": "Import JSON",
+  "workflowExportedNotice": "Sanitized workflow JSON copied to clipboard",
+  "workflowImportedNotice": "Workflow imported",
+  "workflowImportFailed": "Failed to import workflow: {error}",
+  "@workflowImportFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "workflowTabNodes": "Nodes",
+  "workflowTabAssets": "Assets",
+  "workflowTabTemplates": "Templates",
+  "workflowSavedWorkflows": "Saved Workflows",
+  "workflowNewFromTemplate": "New from Template",
+  "workflowTemplateCosplay": "Cosplay Dual Synthesis",
+  "workflowTemplateCosplayDesc": "Portrait + costume refs -> LLM review -> dual image models -> compare.",
+  "workflowTemplateBenchmark": "Multi-Model Benchmark",
+  "workflowTemplateBenchmarkDesc": "One instruction -> LLM prompt -> parallel model comparison.",
+  "workflowTemplateBlank": "Blank Workflow",
+  "workflowTemplateBlankDesc": "Start from an empty DAG canvas.",
+  "workflowEmptyTitle": "No Nodes Yet",
+  "workflowEmptyDesc": "Add nodes from the palette or load a starter template.",
+  "workflowNodeImageInput": "Image Input",
+  "workflowNodeTextInput": "Text Input",
+  "workflowNodeLlmPrompt": "LLM Prompt",
+  "workflowNodeImageGenerate": "Image Generate",
+  "workflowNodeOutputPreview": "Output Preview",
+  "workflowPortImage": "Image",
+  "workflowPortImageList": "Images",
+  "workflowPortText": "Text",
+  "workflowPortVideo": "Video",
+  "workflowPortAudio": "Audio",
+  "workflowPortIncompatible": "Port types are incompatible",
+  "workflowPortCycleError": "Cyclic connection is not allowed",
+  "workflowPortConnected": "Connected",
+  "workflowBindUpstream": "Add Upstream Input",
+  "workflowNoUpstreamCandidates": "No compatible upstream nodes",
+  "workflowUpstreamBindings": "Upstream Bindings",
+  "workflowStatusIdle": "Idle",
+  "workflowStatusQueued": "Queued",
+  "workflowStatusRunning": "Running",
+  "workflowStatusPausedForReview": "Review Needed",
+  "workflowStatusCached": "Cached · 0ms",
+  "workflowStatusCompleted": "Done",
+  "workflowStatusFailed": "Failed",
+  "workflowStatusCancelled": "Cancelled",
+  "workflowDirtyBadge": "Outdated",
+  "workflowPickImage": "Pick Image",
+  "workflowUseFromGallery": "Gallery Assets",
+  "workflowRoleLabel": "Role Tag",
+  "workflowRoleCharacter": "Character",
+  "workflowRoleCostume": "Costume / Scene",
+  "workflowInstruction": "Instruction",
+  "workflowLoadFromLibrary": "Load from Prompt Library",
+  "workflowLlmMode": "Mode",
+  "workflowLlmModeDirect": "Direct",
+  "workflowLlmModeAgent": "Agent",
+  "workflowSystemPrompt": "System Prompt",
+  "workflowUseKnowledgeBase": "Use Knowledge Base",
+  "workflowPauseForReview": "Pause for Review",
+  "workflowPauseBanner": "Paused for review before downstream generation.",
+  "workflowLockOverride": "Lock Manual Override",
+  "workflowGeneratedPrompt": "Generated Prompt",
+  "workflowModel": "Model",
+  "workflowNoModelsHint": "No compatible models configured.",
+  "workflowGoToModels": "Open Models",
+  "workflowStreaming": "Streaming",
+  "workflowAlias": "Label Alias",
+  "workflowAutoSaveGallery": "Send Results to Gallery",
+  "workflowCompareSideBySide": "Compare in Workbench",
+  "workflowOpenFolder": "Open Folder",
+  "workflowPreviewResult": "Preview",
+  "workflowOverview": "Overview",
+  "workflowValidation": "Validation",
+  "workflowValidationOk": "Graph ready to run",
+  "workflowValidationCount": "{count} issue(s)",
+  "@workflowValidationCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workflowRunHistory": "Recent Runs",
+  "workflowNoRunsYet": "No runs yet.",
+  "workflowNodesCount": "{count} nodes",
+  "@workflowNodesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workflowEdgesCount": "{count} links",
+  "@workflowEdgesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workflowPipelineView": "Pipeline",
+  "workflowCanvasView": "Canvas",
+  "workflowWaveLabel": "Step {step}",
+  "@workflowWaveLabel": {
+    "placeholders": {
+      "step": {
+        "type": "int"
+      }
+    }
+  },
+  "workflowNodeTitleLabel": "Title",
+  "workflowNameLabel": "Workflow Name",
+  "workflowDeleteConfirmTitle": "Delete workflow?",
+  "workflowDeleteConfirmBody": "This removes the workflow and its run history.",
+  "workflowIssueEmpty": "Workflow has no nodes.",
+  "workflowIssueCycle": "Cycle detected in graph.",
+  "workflowIssueDangling": "Broken link detected.",
+  "workflowIssueIncompatible": "Incompatible port types.",
+  "workflowIssueMissingPort": "Required input port is missing.",
+  "workflowIssueMissingImage": "No image selected yet.",
+  "workflowIssueMissingText": "No instruction text yet.",
+  "workflowIssueMissingModel": "Model not configured.",
+  "workflowIssueMissingChannel": "Channel not found.",
+  "workflowIssueMissingRoute": "Route unavailable.",
+  "workflowPausedForReview": "Review needed",
+  "workflowOpenInCanvas": "Open in Workflow",
+  "workflowNodesProgress": "{done}/{total} nodes",
+  "@workflowNodesProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "workflowDefaultCosplayInstruction": "Blend the character portrait from Image 1 into the costume and lighting of Image 2 while keeping facial identity, natural skin texture, and authentic fabric detail.",
+  "workflowDefaultBenchmarkInstruction": "A cinematic portrait in warm golden-hour lighting with shallow depth of field and natural film grain.",
+  "workflowNodeImageMux": "Image Organizer",
+  "workflowNodeImageProcess": "Image Process",
+  "workflowTemplateCosplayProcess": "Cosplay Synthesis + Cutout",
+  "workflowTemplateCosplayProcessDesc": "Organizer -> LLM review -> generate -> cutout/upscale -> compare.",
+  "workflowMuxRoleNotes": "Role Notes",
+  "workflowMuxRoleNoteHint": "e.g. Character / Costume",
+  "workflowMuxEmptyHint": "Connect one or more images to organize order and roles.",
+  "workflowMuxImagesCount": "{count} images",
+  "@workflowMuxImagesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workflowProcessOperation": "Operation",
+  "workflowProcessOpCutout": "Cutout",
+  "workflowProcessOpUpscale": "Upscale",
+  "workflowProcessOpSegment": "Segment",
+  "workflowProcessOpLayers": "Layers",
+  "workflowProcessSize": "Output Size",
+  "workflowProcessSubject": "Subject (Optional)",
+  "workflowProcessSubjectHint": "e.g. the character",
+  "workflowProcessSubjects": "Subjects (one per line)",
+  "workflowProcessSubjectsHint": "2-8 for segment, 3-6 for NB3 layers",
+  "workflowProcessCorrection": "Refinement (Optional)",
+  "workflowProcessCorrectionHint": "Extra guidance for edges or lighting",
+  "workflowOpenLayerCanvas": "Open in Layer Canvas",
+  "workflowNoProcessModelsHint": "No model supports this operation on the current route.",
+  "workflowIssueUnsupportedOperation": "Selected model does not support this operation.",
+  "workflowIssueInvalidProcessSubjects": "Check subject count (segment: 2-8, NB3 layers: 3-6).",
+  "workflowBatchTab": "Batch",
+  "workflowBatchVariables": "Variable Nodes",
+  "workflowBatchNoVariableNodes": "Add an Image Input or Text Input node first.",
+  "workflowBatchAddRow": "Add Row",
+  "workflowBatchAddImages": "Add Images",
+  "workflowBatchRowLabel": "Row Label",
+  "workflowBatchSkipPause": "Auto-continue LLM review in batch",
+  "workflowBatchRunCount": "Run Batch ({count})",
+  "@workflowBatchRunCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workflowBatchEmptyHint": "Add variable rows to run this workflow across multiple costumes or prompts.",
+  "workflowBatchProgress": "Batch {done}/{total}",
+  "@workflowBatchProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "workflowBatchResults": "Batch Results",
+  "workflowBatchRowFailed": "Failed",
+  "workflowBatchUseDefault": "Use node default"
 }

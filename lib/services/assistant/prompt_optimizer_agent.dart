@@ -455,6 +455,7 @@ class PromptOptimizerAgent {
     void Function(String message)? onLog,
     bool Function()? isCancelled,
     DatabaseService? database,
+    bool persistSession = true,
   }) async {
     session._setRunning(true);
     final knowledgeMode = session.usesKnowledgeBase;
@@ -548,6 +549,7 @@ class PromptOptimizerAgent {
         contextRatio: contextRatio,
         onLog: onLog,
         isCancelled: isCancelled,
+        persistSession: persistSession,
       )) {
         return;
       }
@@ -1017,11 +1019,13 @@ class PromptOptimizerAgent {
         OptimizerChatEntry(kind: OptimizerEntryKind.notice, text: roundLimitNoticeToken),
       );
     } finally {
-      // Persist whatever this turn produced, even on error/cancel.
-      try {
-        await _syncPersistence(session, referenceImages, repo, db);
-      } catch (e) {
-        onLog?.call('Session persistence failed: $e');
+      if (persistSession) {
+        // Persist whatever this turn produced, even on error/cancel.
+        try {
+          await _syncPersistence(session, referenceImages, repo, db);
+        } catch (e) {
+          onLog?.call('Session persistence failed: $e');
+        }
       }
       session._setRunning(false);
     }

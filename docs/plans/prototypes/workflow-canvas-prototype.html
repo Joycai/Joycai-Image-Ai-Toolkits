@@ -1,0 +1,2697 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-accent="Blue" data-effects="full" data-viewport="desktop">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Joycai · 节点工作流原型 (Workflow Canvas)</title>
+<style>
+  /* === Joycai Design Tokens (verbatim from lib/core/app_theme.dart, constants.dart, app_semantic_colors.dart, design_tokens.dart) === */
+  :root {
+    color-scheme: light;
+    /* Warm-stone neutrals (accent-independent) */
+    --canvas: #EBEAE6;
+    --col: #F6F5F2;
+    --panel: #FCFBF9;
+    --card: #F0EFEB;
+    --track: #E3E1DC;
+    --line: #D8D6D0;
+    --ink: #1C1B18;
+    --ink2: #625F58;
+    --ink3: #8F8C84;
+    --scrim: rgba(28, 27, 24, 0.36);
+    --shadow-rgb: 28, 27, 24;
+
+    /* Semantic status colors (accent-independent, opaque containers) */
+    --ok: #1F7A3E;
+    --on-ok: #FFFFFF;
+    --ok-bg: #DDF2E3;
+    --ok-ink: #155C2E;
+    --warn: #A1620A;
+    --on-warn: #FFFFFF;
+    --warn-bg: #FBEBD0;
+    --warn-ink: #6E4306;
+    --info: #2F6FB0;
+    --on-info: #FFFFFF;
+    --info-bg: #DDEAF8;
+    --info-ink: #1F4E80;
+    --err: #C2312F;
+    --on-err: #FFFFFF;
+    --err-bg: #FBE0DF;
+    --err-ink: #8C1F1E;
+
+    /* Data-flow port palette (distinct from AppSemanticColors & primary) */
+    --port-img: #2F6FB0;
+    --port-img-bg: #DDEAF8;
+    --port-list: #0D7A72;
+    --port-list-bg: #D8F0EE;
+    --port-text: #8A5A10;
+    --port-text-bg: #F7EAD2;
+    --port-video: #7A4ECB;
+    --port-video-bg: #ECE3FA;
+
+    /* Glass palette (light) */
+    --g-fill-bar: rgba(255, 255, 255, 0.58);
+    --g-fill-float: rgba(255, 255, 255, 0.68);
+    --g-edge: rgba(255, 255, 255, 0.72);
+    --g-lowlight: rgba(28, 27, 24, 0.10);
+    --g-ink: rgba(28, 27, 24, 0.88);
+    --g-ink2: rgba(28, 27, 24, 0.60);
+    --g-shadow: 0 10px 30px rgba(28, 27, 24, 0.12), 0 1px 2px rgba(28, 27, 24, 0.06);
+
+    /* Image overlay plate */
+    --plate-bg: rgba(20, 19, 16, 0.72);
+    --plate-ink: #F2F0EA;
+
+    /* Default accent: Blue (light) */
+    --p: #3560D5;
+    --on-p: #FFFFFF;
+    --p-deep: #1F3E99;
+    --p-tint: rgba(53, 96, 213, 0.12);
+    --p-ring: rgba(53, 96, 213, 0.32);
+
+    /* Geometry ladder */
+    --r4: 4px;
+    --r6: 6px;
+    --r10: 10px;
+    --r16: 16px;
+    --r22: 22px;
+    --r-pill: 999px;
+    --h-ctl: 32px;
+    --h-cmp: 28px;
+    --h-touch: 44px;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    --dot: rgba(28, 27, 24, 0.12);
+    --m1: 100ms cubic-bezier(0, 0, 0.2, 1);
+    --m2: 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    --m3: 280ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  [data-theme="dark"] {
+    color-scheme: dark;
+    --canvas: #121210;
+    --col: #191917;
+    --panel: #1F1F1C;
+    --card: #292926;
+    --track: #33322E;
+    --line: #33322E;
+    --ink: #ECEAE4;
+    --ink2: #A9A69E;
+    --ink3: #79766E;
+    --scrim: rgba(0, 0, 0, 0.52);
+    --shadow-rgb: 0, 0, 0;
+
+    --ok: #4FB86F;
+    --on-ok: #0A2414;
+    --ok-bg: #173A24;
+    --ok-ink: #B8EBC6;
+    --warn: #E5A040;
+    --on-warn: #2A1A00;
+    --warn-bg: #3F2C10;
+    --warn-ink: #FBD9A0;
+    --info: #6AA7E8;
+    --on-info: #0A1E33;
+    --info-bg: #1B3350;
+    --info-ink: #BFDBFA;
+    --err: #F0655F;
+    --on-err: #2A0B0A;
+    --err-bg: #4A1E1C;
+    --err-ink: #FFC2BE;
+
+    --port-img: #6AA7E8;
+    --port-img-bg: #1B3350;
+    --port-list: #42C5B8;
+    --port-list-bg: #153734;
+    --port-text: #E5B159;
+    --port-text-bg: #3D2E15;
+    --port-video: #B492FF;
+    --port-video-bg: #2D2147;
+
+    --g-fill-bar: rgba(30, 30, 28, 0.62);
+    --g-fill-float: rgba(30, 30, 28, 0.72);
+    --g-edge: rgba(255, 255, 255, 0.14);
+    --g-lowlight: rgba(0, 0, 0, 0.55);
+    --g-ink: rgba(240, 238, 232, 0.88);
+    --g-ink2: rgba(240, 238, 232, 0.60);
+    --g-shadow: 0 10px 30px rgba(0, 0, 0, 0.48), 0 1px 2px rgba(0, 0, 0, 0.30);
+    --dot: rgba(236, 234, 228, 0.10);
+  }
+
+  /* Paired Theme Accents */
+  [data-theme="light"][data-accent="Blue"]       { --p:#3560D5; --on-p:#FFFFFF; --p-deep:#1F3E99; --p-tint:rgba(53,96,213,.12); --p-ring:rgba(53,96,213,.32); }
+  [data-theme="dark"][data-accent="Blue"]        { --p:#5B8DFF; --on-p:#0B1A3B; --p-deep:#B6CBFF; --p-tint:rgba(91,141,255,.12); --p-ring:rgba(91,141,255,.32); }
+  [data-theme="light"][data-accent="Teal"]       { --p:#00756A; --on-p:#FFFFFF; --p-deep:#004D45; --p-tint:rgba(0,117,106,.12); --p-ring:rgba(0,117,106,.32); }
+  [data-theme="dark"][data-accent="Teal"]        { --p:#1FA89A; --on-p:#032622; --p-deep:#8AE8DC; --p-tint:rgba(31,168,154,.12); --p-ring:rgba(31,168,154,.32); }
+  [data-theme="light"][data-accent="Orange"]     { --p:#BF7100; --on-p:#1C1200; --p-deep:#7D4800; --p-tint:rgba(191,113,0,.12); --p-ring:rgba(191,113,0,.32); }
+  [data-theme="dark"][data-accent="Orange"]      { --p:#F59A1A; --on-p:#2B1800; --p-deep:#FFD08A; --p-tint:rgba(245,154,26,.12); --p-ring:rgba(245,154,26,.32); }
+  [data-theme="light"][data-accent="DeepPurple"] { --p:#7A4ECB; --on-p:#FFFFFF; --p-deep:#4F2B94; --p-tint:rgba(122,78,203,.12); --p-ring:rgba(122,78,203,.32); }
+  [data-theme="dark"][data-accent="DeepPurple"]  { --p:#A97DFF; --on-p:#1C0B3B; --p-deep:#D5BFFF; --p-tint:rgba(169,125,255,.12); --p-ring:rgba(169,125,255,.32); }
+  [data-theme="light"][data-accent="Rose"]       { --p:#CF0053; --on-p:#FFFFFF; --p-deep:#8C0036; --p-tint:rgba(207,0,83,.12); --p-ring:rgba(207,0,83,.32); }
+  [data-theme="dark"][data-accent="Rose"]        { --p:#FF5B83; --on-p:#330512; --p-deep:#FFB3C4; --p-tint:rgba(255,91,131,.12); --p-ring:rgba(255,91,131,.32); }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; overflow: hidden; }
+  body {
+    font: 13px/1.45 var(--sans);
+    color: var(--ink);
+    background: var(--canvas);
+    background-image:
+      radial-gradient(60% 45% at 0% 0%, color-mix(in srgb, var(--p) 6%, transparent), transparent 60%),
+      radial-gradient(55% 45% at 100% 100%, color-mix(in srgb, var(--p) 4%, transparent), transparent 62%);
+    user-select: none;
+  }
+  [data-effects="reduced"] body { background-image: none; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  button:disabled { cursor: not-allowed; opacity: 0.48; }
+  button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+    outline: 2px solid var(--p);
+    outline-offset: 2px;
+  }
+  [hidden] { display: none !important; }
+  .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  .muted { color: var(--ink2); font-size: 12px; }
+  .subtle { color: var(--ink3); font-size: 11px; }
+  .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+  /* === App Shell (exactly 3 glass surfaces: G1 topbar, G2 canvas toolbar, G2 zoom bar) === */
+  .app {
+    display: grid;
+    grid-template-rows: 46px minmax(0, 1fr);
+    height: 100%;
+    position: relative;
+  }
+
+  .glass-bar {
+    background: var(--g-fill-bar);
+    backdrop-filter: blur(24px) saturate(1.6);
+    -webkit-backdrop-filter: blur(24px) saturate(1.6);
+    border-bottom: 1px solid var(--g-lowlight);
+    box-shadow: inset 0 1px 0 var(--g-edge);
+    color: var(--g-ink);
+  }
+  .glass-float {
+    background: var(--g-fill-float);
+    backdrop-filter: blur(20px) saturate(1.5);
+    -webkit-backdrop-filter: blur(20px) saturate(1.5);
+    border: 1px solid var(--g-edge);
+    box-shadow: var(--g-shadow), inset 0 1px 0 var(--g-edge);
+    color: var(--g-ink);
+  }
+  [data-effects="reduced"] .glass-bar {
+    background: var(--col);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border-bottom: 1px solid var(--line);
+    box-shadow: none;
+    color: var(--ink);
+  }
+  [data-effects="reduced"] .glass-float {
+    background: var(--panel);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border: 1px solid var(--line);
+    box-shadow: 0 1px 2px rgba(var(--shadow-rgb), 0.08);
+    color: var(--ink);
+  }
+
+  /* Top G1 title & navigation bar */
+  .topbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 14px;
+    z-index: 40;
+    min-width: 0;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    font-size: 13px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .brand-mark {
+    width: 22px;
+    height: 22px;
+    border-radius: var(--r6);
+    background: var(--p);
+    color: var(--on-p);
+    display: grid;
+    place-items: center;
+    font-weight: 700;
+    font-size: 12px;
+  }
+  .nav-pills {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border-radius: var(--r10);
+    background: rgba(var(--shadow-rgb), 0.05);
+    overflow: hidden;
+    flex-shrink: 1;
+    min-width: 0;
+  }
+  [data-theme="dark"] .nav-pills { background: rgba(255, 255, 255, 0.06); }
+  .nav-pill {
+    height: 26px;
+    padding: 0 9px;
+    border: 0;
+    border-radius: var(--r6);
+    background: transparent;
+    color: var(--g-ink2);
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .nav-pill.active {
+    background: var(--p-tint);
+    color: var(--p-deep);
+    font-weight: 600;
+  }
+  .nav-pill:hover:not(.active) { background: rgba(var(--shadow-rgb), 0.05); }
+  .topbar-right {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .swatches {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 5px;
+    border-radius: var(--r-pill);
+    border: 1px solid var(--line);
+    background: rgba(var(--shadow-rgb), 0.03);
+  }
+  .swatch {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 1.5px solid transparent;
+    padding: 0;
+  }
+  .swatch.active {
+    border-color: var(--ink);
+    transform: scale(1.12);
+  }
+
+  /* Controls */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: var(--h-ctl);
+    padding: 0 11px;
+    border-radius: var(--r10);
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+    transition: background var(--m1), border-color var(--m1), color var(--m1);
+  }
+  .btn:hover:not(:disabled) { background: var(--card); border-color: var(--ink3); }
+  .btn.sm { height: var(--h-cmp); padding: 0 9px; font-size: 12px; border-radius: var(--r6); }
+  .btn.icon { width: var(--h-ctl); padding: 0; }
+  .btn.icon.sm { width: var(--h-cmp); padding: 0; }
+  .btn.pri { background: var(--p); border-color: var(--p); color: var(--on-p); font-weight: 600; }
+  .btn.pri:hover:not(:disabled) { filter: brightness(0.94); background: var(--p); border-color: var(--p); }
+  .btn.tonal { background: var(--p-tint); border-color: var(--p-ring); color: var(--p-deep); font-weight: 600; }
+  .btn.warn { background: var(--warn-bg); border-color: var(--warn); color: var(--warn-ink); font-weight: 600; }
+  .btn.danger { background: var(--err-bg); border-color: color-mix(in srgb, var(--err) 50%, transparent); color: var(--err-ink); }
+  .btn.ghost { background: transparent; border-color: transparent; }
+  .btn.ghost:hover:not(:disabled) { background: rgba(var(--shadow-rgb), 0.06); border-color: transparent; }
+  .btn.active { background: var(--p-tint); border-color: var(--p-ring); color: var(--p-deep); }
+
+  .sel {
+    height: var(--h-cmp);
+    padding: 0 8px;
+    border-radius: var(--r6);
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--ink);
+    font-size: 12px;
+  }
+  .seg {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    background: var(--track);
+    border-radius: var(--r10);
+  }
+  .seg button {
+    border: 0;
+    background: transparent;
+    color: var(--ink2);
+    height: 24px;
+    padding: 0 8px;
+    border-radius: var(--r6);
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .seg button.active {
+    background: var(--panel);
+    color: var(--p-deep);
+    box-shadow: 0 1px 2px rgba(var(--shadow-rgb), 0.10);
+    font-weight: 600;
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: var(--r-pill);
+    font-size: 11px;
+    font-weight: 500;
+    background: var(--card);
+    color: var(--ink2);
+    white-space: nowrap;
+  }
+  .pill.accent { background: var(--p-tint); color: var(--p-deep); }
+  .pill.ok { background: var(--ok-bg); color: var(--ok-ink); }
+  .pill.warn { background: var(--warn-bg); color: var(--warn-ink); }
+  .pill.err { background: var(--err-bg); color: var(--err-ink); }
+  .pill.info { background: var(--info-bg); color: var(--info-ink); }
+
+  /* === Viewport Simulation Frame === */
+  .stage-host {
+    min-height: 0;
+    height: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: stretch;
+    overflow: hidden;
+    position: relative;
+  }
+  .workspace {
+    width: 100%;
+    height: 100%;
+    display: grid;
+    grid-template-columns: 248px minmax(0, 1fr) 316px;
+    position: relative;
+    transition: width var(--m3), box-shadow var(--m3);
+    background: transparent;
+  }
+  [data-left="closed"] .workspace { grid-template-columns: 0px minmax(0, 1fr) 316px; }
+  [data-right="closed"] .workspace { grid-template-columns: 248px minmax(0, 1fr) 0px; }
+  [data-left="closed"][data-right="closed"] .workspace { grid-template-columns: 0px minmax(0, 1fr) 0px; }
+
+  /* Tablet 834px preview */
+  [data-viewport="tablet"] .workspace {
+    width: 834px;
+    max-width: 100%;
+    grid-template-columns: minmax(0, 1fr) !important;
+    border-inline: 1px solid var(--line);
+    box-shadow: 0 24px 64px rgba(var(--shadow-rgb), 0.18);
+  }
+  [data-viewport="tablet"] .panel-left,
+  [data-viewport="tablet"] .panel-right {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: 30;
+    box-shadow: 0 12px 36px rgba(var(--shadow-rgb), 0.24);
+  }
+  [data-viewport="tablet"] .panel-left { left: 0; width: 248px; }
+  [data-viewport="tablet"] .panel-right { right: 0; width: 308px; }
+  [data-viewport="tablet"][data-left="closed"] .panel-left { display: none; }
+  [data-viewport="tablet"][data-right="closed"] .panel-right { display: none; }
+
+  /* Mobile 390px preview -> vertical pipeline card view */
+  [data-viewport="mobile"] .workspace {
+    width: 390px;
+    max-width: 100%;
+    grid-template-columns: minmax(0, 1fr) !important;
+    border-inline: 1px solid var(--line);
+    box-shadow: 0 24px 64px rgba(var(--shadow-rgb), 0.22);
+  }
+  [data-viewport="mobile"] .panel-left,
+  [data-viewport="mobile"] .panel-right,
+  [data-viewport="mobile"] .canvas-wrap { display: none !important; }
+  [data-viewport="mobile"] .mobile-pipeline { display: flex !important; }
+
+  /* === Side Panels (opaque, column role) === */
+  .panel-left, .panel-right {
+    background: var(--col);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+    z-index: 15;
+  }
+  .panel-left { border-right: 1px solid var(--line); }
+  .panel-right { border-left: 1px solid var(--line); }
+  [data-left="closed"] .panel-left { visibility: hidden; border-right: 0; }
+  [data-right="closed"] .panel-right { visibility: hidden; border-left: 0; }
+
+  .panel-head {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .panel-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    user-select: text;
+  }
+  .sec-title {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    color: var(--ink2);
+    margin: 2px 0 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  /* Palette cards */
+  .palette-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    text-align: left;
+    padding: 8px 10px;
+    border-radius: var(--r10);
+    border: 1px solid var(--line);
+    background: var(--panel);
+    transition: border-color var(--m1), background var(--m1);
+    margin-bottom: 6px;
+  }
+  .palette-item:hover { border-color: var(--p); background: var(--card); }
+  .palette-ico {
+    width: 28px;
+    height: 28px;
+    border-radius: var(--r6);
+    display: grid;
+    place-items: center;
+    font-size: 14px;
+    flex-shrink: 0;
+    background: var(--card);
+    color: var(--ink);
+  }
+  .palette-item strong { display: block; font-size: 12px; font-weight: 600; }
+  .palette-item small { display: block; font-size: 11px; color: var(--ink2); }
+
+  .asset-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .asset-card {
+    border: 1px solid var(--line);
+    border-radius: var(--r10);
+    background: var(--panel);
+    overflow: hidden;
+    padding: 0;
+    text-align: left;
+    transition: border-color var(--m1);
+  }
+  .asset-card:hover { border-color: var(--p); }
+  .asset-thumb { aspect-ratio: 4 / 3; position: relative; overflow: hidden; background: var(--card); }
+  .asset-thumb svg { width: 100%; height: 100%; display: block; object-fit: cover; }
+  .asset-meta { padding: 5px 7px; font-size: 11px; }
+  .asset-meta b { display: block; font-size: 11px; }
+
+  .tpl-card {
+    width: 100%;
+    text-align: left;
+    padding: 10px 12px;
+    border-radius: var(--r10);
+    border: 1px solid var(--line);
+    background: var(--panel);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 8px;
+  }
+  .tpl-card:hover { border-color: var(--p); }
+  .tpl-card.active { border-color: var(--p); background: var(--p-tint); }
+  .tpl-card strong { font-size: 12.5px; color: var(--ink); }
+  .tpl-card.active strong { color: var(--p-deep); }
+
+  /* === Infinite Canvas === */
+  .canvas-wrap {
+    position: relative;
+    overflow: hidden;
+    background-color: var(--canvas);
+    min-width: 0;
+    min-height: 0;
+    cursor: grab;
+  }
+  .canvas-wrap.panning { cursor: grabbing; }
+  .canvas-wrap.connecting { cursor: crosshair; }
+
+  .canvas-grid {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image: radial-gradient(circle, var(--dot) 1.2px, transparent 1.2px);
+    background-size: 24px 24px;
+  }
+  .canvas-viewport {
+    position: absolute;
+    left: 0;
+    top: 0;
+    transform-origin: 0 0;
+    will-change: transform;
+  }
+  .wires-svg {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 4000px;
+    height: 3000px;
+    overflow: visible;
+    pointer-events: none;
+  }
+  .wire-hit {
+    fill: none;
+    stroke: transparent;
+    stroke-width: 16;
+    pointer-events: stroke;
+    cursor: pointer;
+  }
+  .wire-path {
+    fill: none;
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    pointer-events: none;
+    transition: stroke-width var(--m1), opacity var(--m1);
+  }
+  .wire-path.selected {
+    stroke: var(--p) !important;
+    stroke-width: 3.4;
+    filter: drop-shadow(0 0 4px var(--p-ring));
+  }
+  .wire-path.flowing {
+    stroke-dasharray: 8 6;
+    animation: wireFlow 0.9s linear infinite;
+  }
+  .wire-path.phase2 {
+    stroke-dasharray: 5 5;
+    opacity: 0.72;
+  }
+  @keyframes wireFlow {
+    to { stroke-dashoffset: -28; }
+  }
+  .wire-badge rect { fill: var(--panel); stroke: var(--line); }
+  .wire-badge text { font: 600 10px var(--mono); fill: var(--ink2); text-anchor: middle; dominant-baseline: central; }
+
+  /* Floating G2 Canvas Toolbar (Glass Layer #2) */
+  .canvas-toolbar {
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    height: 44px;
+    padding: 0 8px;
+    border-radius: var(--r16);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    z-index: 25;
+    max-width: calc(100% - 20px);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .canvas-toolbar::-webkit-scrollbar { display: none; }
+  .tb-sep { width: 1px; height: 18px; background: var(--g-lowlight); flex-shrink: 0; }
+  .wf-title {
+    font-weight: 600;
+    font-size: 12.5px;
+    padding: 0 4px;
+    white-space: nowrap;
+  }
+
+  /* Floating G2 Zoom & Utility Bar (Glass Layer #3) */
+  .zoom-bar {
+    position: absolute;
+    bottom: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    height: 36px;
+    padding: 0 6px;
+    border-radius: var(--r16);
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    z-index: 25;
+  }
+
+  /* Minimap (opaque) */
+  .minimap {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    width: 170px;
+    height: 108px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--r10);
+    box-shadow: 0 6px 20px rgba(var(--shadow-rgb), 0.14);
+    z-index: 22;
+    overflow: hidden;
+  }
+  .minimap svg { width: 100%; height: 100%; display: block; }
+
+  /* Toast / wire rejection feedback */
+  .canvas-toast {
+    position: absolute;
+    top: 64px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 7px 14px;
+    border-radius: var(--r10);
+    background: var(--ink);
+    color: var(--panel);
+    font-size: 12px;
+    z-index: 35;
+    box-shadow: 0 10px 28px rgba(var(--shadow-rgb), 0.28);
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .canvas-toast.err { background: var(--err); color: #fff; }
+  .canvas-toast.ok { background: var(--ok); color: #fff; }
+
+  /* Selected wire floating pill */
+  .wire-pill {
+    position: absolute;
+    top: 64px;
+    right: 14px;
+    z-index: 26;
+    background: var(--panel);
+    border: 1px solid var(--p-ring);
+    border-radius: var(--r-pill);
+    padding: 4px 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    box-shadow: 0 6px 20px rgba(var(--shadow-rgb), 0.14);
+    font-size: 12px;
+  }
+
+  /* === Workflow Node Card (opaque surface) === */
+  .node {
+    position: absolute;
+    width: 248px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--r16);
+    box-shadow: 0 2px 6px rgba(var(--shadow-rgb), 0.06), 0 1px 2px rgba(var(--shadow-rgb), 0.04);
+    color: var(--ink);
+    display: flex;
+    flex-direction: column;
+    transition: border-color var(--m1), box-shadow var(--m1);
+  }
+  .node.wide { width: 286px; }
+  .node.selected {
+    border-color: var(--p);
+    box-shadow: 0 0 0 3px var(--p-ring), 0 12px 28px rgba(var(--shadow-rgb), 0.14);
+  }
+  .node.phase2 { border-style: dashed; border-color: var(--port-video); }
+  .node.status-running { border-color: var(--p); }
+  .node.status-paused { border-color: var(--warn); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 22%, transparent); }
+  .node.status-failed { border-color: var(--err); box-shadow: 0 0 0 3px color-mix(in srgb, var(--err) 20%, transparent); }
+  .node.status-done { border-color: color-mix(in srgb, var(--ok) 55%, var(--line)); }
+  .node.status-cached { border-color: color-mix(in srgb, var(--ok) 40%, var(--line)); }
+
+  .node-head {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 8px 10px;
+    background: var(--col);
+    border-bottom: 1px solid var(--line);
+    border-radius: var(--r16) var(--r16) 0 0;
+    cursor: grab;
+  }
+  .node-head:active { cursor: grabbing; }
+  .node-ico {
+    width: 22px;
+    height: 22px;
+    border-radius: var(--r6);
+    display: grid;
+    place-items: center;
+    font-size: 12px;
+    background: var(--card);
+    flex-shrink: 0;
+  }
+  .node-title {
+    font-weight: 600;
+    font-size: 12px;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--ink3);
+    flex-shrink: 0;
+  }
+  .status-dot.running { background: var(--p); animation: breath 1.6s ease-in-out infinite; }
+  .status-dot.paused { background: var(--warn); }
+  .status-dot.done, .status-dot.cached { background: var(--ok); }
+  .status-dot.failed { background: var(--err); }
+  .status-dot.dirty { background: var(--info); }
+  @keyframes breath {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.45; transform: scale(0.86); }
+  }
+
+  .node-ports {
+    display: flex;
+    justify-content: space-between;
+    padding: 7px 0 4px;
+    gap: 8px;
+  }
+  .port-col { display: flex; flex-direction: column; gap: 5px; }
+  .port-col.out { align-items: flex-end; margin-left: auto; }
+  .port-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--ink2);
+    position: relative;
+    height: 18px;
+    padding: 0 10px;
+  }
+  .port-col.out .port-row { flex-direction: row-reverse; }
+  .port-dot {
+    width: 12px;
+    height: 12px;
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    background: var(--panel);
+    border: 2.5px solid var(--port-img);
+    cursor: crosshair;
+    transition: transform var(--m1), background var(--m1);
+    z-index: 5;
+  }
+  .port-col.in .port-dot { left: -6px; }
+  .port-col.out .port-dot { right: -6px; }
+  .port-dot.type-image { border-color: var(--port-img); border-radius: 50%; }
+  .port-dot.type-imageList { border-color: var(--port-list); border-radius: 3px; }
+  .port-dot.type-text { border-color: var(--port-text); border-radius: 2px; transform: translateY(-50%) rotate(45deg); width: 10px; height: 10px; }
+  .port-dot.type-video { border-color: var(--port-video); border-radius: 4px; width: 13px; height: 10px; }
+  .port-dot:hover, .port-dot.compatible {
+    transform: translateY(-50%) scale(1.32);
+    background: var(--p);
+  }
+  .port-dot.type-text:hover, .port-dot.type-text.compatible {
+    transform: translateY(-50%) rotate(45deg) scale(1.32);
+  }
+  .port-dot.compatible { box-shadow: 0 0 0 4px var(--p-ring); }
+  .port-dot.connected.type-image { background: var(--port-img); }
+  .port-dot.connected.type-imageList { background: var(--port-list); }
+  .port-dot.connected.type-text { background: var(--port-text); }
+  .port-dot.connected.type-video { background: var(--port-video); }
+
+  .node-body {
+    padding: 6px 10px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .node-thumb {
+    position: relative;
+    border-radius: var(--r10);
+    overflow: hidden;
+    background: var(--card);
+    border: 1px solid var(--line);
+    aspect-ratio: 16 / 10;
+  }
+  .node-thumb.tall { aspect-ratio: 4 / 3; }
+  .node-thumb svg { width: 100%; height: 100%; display: block; object-fit: cover; transition: filter 0.3s ease; }
+  .node-thumb.blurring svg { filter: blur(10px) saturate(0.8); }
+  .plate {
+    position: absolute;
+    left: 6px;
+    bottom: 6px;
+    padding: 1px 6px;
+    border-radius: var(--r4);
+    background: var(--plate-bg);
+    color: var(--plate-ink);
+    font: 500 10px/1.4 var(--mono);
+  }
+  .plate.tr { left: auto; right: 6px; bottom: auto; top: 6px; }
+  .node-preview-text {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--r10);
+    padding: 6px 8px;
+    font-size: 11px;
+    line-height: 1.45;
+    color: var(--ink);
+    max-height: 82px;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 4;
+    -webkit-box-orient: vertical;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .node-preview-text.stream { border-color: var(--p-ring); }
+  .node-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+  .node-banner {
+    padding: 6px 8px;
+    border-radius: var(--r6);
+    font-size: 11px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .node-banner.paused { background: var(--warn-bg); color: var(--warn-ink); }
+  .node-banner.failed { background: var(--err-bg); color: var(--err-ink); }
+  .node-banner.cached { background: var(--ok-bg); color: var(--ok-ink); }
+  .node-progress {
+    height: 3px;
+    border-radius: var(--r-pill);
+    background: var(--track);
+    overflow: hidden;
+  }
+  .node-progress > i {
+    display: block;
+    height: 100%;
+    background: var(--p);
+    transition: width 160ms linear;
+  }
+  .out-gallery {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .out-slot {
+    border: 1px solid var(--line);
+    border-radius: var(--r6);
+    overflow: hidden;
+    background: var(--card);
+  }
+  .out-slot .thumb { aspect-ratio: 3 / 4; position: relative; display: grid; place-items: center; font-size: 11px; color: var(--ink3); }
+  .out-slot .thumb svg { width: 100%; height: 100%; display: block; object-fit: cover; }
+  .out-slot .cap { padding: 3px 5px; font-size: 10px; color: var(--ink2); display: flex; justify-content: space-between; }
+
+  .node-foot {
+    border-top: 1px solid var(--line);
+    padding: 5px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 10.5px;
+    color: var(--ink2);
+  }
+
+  /* === Inspector Form === */
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--r16);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label { font-size: 11.5px; font-weight: 500; color: var(--ink2); }
+  .field input[type="text"], .field textarea, .field select {
+    width: 100%;
+    border: 1px solid var(--line);
+    border-radius: var(--r10);
+    background: var(--col);
+    padding: 6px 9px;
+    font-size: 12px;
+    color: var(--ink);
+    outline: none;
+  }
+  .field input[type="text"], .field select { height: var(--h-ctl); }
+  .field textarea { min-height: 76px; resize: vertical; line-height: 1.45; }
+  .field input:focus, .field textarea:focus, .field select:focus {
+    border-color: var(--p);
+    box-shadow: 0 0 0 3px var(--p-tint);
+  }
+  .switch-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 12px;
+  }
+  .switch {
+    position: relative;
+    width: 34px;
+    height: 20px;
+    border-radius: var(--r-pill);
+    border: 0;
+    background: var(--track);
+    padding: 0;
+    flex-shrink: 0;
+    transition: background var(--m2);
+  }
+  .switch::after {
+    content: "";
+    position: absolute;
+    left: 2px;
+    top: 2px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--panel);
+    box-shadow: 0 1px 2px rgba(var(--shadow-rgb), 0.2);
+    transition: transform var(--m2);
+  }
+  .switch[aria-checked="true"] { background: var(--p); }
+  .switch[aria-checked="true"]::after { transform: translateX(14px); }
+
+  .conn-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 7px;
+    background: var(--card);
+    border-radius: var(--r6);
+    font-size: 11.5px;
+  }
+  .conn-idx {
+    font: 600 10px var(--mono);
+    padding: 1px 5px;
+    border-radius: var(--r4);
+    background: var(--p-tint);
+    color: var(--p-deep);
+  }
+  .check-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: var(--r6);
+    background: var(--card);
+    font-size: 12px;
+  }
+  .stat-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .stat-box {
+    background: var(--card);
+    border-radius: var(--r10);
+    padding: 8px 10px;
+  }
+  .stat-box .k { font-size: 11px; color: var(--ink2); }
+  .stat-box .v { font-size: 15px; font-weight: 600; margin-top: 2px; }
+
+  /* === Mobile Vertical Pipeline View (390px) === */
+  .mobile-pipeline {
+    display: none;
+    flex-direction: column;
+    height: 100%;
+    background: var(--canvas);
+    overflow: hidden;
+  }
+  .mp-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px 12px 84px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .mp-step {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--r16);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .mp-arrow {
+    text-align: center;
+    color: var(--ink3);
+    font-size: 14px;
+    line-height: 1;
+  }
+  .mp-dock {
+    position: sticky;
+    bottom: 0;
+    padding: 10px 12px 14px;
+    background: var(--panel);
+    border-top: 1px solid var(--line);
+    display: flex;
+    gap: 8px;
+  }
+  .mp-dock .btn { height: var(--h-touch); flex: 1; font-size: 13px; }
+
+  /* === Native <dialog> Modals === */
+  dialog.app-dialog {
+    width: min(820px, calc(100vw - 24px));
+    max-height: calc(100vh - 36px);
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--r22);
+    background: var(--panel);
+    color: var(--ink);
+    box-shadow: 0 24px 64px rgba(var(--shadow-rgb), 0.28);
+    overflow: hidden;
+  }
+  dialog.app-dialog::backdrop { background: var(--scrim); }
+  .dlg-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 18px;
+    background: var(--col);
+    border-bottom: 1px solid var(--line);
+  }
+  .dlg-head h2 { margin: 0; font-size: 15px; font-weight: 600; }
+  .dlg-body { padding: 16px 18px; overflow-y: auto; max-height: calc(100vh - 170px); }
+  .dlg-foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 12px 18px;
+    background: var(--col);
+    border-top: 1px solid var(--line);
+  }
+  .cmp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .cmp-card { border: 1px solid var(--line); border-radius: var(--r16); overflow: hidden; background: var(--card); }
+  .cmp-card svg { width: 100%; aspect-ratio: 3/4; display: block; object-fit: cover; }
+  .cmp-card .meta { padding: 10px 12px; display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 12px; }
+  pre.json-view {
+    margin: 0;
+    padding: 12px;
+    border-radius: var(--r10);
+    background: var(--card);
+    border: 1px solid var(--line);
+    font: 11.5px/1.5 var(--mono);
+    overflow: auto;
+    max-height: 56vh;
+    user-select: text;
+    white-space: pre;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
+  }
+  [data-effects="reduced"] .status-dot.running { animation: none; }
+  [data-effects="reduced"] .wire-path.flowing { animation: none; }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- Glass Layer #1: Full-width G1 Top Bar -->
+  <header class="topbar glass-bar">
+    <div class="brand">
+      <div class="brand-mark">J</div>
+      <span>Joycai</span>
+    </div>
+    <nav class="nav-pills" aria-label="主导航">
+      <button class="nav-pill" type="button">工作台</button>
+      <button class="nav-pill active" type="button" aria-current="page">流程</button>
+      <button class="nav-pill" type="button">文件</button>
+      <button class="nav-pill" type="button">任务</button>
+      <button class="nav-pill" type="button">提示词</button>
+      <button class="nav-pill" type="button">模型</button>
+      <button class="nav-pill" type="button">统计</button>
+      <button class="nav-pill" type="button">设置</button>
+    </nav>
+
+    <div class="topbar-right">
+      <select class="sel" id="tplSelect" aria-label="切换流程模板">
+        <option value="cosplay">模板 · Cosplay 双图合成</option>
+        <option value="refine-upscale">模板 · 单图精修放大</option>
+        <option value="cosplay-video">模板 · Cosplay 图生视频 (P2)</option>
+      </select>
+      <div class="seg" role="group" aria-label="视口预览">
+        <button type="button" data-vp="desktop" class="active">桌面</button>
+        <button type="button" data-vp="tablet">平板</button>
+        <button type="button" data-vp="mobile">手机</button>
+      </div>
+      <div class="swatches" role="group" aria-label="主题色">
+        <button class="swatch active" data-ac="Blue" style="background:#3560D5" title="Blue" aria-label="Blue"></button>
+        <button class="swatch" data-ac="Teal" style="background:#00756A" title="Teal" aria-label="Teal"></button>
+        <button class="swatch" data-ac="Orange" style="background:#BF7100" title="Orange" aria-label="Orange"></button>
+        <button class="swatch" data-ac="DeepPurple" style="background:#7A4ECB" title="DeepPurple" aria-label="DeepPurple"></button>
+        <button class="swatch" data-ac="Rose" style="background:#CF0053" title="Rose" aria-label="Rose"></button>
+      </div>
+      <button class="btn sm" id="btnEffects" type="button" title="切换减少视觉效果">玻璃</button>
+      <button class="btn sm icon" id="btnTheme" type="button" title="切换明暗主题" aria-label="切换明暗主题">◐</button>
+    </div>
+  </header>
+
+  <div class="stage-host">
+    <main class="workspace" id="workspace">
+      <!-- Left Collapsible Panel (opaque) -->
+      <aside class="panel-left" aria-label="节点与素材">
+        <div class="panel-head">
+          <div class="seg" id="leftTabs" role="tablist">
+            <button type="button" role="tab" data-ltab="nodes" class="active">节点</button>
+            <button type="button" role="tab" data-ltab="assets">素材</button>
+            <button type="button" role="tab" data-ltab="templates">模板</button>
+          </div>
+          <button class="btn sm icon ghost" id="btnCloseLeft" type="button" title="收起左侧栏" aria-label="收起左侧栏">‹</button>
+        </div>
+        <div class="panel-body" id="leftBody"></div>
+      </aside>
+
+      <!-- Center Infinite Canvas -->
+      <section class="canvas-wrap" id="canvasWrap" tabindex="0" aria-label="工作流画布">
+        <div class="canvas-grid" id="canvasGrid"></div>
+
+        <!-- Glass Layer #2: Floating G2 Canvas Toolbar -->
+        <div class="canvas-toolbar glass-float" id="canvasToolbar">
+          <button class="btn sm icon ghost" id="btnToggleLeft" type="button" title="展开/收起节点栏" aria-label="展开/收起节点栏">◧</button>
+          <span class="wf-title" id="wfTitle">Cosplay 双图合成</span>
+          <span class="pill" id="dirtyBadge" hidden>未保存</span>
+          <div class="tb-sep"></div>
+          <button class="btn sm icon ghost" id="btnUndo" type="button" title="撤销 (Ctrl/⌘+Z)" aria-label="撤销">↶</button>
+          <button class="btn sm icon ghost" id="btnRedo" type="button" title="重做 (Ctrl/⌘+Shift+Z)" aria-label="重做">↷</button>
+          <div class="tb-sep"></div>
+          <label class="muted" style="display:inline-flex;align-items:center;gap:4px;white-space:nowrap;font-size:11.5px;cursor:pointer">
+            <input type="checkbox" id="chkFailSim"> 模拟分支失败
+          </label>
+          <button class="btn sm pri" id="btnRun" type="button">▶ 运行流程</button>
+          <button class="btn sm warn" id="btnContinue" type="button" hidden>✓ 确认继续</button>
+          <button class="btn sm" id="btnJson" type="button" title="预览脱敏 JSON">JSON</button>
+          <button class="btn sm icon ghost" id="btnToggleRight" type="button" title="展开/收起检查器" aria-label="展开/收起检查器">◨</button>
+        </div>
+
+        <div class="canvas-toast" id="canvasToast" hidden role="status" aria-live="polite"></div>
+
+        <div class="wire-pill" id="wirePill" hidden>
+          <span id="wirePillText">已选中连线</span>
+          <button class="btn sm danger" id="btnDeleteWire" type="button">断开连线</button>
+        </div>
+
+        <div class="canvas-viewport" id="canvasViewport">
+          <svg class="wires-svg" id="wiresSvg"></svg>
+          <div id="nodesLayer"></div>
+        </div>
+
+        <!-- Glass Layer #3: Floating G2 Zoom Bar -->
+        <div class="zoom-bar glass-float">
+          <button class="btn sm icon ghost" id="btnZoomOut" type="button" title="缩小" aria-label="缩小">−</button>
+          <span class="mono" id="zoomText" style="min-width:44px;text-align:center;font-size:11.5px">100%</span>
+          <button class="btn sm icon ghost" id="btnZoomIn" type="button" title="放大" aria-label="放大">+</button>
+          <div class="tb-sep"></div>
+          <button class="btn sm ghost" id="btnFit" type="button">适配</button>
+          <button class="btn sm ghost" id="btnAutoLayout" type="button">整理</button>
+          <button class="btn sm ghost active" id="btnMinimap" type="button">小地图</button>
+        </div>
+
+        <div class="minimap" id="minimap" aria-hidden="true">
+          <svg id="minimapSvg" viewBox="0 0 1300 820"></svg>
+        </div>
+      </section>
+
+      <!-- Right Collapsible Inspector (opaque) -->
+      <aside class="panel-right" aria-label="节点检查器">
+        <div class="panel-head">
+          <strong id="inspectorTitle" style="font-size:13px">流程概览</strong>
+          <button class="btn sm icon ghost" id="btnCloseRight" type="button" title="收起右侧栏" aria-label="收起右侧栏">›</button>
+        </div>
+        <div class="panel-body" id="rightBody"></div>
+      </aside>
+
+      <!-- Mobile 390px Vertical Pipeline View -->
+      <section class="mobile-pipeline" id="mobilePipeline" aria-label="移动端步骤流水线">
+        <div class="panel-head" style="background:var(--col)">
+          <strong id="mpTitle">Cosplay 双图合成</strong>
+          <span class="pill accent">流水线视图</span>
+        </div>
+        <div class="mp-scroll" id="mpBody"></div>
+        <div class="mp-dock">
+          <button class="btn pri" id="mpRun" type="button">▶ 运行流程</button>
+          <button class="btn warn" id="mpContinue" type="button" hidden>✓ 确认继续</button>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<!-- Side-by-side comparison modal -->
+<dialog class="app-dialog" id="cmpDialog" aria-labelledby="cmpTitle">
+  <div class="dlg-head">
+    <h2 id="cmpTitle">结果并排对比</h2>
+    <button class="btn sm icon ghost" data-close-dialog="cmpDialog" aria-label="关闭">✕</button>
+  </div>
+  <div class="dlg-body" id="cmpBody"></div>
+  <div class="dlg-foot">
+    <button class="btn" data-close-dialog="cmpDialog" type="button">关闭</button>
+    <button class="btn pri" id="btnSaveCmp" type="button">保存到画廊</button>
+  </div>
+</dialog>
+
+<!-- Portable JSON export preview modal -->
+<dialog class="app-dialog" id="jsonDialog" aria-labelledby="jsonTitle">
+  <div class="dlg-head">
+    <h2 id="jsonTitle">流程 JSON（已脱敏，不含 API Key 与本机绝对路径）</h2>
+    <button class="btn sm icon ghost" data-close-dialog="jsonDialog" aria-label="关闭">✕</button>
+  </div>
+  <div class="dlg-body">
+    <pre class="json-view" id="jsonView"></pre>
+  </div>
+  <div class="dlg-foot">
+    <button class="btn" id="btnCopyJson" type="button">复制 JSON</button>
+    <button class="btn pri" data-close-dialog="jsonDialog" type="button">完成</button>
+  </div>
+</dialog>
+
+<script>
+'use strict';
+
+// === Built-in Inline SVG Artworks (zero external requests) ===
+const SVGS = {
+  portrait: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 240">
+    <defs><linearGradient id="pbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#dfe6f2"/><stop offset="100%" stop-color="#c4cde0"/></linearGradient>
+    <linearGradient id="phair" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#2c3354"/><stop offset="100%" stop-color="#4e5888"/></linearGradient></defs>
+    <rect width="320" height="240" fill="url(#pbg)"/>
+    <circle cx="245" cy="52" r="46" fill="#fff" opacity=".45"/>
+    <ellipse cx="160" cy="245" rx="76" ry="62" fill="#e8ebf2"/>
+    <path d="M110 108c0-48 22-72 50-72s50 24 50 72c0 30-10 68-16 88h-68c-6-20-16-58-16-88z" fill="url(#phair)"/>
+    <rect x="148" y="156" width="24" height="32" rx="10" fill="#f3d4c3"/>
+    <ellipse cx="160" cy="116" rx="34" ry="40" fill="#f8dfd0"/>
+    <path d="M122 106c12-26 24-30 38-18 14-14 28-8 38 18-8-38-22-56-38-56s-30 18-38 56z" fill="url(#phair)"/>
+    <circle cx="146" cy="118" r="3.4" fill="#2c3354"/><circle cx="174" cy="118" r="3.4" fill="#2c3354"/>
+    <path d="M150 137q10 6 20 0" stroke="#c87b75" stroke-width="2" fill="none" stroke-linecap="round"/>
+    <text x="16" y="26" font-family="sans-serif" font-size="11" fill="#3a4569" font-weight="600">REF 1 · 角色</text>
+  </svg>`,
+  kimono: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 240">
+    <defs><linearGradient id="kbg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#17192d"/><stop offset="55%" stop-color="#2c2552"/><stop offset="100%" stop-color="#4e2f4b"/></linearGradient>
+    <linearGradient id="krobe" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#4468d6"/><stop offset="50%" stop-color="#8b4ec7"/><stop offset="100%" stop-color="#f288b0"/></linearGradient></defs>
+    <rect width="320" height="240" fill="url(#kbg)"/>
+    <circle cx="64" cy="54" r="18" fill="#ffb86c" opacity=".88"/>
+    <circle cx="256" cy="68" r="14" fill="#ff7eb6" opacity=".82"/>
+    <circle cx="210" cy="40" r="8" fill="#7ae6ff" opacity=".8"/>
+    <path d="M90 240l36-112 34 26 34-26 36 112z" fill="url(#krobe)"/>
+    <path d="M126 128l34 46 34-46-12-12-22 24-22-24z" fill="#f7f1e6"/>
+    <rect x="128" y="166" width="64" height="18" rx="4" fill="#ffbf69"/>
+    <rect x="128" y="172" width="64" height="5" fill="#d9456b"/>
+    <rect x="18" y="182" width="284" height="58" fill="#10121f" opacity=".45"/>
+    <ellipse cx="64" cy="210" rx="26" ry="5" fill="#ffb86c" opacity=".4"/>
+    <ellipse cx="256" cy="212" rx="24" ry="5" fill="#ff7eb6" opacity=".35"/>
+    <text x="16" y="26" font-family="sans-serif" font-size="11" fill="#f1edff" font-weight="600">REF 2 · 服装/场景</text>
+  </svg>`,
+  studio: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 240">
+    <defs><linearGradient id="sbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#e8dfd3"/><stop offset="100%" stop-color="#cbbaa5"/></linearGradient></defs>
+    <rect width="320" height="240" fill="url(#sbg)"/>
+    <rect x="42" y="34" width="90" height="150" rx="8" fill="#f8f5ef" stroke="#b3a48f"/>
+    <circle cx="220" cy="84" r="34" fill="#fff4d6"/>
+    <ellipse cx="220" cy="196" rx="56" ry="14" fill="#8f7860" opacity=".35"/>
+    <text x="16" y="26" font-family="sans-serif" font-size="11" fill="#5e4d3a" font-weight="600">REF 3 · 暖调棚拍</text>
+  </svg>`,
+  street: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 240">
+    <defs><linearGradient id="stbg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#121e2b"/><stop offset="100%" stop-color="#223e54"/></linearGradient></defs>
+    <rect width="320" height="240" fill="url(#stbg)"/>
+    <rect x="30" y="70" width="46" height="140" fill="#182a3a"/><rect x="86" y="42" width="56" height="168" fill="#1c3144"/>
+    <rect x="190" y="56" width="52" height="154" fill="#172836"/><rect x="250" y="84" width="44" height="126" fill="#1f374c"/>
+    <rect x="0" y="200" width="320" height="40" fill="#0d1620"/>
+    <circle cx="114" cy="96" r="10" fill="#5ce1e6" opacity=".8"/><circle cx="218" cy="112" r="10" fill="#ff9f43" opacity=".85"/>
+    <text x="16" y="26" font-family="sans-serif" font-size="11" fill="#d9eefc" font-weight="600">REF 4 · 雨夜街景</text>
+  </svg>`,
+  resultA: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400">
+    <defs><linearGradient id="rabg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#12152b"/><stop offset="55%" stop-color="#282353"/><stop offset="100%" stop-color="#4e2e52"/></linearGradient>
+    <linearGradient id="ragown" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#4f74f2"/><stop offset="55%" stop-color="#9e5ee0"/><stop offset="100%" stop-color="#f796bc"/></linearGradient>
+    <radialGradient id="raglow"><stop stop-color="#ffd28a" stop-opacity=".8"/><stop offset="100%" stop-color="#ffd28a" stop-opacity="0"/></radialGradient></defs>
+    <rect width="300" height="400" fill="url(#rabg)"/>
+    <circle cx="62" cy="86" r="68" fill="url(#raglow)"/>
+    <circle cx="242" cy="108" r="18" fill="#ff84ba" opacity=".9"/>
+    <circle cx="58" cy="86" r="16" fill="#ffcf75" opacity=".92"/>
+    <circle cx="204" cy="52" r="6" fill="#82ebff" opacity=".85"/>
+    <path d="M56 400l42-158 52 24 52-24 42 158z" fill="url(#ragown)"/>
+    <path d="M106 232l44 58 44-58-16-14-28 30-28-30z" fill="#faf4ea"/>
+    <rect x="108" y="286" width="84" height="22" rx="4" fill="#ffbe68"/>
+    <rect x="108" y="294" width="84" height="6" fill="#d9426c"/>
+    <path d="M106 146c0-46 18-72 44-72s44 26 44 72c0 28-8 66-16 86h-56c-8-20-16-58-16-86z" fill="#2c3354"/>
+    <rect x="140" y="190" width="20" height="26" rx="8" fill="#f3d4c3"/>
+    <ellipse cx="150" cy="152" rx="28" ry="34" fill="#fae2d4"/>
+    <path d="M118 144c10-22 20-26 32-16 12-12 24-6 32 16-6-32-18-48-32-48s-26 16-32 48z" fill="#2c3354"/>
+    <circle cx="139" cy="153" r="2.8" fill="#2c3354"/><circle cx="161" cy="153" r="2.8" fill="#2c3354"/>
+    <path d="M142 169q8 5 16 0" stroke="#c87b75" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+  </svg>`,
+  resultB: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400">
+    <defs><linearGradient id="rbbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#19162e"/><stop offset="60%" stop-color="#3a244f"/><stop offset="100%" stop-color="#6b3453"/></linearGradient>
+    <linearGradient id="rbgown" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#5d8eff"/><stop offset="50%" stop-color="#7c56e8"/><stop offset="100%" stop-color="#e372a6"/></linearGradient>
+    <radialGradient id="rbglow"><stop stop-color="#87e8ff" stop-opacity=".65"/><stop offset="100%" stop-color="#87e8ff" stop-opacity="0"/></radialGradient></defs>
+    <rect width="300" height="400" fill="url(#rbbg)"/>
+    <circle cx="238" cy="94" r="74" fill="url(#rbglow)"/>
+    <circle cx="234" cy="96" r="17" fill="#8ceeff" opacity=".9"/>
+    <circle cx="72" cy="118" r="14" fill="#ffa36e" opacity=".88"/>
+    <path d="M46 400l48-164 56 28 56-28 48 164z" fill="url(#rbgown)"/>
+    <path d="M104 228l46 62 46-62-16-14-30 32-30-32z" fill="#fff7ee"/>
+    <rect x="106" y="282" width="88" height="24" rx="4" fill="#f7b267"/>
+    <rect x="106" y="290" width="88" height="6" fill="#2c63b8"/>
+    <path d="M104 148c0-48 20-74 46-74s46 26 46 74c0 30-10 68-16 86h-60c-6-18-16-56-16-86z" fill="#313961"/>
+    <rect x="140" y="190" width="20" height="28" rx="8" fill="#f2d1bf"/>
+    <ellipse cx="150" cy="152" rx="29" ry="35" fill="#f9dfd0"/>
+    <path d="M117 144c11-24 22-27 33-15 12-13 24-7 33 15-7-34-19-50-33-50s-26 16-33 50z" fill="#313961"/>
+    <circle cx="139" cy="153" r="2.8" fill="#293159"/><circle cx="161" cy="153" r="2.8" fill="#293159"/>
+    <path d="M143 169q7 4 14 0" stroke="#c3746e" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+  </svg>`
+};
+
+// === Port & Node Catalog ===
+const PORT_COLOR = {
+  image: 'var(--port-img)',
+  imageList: 'var(--port-list)',
+  text: 'var(--port-text)',
+  video: 'var(--port-video)'
+};
+
+const NODE_META = {
+  imageInput:    { label: '图片输入', ico: '🖼', cat: '输入', inputs: [], outputs: [{ id: 'out', label: '图片', type: 'image' }] },
+  textInput:     { label: '任务提示词', ico: '✎', cat: '输入', inputs: [], outputs: [{ id: 'out', label: '提示词', type: 'text' }] },
+  llmPrompt:     { label: 'LLM 提示词生成', ico: '✦', cat: '提示词与 LLM', wide: true,
+                   inputs: [{ id: 'images', label: '参考图组', type: 'imageList' }, { id: 'task', label: '任务指令', type: 'text' }],
+                   outputs: [{ id: 'out', label: '生成提示词', type: 'text' }] },
+  imageGenerate: { label: '图片生成', ico: '◈', cat: '图像生成',
+                   inputs: [{ id: 'images', label: '参考图组', type: 'imageList' }, { id: 'prompt', label: '提示词', type: 'text' }],
+                   outputs: [{ id: 'out', label: '图片', type: 'image' }] },
+  imageProcess:  { label: 'NB3 放大 / 抠图', ico: '⬡', cat: '后处理 (P1.5)',
+                   inputs: [{ id: 'image', label: '原图', type: 'image' }],
+                   outputs: [{ id: 'out', label: '处理图', type: 'image' }] },
+  outputPreview: { label: '结果输出与对比', ico: '⊞', cat: '输出', wide: true,
+                   inputs: [{ id: 'images', label: '结果汇集', type: 'imageList' }], outputs: [] },
+  videoGenerate: { label: '视频生成 (P2)', ico: '▶', cat: '视频规划 (Phase 2)', phase2: true,
+                   inputs: [{ id: 'firstFrame', label: '首帧图', type: 'image' }, { id: 'prompt', label: '动作提示', type: 'text' }],
+                   outputs: [{ id: 'out', label: '视频', type: 'video' }] },
+  videoOutput:   { label: '视频输出 (P2)', ico: '▣', cat: '视频规划 (Phase 2)', phase2: true,
+                   inputs: [{ id: 'video', label: '视频', type: 'video' }], outputs: [] }
+};
+
+const ASSETS = [
+  { id: 'portrait', name: 'coser_portrait_01.png', size: '1024×1536', role: '角色本体' },
+  { id: 'kimono', name: 'cyber_kimono_ref.png', size: '1536×1024', role: '服装与场景' },
+  { id: 'studio', name: 'studio_warm_03.jpg', size: '1600×1200', role: '棚拍光影' },
+  { id: 'street', name: 'neon_rain_04.jpg', size: '1920×1080', role: '雨夜街景' }
+];
+
+const TEMPLATES = {
+  cosplay: {
+    name: 'Cosplay 双图合成',
+    desc: '图1角色 + 图2服装场景 → LLM 助手生成提示词（暂停审核）→ 双模型并行出图 → 对比输出',
+    nodes: [
+      { id: 'n1', type: 'imageInput', title: '图片输入 1 · 角色本体', x: 52, y: 78, data: { asset: 'portrait', file: 'coser_portrait_01.png', dims: '1024×1536', role: '角色本体' } },
+      { id: 'n2', type: 'imageInput', title: '图片输入 2 · 服装与场景', x: 52, y: 318, data: { asset: 'kimono', file: 'cyber_kimono_ref.png', dims: '1536×1024', role: '服装与场景' } },
+      { id: 'n3', type: 'textInput', title: '任务提示词输入', x: 52, y: 558, data: { text: '保留图1人物五官与发色，换上图2星穹和风赛博礼服与夜景灯笼场景，电影感打光、真实布料褶皱。' } },
+      { id: 'n4', type: 'llmPrompt', title: 'LLM 提示词生成', x: 382, y: 274, data: { model: 'Gemini 2.5 Pro', mode: 'agent', preset: 'Cosplay 视觉导演', kb: true, pauseForReview: true, outputText: '', draftPrompt: 'Editorial cosplay photograph preserving the exact facial features, eye shape, and deep navy hairstyle of Subject [1]. Dress her in the starry cyber-kimono from Reference [2] with iridescent indigo-to-rose silk gradient, crisp ivory collar, and amber obi sash accented with crimson trim. Night lantern festival backdrop with bokeh warm amber and pink glow, volumetric rim lighting, realistic woven silk folds, 85mm portrait lens, f/1.8, film grain.' } },
+      { id: 'n5', type: 'imageGenerate', title: '图片生成 A · Nano Banana 3', x: 752, y: 92, data: { model: 'Nano Banana 3', ratio: '3:4', res: '2K', batch: false, resultAsset: 'resultA', estCost: 0.08 } },
+      { id: 'n6', type: 'imageGenerate', title: '图片生成 B · GPT Image 2.6', x: 752, y: 400, data: { model: 'GPT Image 2.6', ratio: '2:3', res: 'High', batch: false, resultAsset: 'resultB', estCost: 0.11 } },
+      { id: 'n7', type: 'outputPreview', title: '结果输出 · 对比汇集', x: 1084, y: 236, data: { items: [] } }
+    ],
+    edges: [
+      { id: 'e1', from: 'n1', fromPort: 'out', to: 'n4', toPort: 'images' },
+      { id: 'e2', from: 'n2', fromPort: 'out', to: 'n4', toPort: 'images' },
+      { id: 'e3', from: 'n3', fromPort: 'out', to: 'n4', toPort: 'task' },
+      { id: 'e4', from: 'n1', fromPort: 'out', to: 'n5', toPort: 'images' },
+      { id: 'e5', from: 'n2', fromPort: 'out', to: 'n5', toPort: 'images' },
+      { id: 'e6', from: 'n4', fromPort: 'out', to: 'n5', toPort: 'prompt' },
+      { id: 'e7', from: 'n1', fromPort: 'out', to: 'n6', toPort: 'images' },
+      { id: 'e8', from: 'n2', fromPort: 'out', to: 'n6', toPort: 'images' },
+      { id: 'e9', from: 'n4', fromPort: 'out', to: 'n6', toPort: 'prompt' },
+      { id: 'e10', from: 'n5', fromPort: 'out', to: 'n7', toPort: 'images' },
+      { id: 'e11', from: 'n6', fromPort: 'out', to: 'n7', toPort: 'images' }
+    ]
+  },
+  'refine-upscale': {
+    name: '单图精修放大',
+    desc: '单图输入 + 精修指令 → LLM 优化提示词 → 图生图精修 → NB3 4K 放大 → 输出',
+    nodes: [
+      { id: 'u1', type: 'imageInput', title: '原图输入', x: 64, y: 120, data: { asset: 'portrait', file: 'coser_portrait_01.png', dims: '1024×1536', role: '原图' } },
+      { id: 'u2', type: 'textInput', title: '精修指令', x: 64, y: 380, data: { text: '保持构图与表情不变，提升发丝质感与眼眸通透感，背景改为柔和棚拍暖光。' } },
+      { id: 'u3', type: 'llmPrompt', title: 'LLM 提示词优化', x: 380, y: 210, data: { model: 'Claude Sonnet 4.5', mode: 'single', preset: '商业人像精修', kb: false, pauseForReview: false, outputText: '', draftPrompt: 'High-end commercial portrait retouch of Subject [1]. Keep original pose, framing, and facial structure. Refine individual hair strands, add crisp catchlights to eyes, replace backdrop with soft warm studio key light and subtle falloff.' } },
+      { id: 'u4', type: 'imageGenerate', title: '精修重绘 · Nano Banana 3', x: 740, y: 210, data: { model: 'Nano Banana 3', ratio: '3:4', res: '2K', batch: false, resultAsset: 'resultA', estCost: 0.08 } },
+      { id: 'u5', type: 'imageProcess', title: 'NB3 4K 放大', x: 1052, y: 210, data: { mode: 'upscale', targetRes: '4K', resultAsset: 'resultA', estCost: 0.06 } },
+      { id: 'u6', type: 'outputPreview', title: '放大结果输出', x: 1358, y: 196, data: { items: [] } }
+    ],
+    edges: [
+      { id: 'ue1', from: 'u1', fromPort: 'out', to: 'u3', toPort: 'images' },
+      { id: 'ue2', from: 'u2', fromPort: 'out', to: 'u3', toPort: 'task' },
+      { id: 'ue3', from: 'u1', fromPort: 'out', to: 'u4', toPort: 'images' },
+      { id: 'ue4', from: 'u3', fromPort: 'out', to: 'u4', toPort: 'prompt' },
+      { id: 'ue5', from: 'u4', fromPort: 'out', to: 'u5', toPort: 'image' },
+      { id: 'ue6', from: 'u5', fromPort: 'out', to: 'u6', toPort: 'images' }
+    ]
+  },
+  'cosplay-video': {
+    name: 'Cosplay 图生视频 (P2 规划)',
+    desc: '在 Cosplay 合图后接入视频生成节点（Veo 3 / Wan 3.0 首帧驱动），展示未来扩展骨架',
+    nodes: [
+      { id: 'v1', type: 'imageInput', title: '角色本体', x: 56, y: 90, data: { asset: 'portrait', file: 'coser_portrait_01.png', dims: '1024×1536', role: '角色' } },
+      { id: 'v2', type: 'imageInput', title: '服装参考', x: 56, y: 330, data: { asset: 'kimono', file: 'cyber_kimono_ref.png', dims: '1536×1024', role: '服装' } },
+      { id: 'v3', type: 'imageGenerate', title: '合成首帧 · Nano Banana 3', x: 380, y: 190, data: { model: 'Nano Banana 3', ratio: '3:4', res: '2K', batch: false, resultAsset: 'resultA', estCost: 0.08 } },
+      { id: 'v4', type: 'textInput', title: '镜头运动提示', x: 380, y: 460, data: { text: '缓慢推进中景，微风吹动发丝与和服袖口，灯笼光斑轻轻摇曳，5秒电影级慢镜。' } },
+      { id: 'v5', type: 'videoGenerate', title: '视频生成 · Veo 3 (P2)', x: 716, y: 260, data: { model: 'Veo 3', duration: '5s', estCost: 0.45 } },
+      { id: 'v6', type: 'videoOutput', title: '视频结果输出 (P2)', x: 1034, y: 274, data: {} }
+    ],
+    edges: [
+      { id: 've1', from: 'v1', fromPort: 'out', to: 'v3', toPort: 'images' },
+      { id: 've2', from: 'v2', fromPort: 'out', to: 'v3', toPort: 'images' },
+      { id: 've3', from: 'v3', fromPort: 'out', to: 'v5', toPort: 'firstFrame' },
+      { id: 've4', from: 'v4', fromPort: 'out', to: 'v5', toPort: 'prompt' },
+      { id: 've5', from: 'v5', fromPort: 'out', to: 'v6', toPort: 'video' }
+    ]
+  }
+};
+
+// === App State ===
+const state = {
+  tplKey: 'cosplay',
+  wfName: TEMPLATES.cosplay.name,
+  nodes: [],
+  edges: [],
+  selectedNodeId: 'n4',
+  selectedEdgeId: null,
+  leftTab: 'nodes',
+  leftOpen: true,
+  rightOpen: true,
+  showMinimap: true,
+  dirty: false,
+  panX: 36,
+  panY: 56,
+  zoom: 0.84,
+  undoStack: [],
+  redoStack: [],
+  runState: 'idle', // idle | running | paused
+  nodeStatus: {},   // id -> { status, progress, msg, ms, cost, cached }
+  nodeSig: {},      // id -> last executed signature
+  runHistory: [],
+  connecting: null, // { from, fromPort, type, x, y }
+  draggingNode: null,
+  panning: null
+};
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+const clone = (v) => JSON.parse(JSON.stringify(v));
+
+let toastTimer = null;
+function showToast(msg, kind = '') {
+  const el = $('canvasToast');
+  el.textContent = msg;
+  el.className = 'canvas-toast' + (kind ? ' ' + kind : '');
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 2600);
+}
+
+function pushUndo() {
+  state.undoStack.push({ nodes: clone(state.nodes), edges: clone(state.edges) });
+  if (state.undoStack.length > 30) state.undoStack.shift();
+  state.redoStack = [];
+  state.dirty = true;
+  updateToolbar();
+}
+
+function undo() {
+  if (!state.undoStack.length) return;
+  state.redoStack.push({ nodes: clone(state.nodes), edges: clone(state.edges) });
+  const prev = state.undoStack.pop();
+  state.nodes = prev.nodes;
+  state.edges = prev.edges;
+  state.selectedEdgeId = null;
+  renderAll();
+}
+
+function redo() {
+  if (!state.redoStack.length) return;
+  state.undoStack.push({ nodes: clone(state.nodes), edges: clone(state.edges) });
+  const next = state.redoStack.pop();
+  state.nodes = next.nodes;
+  state.edges = next.edges;
+  state.selectedEdgeId = null;
+  renderAll();
+}
+
+function loadTemplate(key) {
+  const tpl = TEMPLATES[key];
+  if (!tpl) return;
+  state.tplKey = key;
+  state.wfName = tpl.name;
+  state.nodes = clone(tpl.nodes);
+  state.edges = clone(tpl.edges);
+  state.selectedNodeId = key === 'cosplay' ? 'n4' : (state.nodes[0]?.id ?? null);
+  state.selectedEdgeId = null;
+  state.nodeStatus = {};
+  state.nodeSig = {};
+  state.runState = 'idle';
+  state.dirty = false;
+  state.undoStack = [];
+  state.redoStack = [];
+  $('tplSelect').value = key;
+  $('wfTitle').textContent = state.wfName;
+  $('mpTitle').textContent = state.wfName;
+  renderAll();
+  requestAnimationFrame(fitCanvas);
+}
+
+// === Graph Validation & Signature ===
+function topoSort() {
+  const indeg = new Map();
+  const adj = new Map();
+  for (const n of state.nodes) { indeg.set(n.id, 0); adj.set(n.id, []); }
+  for (const e of state.edges) {
+    if (!indeg.has(e.from) || !indeg.has(e.to)) continue;
+    adj.get(e.from).push(e.to);
+    indeg.set(e.to, indeg.get(e.to) + 1);
+  }
+  const waves = [];
+  let q = [...indeg.entries()].filter(([, d]) => d === 0).map(([id]) => id);
+  let visited = 0;
+  while (q.length) {
+    waves.push(q);
+    const next = [];
+    for (const u of q) {
+      visited++;
+      for (const v of adj.get(u)) {
+        indeg.set(v, indeg.get(v) - 1);
+        if (indeg.get(v) === 0) next.push(v);
+      }
+    }
+    q = next;
+  }
+  return { waves, hasCycle: visited !== state.nodes.length };
+}
+
+function wouldCreateCycle(fromId, toId) {
+  if (fromId === toId) return true;
+  const seen = new Set([toId]);
+  const stack = [toId];
+  while (stack.length) {
+    const cur = stack.pop();
+    for (const e of state.edges) {
+      if (e.from === cur && !seen.has(e.to)) {
+        if (e.to === fromId) return true;
+        seen.add(e.to);
+        stack.push(e.to);
+      }
+    }
+  }
+  return false;
+}
+
+function portsCompatible(outType, inType) {
+  if (outType === inType) return true;
+  if (outType === 'image' && inType === 'imageList') return true;
+  return false;
+}
+
+function computeSignature(nodeId, sigMap = state.nodeSig) {
+  const n = state.nodes.find((x) => x.id === nodeId);
+  if (!n) return '';
+  const inc = state.edges.filter((e) => e.to === nodeId)
+    .map((e) => `${e.toPort}:${e.from}:${sigMap[e.from] || ''}`).sort().join('|');
+  const d = { ...n.data };
+  delete d.items;
+  return `${n.type}:${JSON.stringify(d)}:${inc}`;
+}
+
+function markDirtyDownstream(nodeId) {
+  const stack = [nodeId];
+  const seen = new Set();
+  while (stack.length) {
+    const id = stack.pop();
+    if (seen.has(id)) continue;
+    seen.add(id);
+    if (state.nodeSig[id]) {
+      const cur = state.nodeStatus[id] || {};
+      state.nodeStatus[id] = { ...cur, status: 'dirty', msg: '待更新' };
+    }
+    for (const e of state.edges) {
+      if (e.from === id) stack.push(e.to);
+    }
+  }
+  state.dirty = true;
+  renderNodes();
+  renderWires();
+  renderInspector();
+  updateToolbar();
+}
+
+function estimatedTotalCost() {
+  return state.nodes.reduce((sum, n) => {
+    if (n.type === 'llmPrompt') return sum + (n.data.mode === 'agent' ? 0.02 : 0.01);
+    return sum + (Number(n.data.estCost) || 0);
+  }, 0);
+}
+
+// === Rendering ===
+function renderAll() {
+  updateToolbar();
+  renderLeftPanel();
+  renderNodes();
+  renderWires();
+  renderInspector();
+  renderMobilePipeline();
+  renderMinimap();
+  applyTransform();
+}
+
+function updateToolbar() {
+  document.documentElement.dataset.left = state.leftOpen ? 'open' : 'closed';
+  document.documentElement.dataset.right = state.rightOpen ? 'open' : 'closed';
+  $('dirtyBadge').hidden = !state.dirty;
+  $('btnUndo').disabled = state.undoStack.length === 0;
+  $('btnRedo').disabled = state.redoStack.length === 0;
+  const paused = state.runState === 'paused';
+  const running = state.runState === 'running';
+  $('btnContinue').hidden = !paused;
+  $('mpContinue').hidden = !paused;
+  $('btnRun').disabled = running || paused;
+  $('mpRun').disabled = running || paused;
+  $('btnRun').textContent = running ? '运行中…' : '▶ 运行流程';
+  $('mpRun').textContent = running ? '运行中…' : '▶ 运行流程';
+
+  const wp = $('wirePill');
+  if (state.selectedEdgeId) {
+    const e = state.edges.find((x) => x.id === state.selectedEdgeId);
+    if (e) {
+      const a = state.nodes.find((x) => x.id === e.from);
+      const b = state.nodes.find((x) => x.id === e.to);
+      $('wirePillText').textContent = `${a?.title ?? e.from} → ${b?.title ?? e.to}`;
+      wp.hidden = false;
+    } else wp.hidden = true;
+  } else wp.hidden = true;
+}
+
+function renderLeftPanel() {
+  document.querySelectorAll('#leftTabs button').forEach((b) => {
+    b.classList.toggle('active', b.dataset.ltab === state.leftTab);
+  });
+  const body = $('leftBody');
+  if (state.leftTab === 'nodes') {
+    const groups = {};
+    for (const [type, meta] of Object.entries(NODE_META)) {
+      (groups[meta.cat] ||= []).push([type, meta]);
+    }
+    body.innerHTML = Object.entries(groups).map(([cat, list]) => `
+      <div>
+        <div class="sec-title">${esc(cat)}</div>
+        ${list.map(([type, meta]) => `
+          <button class="palette-item" type="button" data-add-node="${type}">
+            <div class="palette-ico">${meta.ico}</div>
+            <div class="truncate">
+              <strong>${esc(meta.label)}</strong>
+              <small>${meta.inputs.length} 入 · ${meta.outputs.length} 出${meta.phase2 ? ' · 规划中' : ''}</small>
+            </div>
+          </button>`).join('')}
+      </div>`).join('');
+  } else if (state.leftTab === 'assets') {
+    body.innerHTML = `
+      <div class="subtle">点击素材即可在画布中创建「图片输入」节点</div>
+      <div class="asset-grid">
+        ${ASSETS.map((a) => `
+          <button class="asset-card" type="button" data-add-asset="${a.id}">
+            <div class="asset-thumb">${SVGS[a.id]}<span class="plate">${esc(a.size)}</span></div>
+            <div class="asset-meta"><b class="truncate">${esc(a.role)}</b><span class="subtle truncate">${esc(a.name)}</span></div>
+          </button>`).join('')}
+      </div>`;
+  } else {
+    body.innerHTML = Object.entries(TEMPLATES).map(([k, t]) => `
+      <button class="tpl-card ${state.tplKey === k ? 'active' : ''}" type="button" data-load-tpl="${k}">
+        <strong>${esc(t.name)}</strong>
+        <span class="muted">${esc(t.desc)}</span>
+      </button>`).join('');
+  }
+}
+
+function getStatusBadge(st) {
+  if (!st || st.status === 'idle') return '';
+  const map = {
+    running: ['accent', '运行中'],
+    paused: ['warn', '待审核'],
+    done: ['ok', st.ms ? `完成 ${(st.ms / 1000).toFixed(1)}s` : '完成'],
+    cached: ['ok', '已缓存 · 0ms'],
+    failed: ['err', '失败'],
+    dirty: ['info', '待更新']
+  };
+  const [cls, text] = map[st.status] || ['', st.status];
+  return `<span class="pill ${cls}">${esc(text)}</span>`;
+}
+
+function renderNodeBody(n, st) {
+  const d = n.data;
+  if (n.type === 'imageInput') {
+    return `
+      <div class="node-thumb">
+        ${SVGS[d.asset || 'portrait']}
+        <span class="plate">${esc(d.dims || '1024×1536')}</span>
+        ${d.role ? `<span class="plate tr">${esc(d.role)}</span>` : ''}
+      </div>
+      <div class="subtle truncate mono">${esc(d.file || 'image.png')}</div>`;
+  }
+  if (n.type === 'textInput') {
+    return `<div class="node-preview-text">${esc(d.text || '（空提示词）')}</div>`;
+  }
+  if (n.type === 'llmPrompt') {
+    const shown = d.outputText || '等待运行：将读取参考图组与任务指令，生成结构化英文/中文提示词。';
+    return `
+      <div class="node-tags">
+        <span class="pill">${esc(d.model || 'Gemini 2.5 Pro')}</span>
+        <span class="pill accent">${d.mode === 'agent' ? '助手代理' : '单次直出'}</span>
+        ${d.kb ? '<span class="pill">知识库</span>' : ''}
+        ${d.pauseForReview ? '<span class="pill warn">暂停审核</span>' : ''}
+      </div>
+      <div class="node-preview-text ${st?.status === 'running' ? 'stream' : ''}">${esc(shown)}</div>
+      ${st?.status === 'paused' ? `<div class="node-banner paused"><span>已暂停：请审核提示词</span><button class="btn sm warn" type="button" data-action="continue">继续</button></div>` : ''}`;
+  }
+  if (n.type === 'imageGenerate') {
+    const hasImg = st?.status === 'done' || st?.status === 'cached';
+    const isRun = st?.status === 'running';
+    return `
+      <div class="node-tags">
+        <span class="pill">${esc(d.model || 'Nano Banana 3')}</span>
+        <span class="pill">${esc(d.ratio || '3:4')}</span>
+        <span class="pill">${esc(d.res || '2K')}</span>
+        ${d.batch ? '<span class="pill info">Batch</span>' : ''}
+      </div>
+      ${isRun || hasImg ? `
+        <div class="node-thumb tall ${isRun ? 'blurring' : ''}">
+          ${SVGS[d.resultAsset || 'resultA']}
+          <span class="plate">${isRun ? `生成中 ${Math.round((st?.progress || 0) * 100)}%` : esc(d.res || '2K')}</span>
+        </div>` : ''}
+      ${isRun ? `<div class="node-progress"><i style="width:${Math.round((st?.progress || 0) * 100)}%"></i></div>` : ''}
+      ${st?.status === 'failed' ? `<div class="node-banner failed"><span class="truncate">${esc(st.msg || '429 速率限制')}</span><button class="btn sm danger" type="button" data-rerun-node="${n.id}">重试</button></div>` : ''}`;
+  }
+  if (n.type === 'imageProcess') {
+    const hasImg = st?.status === 'done' || st?.status === 'cached';
+    return `
+      <div class="node-tags"><span class="pill">NB3</span><span class="pill accent">${esc(d.mode === 'upscale' ? '放大 ' + (d.targetRes || '4K') : '抠图')}</span></div>
+      ${hasImg ? `<div class="node-thumb">${SVGS[d.resultAsset || 'resultA']}<span class="plate">${esc(d.targetRes || '4K')}</span></div>` : `<div class="subtle">将保持原图构图并输出高分辨率 PNG</div>`}`;
+  }
+  if (n.type === 'outputPreview') {
+    const inc = state.edges.filter((e) => e.to === n.id && e.toPort === 'images');
+    const slots = inc.map((e) => {
+      const src = state.nodes.find((x) => x.id === e.from);
+      const sst = state.nodeStatus[e.from];
+      const ready = sst?.status === 'done' || sst?.status === 'cached';
+      return { src, ready, asset: src?.data?.resultAsset || 'resultA', cost: src?.data?.estCost || 0 };
+    });
+    return `
+      <div class="out-gallery">
+        ${slots.length ? slots.map((s) => `
+          <div class="out-slot">
+            <div class="thumb">${s.ready ? SVGS[s.asset] : '待输出'}</div>
+            <div class="cap"><span class="truncate">${esc(s.src?.data?.model || s.src?.title || '结果')}</span><span class="mono">$${s.cost.toFixed(2)}</span></div>
+          </div>`).join('') : '<div class="subtle" style="grid-column:1/-1;padding:12px 0;text-align:center">将生图节点连入此输出</div>'}
+      </div>
+      ${slots.some((s) => s.ready) ? `<button class="btn sm tonal" type="button" data-action="compare">并排对比结果</button>` : ''}`;
+  }
+  if (n.type === 'videoGenerate') {
+    return `<div class="node-tags"><span class="pill accent">Phase 2 规划</span><span class="pill">${esc(d.model || 'Veo 3')}</span><span class="pill">${esc(d.duration || '5s')}</span></div>
+      <div class="subtle">复用 canRunVideoJob 与 video_job_origin 票据恢复</div>`;
+  }
+  if (n.type === 'videoOutput') {
+    return `<div class="subtle" style="padding:10px 0;text-align:center">▣ 视频预览器占位（Phase 2）</div>`;
+  }
+  return '';
+}
+
+function renderNodes() {
+  const layer = $('nodesLayer');
+  const connectedIn = new Set(state.edges.map((e) => `${e.to}:${e.toPort}`));
+  const connectedOut = new Set(state.edges.map((e) => `${e.from}:${e.fromPort}`));
+
+  layer.innerHTML = state.nodes.map((n) => {
+    const meta = NODE_META[n.type];
+    const st = state.nodeStatus[n.id];
+    const stCls = st?.status ? `status-${st.status}` : '';
+    const dotCls = st?.status ? `status-dot ${st.status}` : 'status-dot';
+    const costLabel = n.type === 'llmPrompt'
+      ? (n.data.mode === 'agent' ? '~$0.02' : '~$0.01')
+      : (n.data.estCost ? `~$${Number(n.data.estCost).toFixed(2)}` : '');
+
+    return `
+      <div class="node ${meta.wide ? 'wide' : ''} ${meta.phase2 ? 'phase2' : ''} ${state.selectedNodeId === n.id ? 'selected' : ''} ${stCls}"
+           data-node-id="${n.id}" style="left:${n.x}px;top:${n.y}px">
+        <div class="node-head" data-drag-node="${n.id}">
+          <span class="node-ico">${meta.ico}</span>
+          <span class="node-title" title="${esc(n.title)}">${esc(n.title)}</span>
+          <span class="${dotCls}" title="${esc(st?.status || 'idle')}"></span>
+        </div>
+        <div class="node-ports">
+          <div class="port-col in">
+            ${meta.inputs.map((p) => {
+              const isConn = connectedIn.has(`${n.id}:${p.id}`);
+              const isCompat = state.connecting && portsCompatible(state.connecting.type, p.type) && !wouldCreateCycle(state.connecting.from, n.id);
+              return `<div class="port-row">
+                <span class="port-dot type-${p.type} ${isConn ? 'connected' : ''} ${isCompat ? 'compatible' : ''}"
+                      data-port-dir="in" data-node="${n.id}" data-port="${p.id}" data-ptype="${p.type}" title="输入：${esc(p.label)} (${p.type})"></span>
+                <span>${esc(p.label)}</span>
+              </div>`;
+            }).join('')}
+          </div>
+          <div class="port-col out">
+            ${meta.outputs.map((p) => {
+              const isConn = connectedOut.has(`${n.id}:${p.id}`);
+              return `<div class="port-row">
+                <span class="port-dot type-${p.type} ${isConn ? 'connected' : ''}"
+                      data-port-dir="out" data-node="${n.id}" data-port="${p.id}" data-ptype="${p.type}" title="拖拽连线：${esc(p.label)} (${p.type})"></span>
+                <span>${esc(p.label)}</span>
+              </div>`;
+            }).join('')}
+          </div>
+        </div>
+        <div class="node-body">${renderNodeBody(n, st)}</div>
+        <div class="node-foot">
+          <span class="mono">${costLabel || (meta.phase2 ? '规划节点' : '本地')}</span>
+          ${getStatusBadge(st)}
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function getPortCoords(nodeId, dir, portId) {
+  const el = document.querySelector(`.port-dot[data-node="${nodeId}"][data-port-dir="${dir}"][data-port="${portId}"]`);
+  const vp = $('canvasViewport');
+  if (el && vp) {
+    const er = el.getBoundingClientRect();
+    const vr = vp.getBoundingClientRect();
+    return {
+      x: (er.left + er.width / 2 - vr.left) / state.zoom,
+      y: (er.top + er.height / 2 - vr.top) / state.zoom
+    };
+  }
+  const n = state.nodes.find((x) => x.id === nodeId);
+  if (!n) return { x: 0, y: 0 };
+  const meta = NODE_META[n.type];
+  const w = meta.wide ? 286 : 248;
+  return { x: dir === 'out' ? n.x + w : n.x, y: n.y + 54 };
+}
+
+function bezierPath(a, b) {
+  const dx = Math.max(48, Math.abs(b.x - a.x) * 0.48);
+  return `M ${a.x} ${a.y} C ${a.x + dx} ${a.y}, ${b.x - dx} ${b.y}, ${b.x} ${b.y}`;
+}
+
+function renderWires() {
+  const svg = $('wiresSvg');
+  const fanCounts = new Map();
+  const parts = [];
+
+  for (const e of state.edges) {
+    const srcNode = state.nodes.find((n) => n.id === e.from);
+    const dstNode = state.nodes.find((n) => n.id === e.to);
+    if (!srcNode || !dstNode) continue;
+    const outPort = NODE_META[srcNode.type].outputs.find((p) => p.id === e.fromPort);
+    const inPort = NODE_META[dstNode.type].inputs.find((p) => p.id === e.toPort);
+    if (!outPort || !inPort) continue;
+
+    const a = getPortCoords(e.from, 'out', e.fromPort);
+    const b = getPortCoords(e.to, 'in', e.toPort);
+    const d = bezierPath(a, b);
+    const color = PORT_COLOR[outPort.type] || 'var(--ink3)';
+    const sel = state.selectedEdgeId === e.id;
+    const dstSt = state.nodeStatus[e.to]?.status;
+    const flowing = dstSt === 'running' || state.nodeStatus[e.from]?.status === 'running';
+    const isP2 = NODE_META[dstNode.type].phase2;
+
+    parts.push(`<path class="wire-hit" d="${d}" data-edge-id="${e.id}" />`);
+    parts.push(`<path class="wire-path ${sel ? 'selected' : ''} ${flowing ? 'flowing' : ''} ${isP2 ? 'phase2' : ''}" d="${d}" style="stroke:${color}" />`);
+
+    if (inPort.type === 'imageList') {
+      const k = `${e.to}:${e.toPort}`;
+      const idx = (fanCounts.get(k) || 0) + 1;
+      fanCounts.set(k, idx);
+      const bx = b.x - 16;
+      const by = b.y - 12;
+      parts.push(`<g class="wire-badge"><rect x="${bx - 9}" y="${by - 8}" width="18" height="16" rx="4" /><text x="${bx}" y="${by}">[${idx}]</text></g>`);
+    }
+  }
+
+  if (state.connecting) {
+    const a = getPortCoords(state.connecting.from, 'out', state.connecting.fromPort);
+    const b = { x: state.connecting.x, y: state.connecting.y };
+    parts.push(`<path class="wire-path flowing" d="${bezierPath(a, b)}" style="stroke:${PORT_COLOR[state.connecting.type] || 'var(--p)'};stroke-width:2.8" />`);
+  }
+
+  svg.innerHTML = parts.join('');
+}
+
+function renderMinimap() {
+  const mm = $('minimap');
+  mm.hidden = !state.showMinimap;
+  if (!state.showMinimap) return;
+  const rects = state.nodes.map((n) => {
+    const w = NODE_META[n.type].wide ? 286 : 248;
+    const fill = state.selectedNodeId === n.id ? 'var(--p)' : (state.nodeStatus[n.id]?.status === 'failed' ? 'var(--err)' : 'var(--ink3)');
+    return `<rect x="${n.x}" y="${n.y}" width="${w}" height="120" rx="16" fill="${fill}" opacity="${state.selectedNodeId === n.id ? 0.85 : 0.45}"/>`;
+  });
+  $('minimapSvg').innerHTML = rects.join('');
+}
+
+function renderInspector() {
+  const body = $('rightBody');
+  const n = state.nodes.find((x) => x.id === state.selectedNodeId);
+
+  if (!n) {
+    $('inspectorTitle').textContent = '流程概览';
+    const { hasCycle } = topoSort();
+    const total = estimatedTotalCost();
+    body.innerHTML = `
+      <div class="stat-row">
+        <div class="stat-box"><div class="k">节点 / 连线</div><div class="v">${state.nodes.length} / ${state.edges.length}</div></div>
+        <div class="stat-box"><div class="k">预估单次费用</div><div class="v mono">$${total.toFixed(2)}</div></div>
+      </div>
+      <div class="card">
+        <div class="sec-title">预检清单</div>
+        <div class="check-item"><span class="pill ${hasCycle ? 'err' : 'ok'}">${hasCycle ? '失败' : '通过'}</span><span>DAG 无环校验</span></div>
+        <div class="check-item"><span class="pill ok">通过</span><span>AI 数据共享授权就绪</span></div>
+        <div class="check-item"><span class="pill ok">通过</span><span>本地媒体快照就绪</span></div>
+      </div>
+      <div class="card">
+        <div class="sec-title">运行历史（最近 ${state.runHistory.length} 次）</div>
+        ${state.runHistory.length ? state.runHistory.map((h) => `
+          <div class="conn-row" style="justify-content:space-between">
+            <span>${esc(h.time)} · ${esc(h.summary)}</span>
+            <span class="mono muted">$${h.cost.toFixed(2)}</span>
+          </div>`).join('') : '<div class="subtle">点击工具条「运行流程」体验流式生成、暂停审核与缓存复用</div>'}
+      </div>
+      <button class="btn" type="button" data-action="open-json">查看脱敏流程 JSON</button>`;
+    return;
+  }
+
+  const meta = NODE_META[n.type];
+  const st = state.nodeStatus[n.id];
+  $('inspectorTitle').textContent = meta.label;
+  const d = n.data;
+
+  let configHtml = '';
+  if (n.type === 'imageInput') {
+    configHtml = `
+      <div class="field"><label for="fAsset">选择素材</label>
+        <select id="fAsset" data-field="asset">${ASSETS.map((a) => `<option value="${a.id}" ${d.asset === a.id ? 'selected' : ''}>${esc(a.role)} (${esc(a.name)})</option>`).join('')}</select>
+      </div>
+      <div class="field"><label for="fRole">角色标签</label><input id="fRole" type="text" value="${esc(d.role || '')}" data-field="role"></div>`;
+  } else if (n.type === 'textInput') {
+    configHtml = `<div class="field"><label for="fText">任务提示词</label><textarea id="fText" data-field="text" style="min-height:110px">${esc(d.text || '')}</textarea></div>`;
+  } else if (n.type === 'llmPrompt') {
+    configHtml = `
+      <div class="field"><label for="fModel">模型</label>
+        <select id="fModel" data-field="model">
+          ${['Gemini 2.5 Pro', 'Claude Sonnet 4.5', 'GPT-5', 'Qwen-VL-Max'].map((m) => `<option ${d.model === m ? 'selected' : ''}>${m}</option>`).join('')}
+        </select>
+      </div>
+      <div class="field"><label>执行模式</label>
+        <div class="seg" style="width:100%">
+          <button type="button" data-set-mode="single" class="${d.mode === 'single' ? 'active' : ''}" style="flex:1">单次直出</button>
+          <button type="button" data-set-mode="agent" class="${d.mode === 'agent' ? 'active' : ''}" style="flex:1">助手代理</button>
+        </div>
+      </div>
+      <div class="field"><label for="fPreset">系统预设</label><input id="fPreset" type="text" value="${esc(d.preset || '')}" data-field="preset"></div>
+      <div class="switch-row"><span>启用本地知识库</span><button class="switch" type="button" role="switch" aria-checked="${!!d.kb}" data-toggle="kb"></button></div>
+      <div class="switch-row"><span>生成后暂停审核</span><button class="switch" type="button" role="switch" aria-checked="${!!d.pauseForReview}" data-toggle="pauseForReview"></button></div>
+      <div class="field"><label for="fOutText">生成后提示词（可人工微调覆写）</label><textarea id="fOutText" data-field="outputText" style="min-height:116px">${esc(d.outputText || '')}</textarea></div>`;
+  } else if (n.type === 'imageGenerate') {
+    configHtml = `
+      <div class="field"><label for="fModel">图像模型</label>
+        <select id="fModel" data-field="model">
+          ${['Nano Banana 3', 'GPT Image 2.6', 'Seedream 5 Pro', 'Imagen 4'].map((m) => `<option ${d.model === m ? 'selected' : ''}>${m}</option>`).join('')}
+        </select>
+      </div>
+      <div class="field"><label>宽高比</label>
+        <div class="seg" style="width:100%">
+          ${['1:1', '2:3', '3:4', '16:9'].map((r) => `<button type="button" data-set-ratio="${r}" class="${d.ratio === r ? 'active' : ''}" style="flex:1">${r}</button>`).join('')}
+        </div>
+      </div>
+      <div class="field"><label for="fRes">分辨率 / 质量</label>
+        <select id="fRes" data-field="res">${['1K', '2K', '4K', 'High'].map((r) => `<option ${d.res === r ? 'selected' : ''}>${r}</option>`).join('')}</select>
+      </div>
+      <div class="switch-row"><span>异步 Batch（更省费）</span><button class="switch" type="button" role="switch" aria-checked="${!!d.batch}" data-toggle="batch"></button></div>`;
+  } else if (n.type === 'imageProcess') {
+    configHtml = `
+      <div class="field"><label for="fTargetRes">目标分辨率</label>
+        <select id="fTargetRes" data-field="targetRes">${['2K', '4K', '8K'].map((r) => `<option ${d.targetRes === r ? 'selected' : ''}>${r}</option>`).join('')}</select>
+      </div>`;
+  } else if (n.type === 'videoGenerate') {
+    configHtml = `
+      <div class="node-banner paused"><span>Phase 2 规划节点：暂不发起真实请求</span></div>
+      <div class="field"><label for="fModel">视频模型</label>
+        <select id="fModel" data-field="model">${['Veo 3', 'Wan 3.0 Video'].map((m) => `<option ${d.model === m ? 'selected' : ''}>${m}</option>`).join('')}</select>
+      </div>`;
+  }
+
+  // Accessible upstream binding (no drag required)
+  const incomingHtml = meta.inputs.map((p) => {
+    const edges = state.edges.filter((e) => e.to === n.id && e.toPort === p.id);
+    const candidates = state.nodes.filter((src) => src.id !== n.id && !wouldCreateCycle(src.id, n.id) &&
+      NODE_META[src.type].outputs.some((op) => portsCompatible(op.type, p.type)));
+    return `
+      <div class="field">
+        <label>${esc(p.label)} <span class="subtle">(${p.type})</span></label>
+        ${edges.map((e, i) => {
+          const src = state.nodes.find((x) => x.id === e.from);
+          return `<div class="conn-row">
+            ${p.type === 'imageList' ? `<span class="conn-idx">[${i + 1}]</span>` : ''}
+            <span class="truncate" style="flex:1">${esc(src?.title || e.from)}</span>
+            <button class="btn sm icon ghost" type="button" data-del-edge="${e.id}" title="断开" aria-label="断开 ${esc(src?.title || '')}">✕</button>
+          </div>`;
+        }).join('') || '<div class="subtle">未连接</div>'}
+        <select class="sel" data-bind-port="${p.id}" aria-label="绑定上游到 ${esc(p.label)}">
+          <option value="">＋ 连接上游节点…</option>
+          ${candidates.map((c) => `<option value="${c.id}">${esc(c.title)}</option>`).join('')}
+        </select>
+      </div>`;
+  }).join('');
+
+  body.innerHTML = `
+    <div class="card">
+      <div class="field"><label for="fTitle">节点名称</label><input id="fTitle" type="text" value="${esc(n.title)}" data-field="title"></div>
+      ${configHtml}
+    </div>
+    ${meta.inputs.length ? `<div class="card"><div class="sec-title">上游连线（无障碍绑定）</div>${incomingHtml}</div>` : ''}
+    <div class="card">
+      <div class="sec-title">执行与缓存 ${getStatusBadge(st)}</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <button class="btn sm tonal" type="button" data-rerun-node="${n.id}" style="flex:1">仅重跑此节点</button>
+        <button class="btn sm" type="button" data-run-down="${n.id}" style="flex:1">从此向下运行</button>
+      </div>
+      ${st?.status === 'paused' ? `<button class="btn sm warn" type="button" data-action="continue">✓ 确认提示词并继续下游</button>` : ''}
+      <button class="btn sm danger" type="button" data-del-node="${n.id}">删除节点</button>
+    </div>`;
+}
+
+function renderMobilePipeline() {
+  const { waves } = topoSort();
+  const body = $('mpBody');
+  const html = [];
+  waves.forEach((wave, wi) => {
+    wave.forEach((id) => {
+      const n = state.nodes.find((x) => x.id === id);
+      if (!n) return;
+      const st = state.nodeStatus[n.id];
+      html.push(`
+        <div class="mp-step">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+            <strong style="font-size:13px">${NODE_META[n.type].ico} ${esc(n.title)}</strong>
+            ${getStatusBadge(st)}
+          </div>
+          ${renderNodeBody(n, st)}
+        </div>`);
+    });
+    if (wi < waves.length - 1) html.push(`<div class="mp-arrow">↓</div>`);
+  });
+  body.innerHTML = html.join('');
+}
+
+function applyTransform() {
+  $('canvasViewport').style.transform = `translate(${state.panX}px, ${state.panY}px) scale(${state.zoom})`;
+  const gs = 24 * state.zoom;
+  $('canvasGrid').style.backgroundSize = `${gs}px ${gs}px`;
+  $('canvasGrid').style.backgroundPosition = `${state.panX}px ${state.panY}px`;
+  $('zoomText').textContent = `${Math.round(state.zoom * 100)}%`;
+}
+
+function fitCanvas() {
+  if (!state.nodes.length) return;
+  const wrap = $('canvasWrap').getBoundingClientRect();
+  if (wrap.width < 10 || wrap.height < 10) return;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const n of state.nodes) {
+    const w = NODE_META[n.type].wide ? 286 : 248;
+    minX = Math.min(minX, n.x);
+    minY = Math.min(minY, n.y);
+    maxX = Math.max(maxX, n.x + w);
+    maxY = Math.max(maxY, n.y + 230);
+  }
+  const pad = 74;
+  const z = Math.min(1.0, Math.max(0.42, Math.min((wrap.width - pad * 2) / (maxX - minX), (wrap.height - pad * 2) / (maxY - minY))));
+  state.zoom = z;
+  state.panX = (wrap.width - (maxX - minX) * z) / 2 - minX * z;
+  state.panY = (wrap.height - (maxY - minY) * z) / 2 - minY * z + 14;
+  applyTransform();
+}
+
+function autoLayout() {
+  pushUndo();
+  const { waves } = topoSort();
+  waves.forEach((wave, wi) => {
+    wave.forEach((id, ri) => {
+      const n = state.nodes.find((x) => x.id === id);
+      if (n) { n.x = 64 + wi * 336; n.y = 92 + ri * 250; }
+    });
+  });
+  renderNodes();
+  renderWires();
+  renderMinimap();
+  fitCanvas();
+  showToast('已按拓扑波次自动整理', 'ok');
+}
+
+// === Simulated Execution Engine ===
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+let pausedResolver = null;
+
+async function runWorkflow({ startFromId = null, onlyNodeId = null } = {}) {
+  if (state.runState === 'running' || state.runState === 'paused') return;
+  const { waves, hasCycle } = topoSort();
+  if (hasCycle) { showToast('检测到循环连线，请先断开后再运行', 'err'); return; }
+
+  const forceIds = new Set();
+  if (onlyNodeId) forceIds.add(onlyNodeId);
+  if (startFromId) {
+    const stack = [startFromId];
+    while (stack.length) {
+      const id = stack.pop();
+      if (forceIds.has(id)) continue;
+      forceIds.add(id);
+      state.edges.filter((e) => e.from === id).forEach((e) => stack.push(e.to));
+    }
+  }
+
+  state.runState = 'running';
+  updateToolbar();
+  const failedIds = new Set();
+  const nextSigs = { ...state.nodeSig };
+  const startAll = performance.now();
+
+  for (const wave of waves) {
+    const targets = onlyNodeId ? wave.filter((id) => id === onlyNodeId) : wave;
+    await Promise.all(targets.map((id) => runSingleNode(id, forceIds, failedIds, nextSigs)));
+  }
+
+  state.nodeSig = nextSigs;
+  state.runState = 'idle';
+  const elapsed = ((performance.now() - startAll) / 1000).toFixed(1);
+  const failCount = failedIds.size;
+  state.runHistory.unshift({
+    time: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
+    summary: failCount ? `${failCount} 分支失败` : '全部完成',
+    cost: estimatedTotalCost()
+  });
+  state.runHistory = state.runHistory.slice(0, 6);
+  updateToolbar();
+  renderAll();
+  showToast(failCount ? `部分完成（${failCount} 个节点失败，可单独重试）` : `流程完成，耗时 ${elapsed}s`, failCount ? 'err' : 'ok');
+}
+
+async function runSingleNode(id, forceIds, failedIds, nextSigs) {
+  const n = state.nodes.find((x) => x.id === id);
+  if (!n) return;
+  const upstreamFailed = state.edges.some((e) => e.to === id && failedIds.has(e.from));
+  if (upstreamFailed && n.type !== 'outputPreview') {
+    failedIds.add(id);
+    return;
+  }
+
+  const sig = computeSignature(id, nextSigs);
+  const force = forceIds.has(id);
+  const prev = state.nodeStatus[id];
+  if (!force && prev && (prev.status === 'done' || prev.status === 'cached') && state.nodeSig[id] === sig) {
+    state.nodeStatus[id] = { ...prev, status: 'cached', ms: 0, msg: '已缓存复用' };
+    nextSigs[id] = sig;
+    renderNodes(); renderWires(); renderMobilePipeline();
+    return;
+  }
+
+  const t0 = performance.now();
+  state.nodeStatus[id] = { status: 'running', progress: 0.1 };
+  renderNodes(); renderWires(); renderMobilePipeline();
+
+  if (n.type === 'imageInput' || n.type === 'textInput' || n.type === 'videoOutput') {
+    await wait(160);
+    state.nodeStatus[id] = { status: 'done', progress: 1, ms: performance.now() - t0 };
+    nextSigs[id] = sig;
+    renderNodes(); renderWires();
+    return;
+  }
+
+  if (n.type === 'llmPrompt') {
+    const full = n.data.outputText && force ? n.data.outputText : (n.data.draftPrompt || 'High quality cosplay portrait...');
+    n.data.outputText = '';
+    const step = Math.max(8, Math.ceil(full.length / 22));
+    for (let i = step; i <= full.length + step; i += step) {
+      n.data.outputText = full.slice(0, i);
+      renderNodes();
+      if (state.selectedNodeId === id) {
+        const ta = $('fOutText');
+        if (ta) ta.value = n.data.outputText;
+      }
+      renderMobilePipeline();
+      await wait(65);
+    }
+    if (n.data.pauseForReview) {
+      state.runState = 'paused';
+      state.nodeStatus[id] = { status: 'paused', progress: 1, ms: performance.now() - t0 };
+      updateToolbar(); renderNodes(); renderInspector(); renderMobilePipeline();
+      showToast('已在 LLM 节点暂停：可微调提示词后点击「确认继续」');
+      await new Promise((res) => { pausedResolver = res; });
+      pausedResolver = null;
+      state.runState = 'running';
+      updateToolbar();
+    }
+    state.nodeStatus[id] = { status: 'done', progress: 1, ms: performance.now() - t0 };
+    nextSigs[id] = computeSignature(id, nextSigs);
+    renderNodes(); renderWires(); renderMobilePipeline();
+    return;
+  }
+
+  if (n.type === 'imageGenerate' || n.type === 'imageProcess' || n.type === 'videoGenerate') {
+    const failThis = $('chkFailSim').checked && n.id === 'n6' && !forceIds.has('n6');
+    for (let p = 0.2; p <= 1.0; p += 0.2) {
+      await wait(240);
+      state.nodeStatus[id] = { status: 'running', progress: Math.min(0.95, p) };
+      renderNodes(); renderMobilePipeline();
+      if (failThis && p >= 0.55) {
+        state.nodeStatus[id] = { status: 'failed', progress: 0, msg: 'HTTP 429 速率限制（分支已隔离）' };
+        failedIds.add(id);
+        renderNodes(); renderWires(); renderMobilePipeline();
+        return;
+      }
+    }
+    state.nodeStatus[id] = { status: 'done', progress: 1, ms: performance.now() - t0 };
+    nextSigs[id] = sig;
+    renderNodes(); renderWires(); renderMobilePipeline();
+    return;
+  }
+
+  if (n.type === 'outputPreview') {
+    await wait(140);
+    state.nodeStatus[id] = { status: 'done', progress: 1, ms: performance.now() - t0 };
+    nextSigs[id] = sig;
+    renderNodes(); renderWires(); renderMobilePipeline();
+  }
+}
+
+function resumePaused() {
+  if (pausedResolver) pausedResolver();
+}
+
+// === Dialogs ===
+function openCompareDialog() {
+  const out = state.nodes.find((n) => n.type === 'outputPreview');
+  const edges = out ? state.edges.filter((e) => e.to === out.id) : [];
+  const cards = edges.map((e) => state.nodes.find((n) => n.id === e.from)).filter(Boolean);
+  $('cmpBody').innerHTML = `<div class="cmp-grid">${(cards.length ? cards : [{ title: '模型 A', data: { model: 'Nano Banana 3', res: '2K', estCost: 0.08, resultAsset: 'resultA' } }, { title: '模型 B', data: { model: 'GPT Image 2.6', res: 'High', estCost: 0.11, resultAsset: 'resultB' } }]).map((c) => `
+    <div class="cmp-card">
+      ${SVGS[c.data?.resultAsset || 'resultA']}
+      <div class="meta"><strong>${esc(c.data?.model || c.title)}</strong><span class="mono muted">${esc(c.data?.res || '2K')} · $${(c.data?.estCost || 0).toFixed(2)}</span></div>
+    </div>`).join('')}</div>`;
+  $('cmpDialog').showModal();
+}
+
+function openJsonDialog() {
+  const payload = {
+    schemaVersion: 1,
+    name: state.wfName,
+    nodes: state.nodes.map((n) => ({ id: n.id, type: n.type, title: n.title, position: { x: Math.round(n.x), y: Math.round(n.y) }, config: n.data })),
+    edges: state.edges.map((e) => ({ from: e.from, fromPort: e.fromPort, to: e.to, toPort: e.toPort }))
+  };
+  $('jsonView').textContent = JSON.stringify(payload, null, 2);
+  $('jsonDialog').showModal();
+}
+
+// === Event Wiring ===
+document.addEventListener('click', (ev) => {
+  const t = ev.target;
+  const closeDlg = t.closest('[data-close-dialog]');
+  if (closeDlg) { $(closeDlg.dataset.closeDialog).close(); return; }
+
+  const vpBtn = t.closest('[data-vp]');
+  if (vpBtn) {
+    document.querySelectorAll('[data-vp]').forEach((b) => b.classList.toggle('active', b === vpBtn));
+    document.documentElement.dataset.viewport = vpBtn.dataset.vp;
+    if (vpBtn.dataset.vp === 'tablet') { state.leftOpen = false; state.rightOpen = false; updateToolbar(); }
+    if (vpBtn.dataset.vp === 'desktop') { state.leftOpen = true; state.rightOpen = true; updateToolbar(); }
+    requestAnimationFrame(() => { renderWires(); fitCanvas(); });
+    return;
+  }
+
+  const acBtn = t.closest('[data-ac]');
+  if (acBtn) {
+    document.querySelectorAll('[data-ac]').forEach((b) => b.classList.toggle('active', b === acBtn));
+    document.documentElement.dataset.accent = acBtn.dataset.ac;
+    return;
+  }
+
+  const ltab = t.closest('[data-ltab]');
+  if (ltab) { state.leftTab = ltab.dataset.ltab; renderLeftPanel(); return; }
+
+  const addNodeBtn = t.closest('[data-add-node]');
+  if (addNodeBtn) {
+    pushUndo();
+    const type = addNodeBtn.dataset.addNode;
+    const id = 'n' + Math.random().toString(36).slice(2, 6);
+    const wrap = $('canvasWrap').getBoundingClientRect();
+    state.nodes.push({
+      id, type, title: NODE_META[type].label,
+      x: Math.round((wrap.width / 2 - state.panX) / state.zoom - 120),
+      y: Math.round((wrap.height / 2 - state.panY) / state.zoom - 60),
+      data: type === 'imageInput' ? { asset: 'studio', file: 'studio_warm_03.jpg', dims: '1600×1200', role: '新素材' }
+          : type === 'llmPrompt' ? { model: 'Gemini 2.5 Pro', mode: 'agent', preset: '通用优化', kb: false, pauseForReview: true, outputText: '', draftPrompt: 'Refined cinematic prompt.' }
+          : type === 'imageGenerate' ? { model: 'Nano Banana 3', ratio: '3:4', res: '2K', batch: false, resultAsset: 'resultA', estCost: 0.08 }
+          : { text: '' }
+    });
+    state.selectedNodeId = id;
+    renderAll();
+    showToast(`已添加「${NODE_META[type].label}」`);
+    return;
+  }
+
+  const addAsset = t.closest('[data-add-asset]');
+  if (addAsset) {
+    const a = ASSETS.find((x) => x.id === addAsset.dataset.addAsset);
+    if (!a) return;
+    pushUndo();
+    const id = 'n' + Math.random().toString(36).slice(2, 6);
+    state.nodes.push({ id, type: 'imageInput', title: `图片输入 · ${a.role}`, x: 140, y: 140 + Math.random() * 120, data: { asset: a.id, file: a.name, dims: a.size, role: a.role } });
+    state.selectedNodeId = id;
+    renderAll();
+    showToast(`已添加素材：${a.name}`);
+    return;
+  }
+
+  const loadTpl = t.closest('[data-load-tpl]');
+  if (loadTpl) { loadTemplate(loadTpl.dataset.loadTpl); return; }
+
+  const act = t.closest('[data-action]');
+  if (act) {
+    if (act.dataset.action === 'continue') resumePaused();
+    if (act.dataset.action === 'compare') openCompareDialog();
+    if (act.dataset.action === 'open-json') openJsonDialog();
+    return;
+  }
+
+  const rerun = t.closest('[data-rerun-node]');
+  if (rerun) { runWorkflow({ onlyNodeId: rerun.dataset.rerunNode }); return; }
+
+  const runDown = t.closest('[data-run-down]');
+  if (runDown) { runWorkflow({ startFromId: runDown.dataset.runDown }); return; }
+
+  const delEdge = t.closest('[data-del-edge]');
+  if (delEdge) {
+    pushUndo();
+    state.edges = state.edges.filter((e) => e.id !== delEdge.dataset.delEdge);
+    renderAll();
+    return;
+  }
+
+  const delNode = t.closest('[data-del-node]');
+  if (delNode) {
+    pushUndo();
+    const id = delNode.dataset.delNode;
+    state.nodes = state.nodes.filter((n) => n.id !== id);
+    state.edges = state.edges.filter((e) => e.from !== id && e.to !== id);
+    state.selectedNodeId = null;
+    renderAll();
+    return;
+  }
+
+  const modeBtn = t.closest('[data-set-mode]');
+  if (modeBtn && state.selectedNodeId) {
+    const n = state.nodes.find((x) => x.id === state.selectedNodeId);
+    if (n) { pushUndo(); n.data.mode = modeBtn.dataset.setMode; markDirtyDownstream(n.id); }
+    return;
+  }
+
+  const ratioBtn = t.closest('[data-set-ratio]');
+  if (ratioBtn && state.selectedNodeId) {
+    const n = state.nodes.find((x) => x.id === state.selectedNodeId);
+    if (n) { pushUndo(); n.data.ratio = ratioBtn.dataset.setRatio; markDirtyDownstream(n.id); }
+    return;
+  }
+
+  const tog = t.closest('[data-toggle]');
+  if (tog && state.selectedNodeId) {
+    const n = state.nodes.find((x) => x.id === state.selectedNodeId);
+    if (n) { pushUndo(); n.data[tog.dataset.toggle] = !n.data[tog.dataset.toggle]; markDirtyDownstream(n.id); }
+    return;
+  }
+
+  const wireHit = t.closest('[data-edge-id]');
+  if (wireHit) {
+    state.selectedEdgeId = wireHit.dataset.edgeId;
+    state.selectedNodeId = null;
+    renderNodes(); renderWires(); renderInspector(); updateToolbar();
+  }
+});
+
+// Inspector inputs
+document.addEventListener('change', (ev) => {
+  const t = ev.target;
+  if (t.id === 'tplSelect') { loadTemplate(t.value); return; }
+  if (t.dataset.bindPort && state.selectedNodeId) {
+    const fromId = t.value;
+    if (!fromId) return;
+    const toId = state.selectedNodeId;
+    const toPort = t.dataset.bindPort;
+    const src = state.nodes.find((x) => x.id === fromId);
+    const dst = state.nodes.find((x) => x.id === toId);
+    const inMeta = NODE_META[dst.type].inputs.find((p) => p.id === toPort);
+    const outMeta = NODE_META[src.type].outputs.find((p) => portsCompatible(p.type, inMeta.type));
+    if (!outMeta) return;
+    pushUndo();
+    if (inMeta.type !== 'imageList') state.edges = state.edges.filter((e) => !(e.to === toId && e.toPort === toPort));
+    state.edges.push({ id: 'e' + Date.now(), from: fromId, fromPort: outMeta.id, to: toId, toPort });
+    markDirtyDownstream(toId);
+    renderAll();
+    return;
+  }
+  if (t.dataset.field && state.selectedNodeId) {
+    const n = state.nodes.find((x) => x.id === state.selectedNodeId);
+    if (!n) return;
+    pushUndo();
+    if (t.dataset.field === 'title') n.title = t.value;
+    else if (t.dataset.field === 'asset') {
+      const a = ASSETS.find((x) => x.id === t.value);
+      n.data.asset = t.value;
+      if (a) { n.data.file = a.name; n.data.dims = a.size; }
+    } else n.data[t.dataset.field] = t.value;
+    markDirtyDownstream(n.id);
+    renderNodes(); renderInspector();
+  }
+});
+
+document.addEventListener('input', (ev) => {
+  const t = ev.target;
+  if (t.dataset.field && state.selectedNodeId && (t.tagName === 'TEXTAREA' || t.type === 'text')) {
+    const n = state.nodes.find((x) => x.id === state.selectedNodeId);
+    if (!n) return;
+    if (t.dataset.field === 'title') n.title = t.value;
+    else n.data[t.dataset.field] = t.value;
+    state.dirty = true;
+    renderNodes();
+    updateToolbar();
+  }
+});
+
+// Canvas pointer interactions: node drag, port drag-to-connect, pan
+$('canvasWrap').addEventListener('pointerdown', (ev) => {
+  const port = ev.target.closest('.port-dot[data-port-dir="out"]');
+  if (port) {
+    ev.stopPropagation();
+    const vp = $('canvasViewport').getBoundingClientRect();
+    state.connecting = {
+      from: port.dataset.node,
+      fromPort: port.dataset.port,
+      type: port.dataset.ptype,
+      x: (ev.clientX - vp.left) / state.zoom,
+      y: (ev.clientY - vp.top) / state.zoom
+    };
+    $('canvasWrap').classList.add('connecting');
+    renderNodes(); renderWires();
+    return;
+  }
+
+  const head = ev.target.closest('[data-drag-node]');
+  const nodeEl = ev.target.closest('.node');
+  if (nodeEl) {
+    const id = nodeEl.dataset.nodeId;
+    state.selectedNodeId = id;
+    state.selectedEdgeId = null;
+    if (head) {
+      const n = state.nodes.find((x) => x.id === id);
+      state.draggingNode = { id, sx: ev.clientX, sy: ev.clientY, ox: n.x, oy: n.y, moved: false };
+    }
+    renderNodes(); renderInspector(); renderMinimap(); updateToolbar();
+    return;
+  }
+
+  if (ev.target.closest('.canvas-toolbar, .zoom-bar, .minimap, .wire-pill, [data-edge-id]')) return;
+  state.selectedNodeId = null;
+  state.selectedEdgeId = null;
+  state.panning = { sx: ev.clientX, sy: ev.clientY, ox: state.panX, oy: state.panY };
+  $('canvasWrap').classList.add('panning');
+  renderNodes(); renderWires(); renderInspector(); renderMinimap(); updateToolbar();
+});
+
+window.addEventListener('pointermove', (ev) => {
+  if (state.connecting) {
+    const vp = $('canvasViewport').getBoundingClientRect();
+    state.connecting.x = (ev.clientX - vp.left) / state.zoom;
+    state.connecting.y = (ev.clientY - vp.top) / state.zoom;
+    renderWires();
+    return;
+  }
+  if (state.draggingNode) {
+    const n = state.nodes.find((x) => x.id === state.draggingNode.id);
+    if (!n) return;
+    const dx = (ev.clientX - state.draggingNode.sx) / state.zoom;
+    const dy = (ev.clientY - state.draggingNode.sy) / state.zoom;
+    if (Math.abs(dx) > 2 || Math.abs(dy) > 2) {
+      if (!state.draggingNode.moved) { pushUndo(); state.draggingNode.moved = true; }
+      n.x = Math.round(state.draggingNode.ox + dx);
+      n.y = Math.round(state.draggingNode.oy + dy);
+      const el = document.querySelector(`.node[data-node-id="${n.id}"]`);
+      if (el) { el.style.left = `${n.x}px`; el.style.top = `${n.y}px`; }
+      renderWires(); renderMinimap();
+    }
+    return;
+  }
+  if (state.panning) {
+    state.panX = state.panning.ox + (ev.clientX - state.panning.sx);
+    state.panY = state.panning.oy + (ev.clientY - state.panning.sy);
+    applyTransform();
+  }
+});
+
+window.addEventListener('pointerup', (ev) => {
+  if (state.connecting) {
+    const target = ev.target.closest('.port-dot[data-port-dir="in"]');
+    if (target) {
+      const toId = target.dataset.node;
+      const toPort = target.dataset.port;
+      const toType = target.dataset.ptype;
+      if (wouldCreateCycle(state.connecting.from, toId)) {
+        showToast('禁止循环连线：工作流必须为有向无环图 (DAG)', 'err');
+      } else if (!portsCompatible(state.connecting.type, toType)) {
+        showToast(`类型不匹配：${state.connecting.type} 不能连入 ${toType}`, 'err');
+      } else {
+        pushUndo();
+        if (toType !== 'imageList') state.edges = state.edges.filter((e) => !(e.to === toId && e.toPort === toPort));
+        state.edges.push({ id: 'e' + Date.now(), from: state.connecting.from, fromPort: state.connecting.fromPort, to: toId, toPort });
+        markDirtyDownstream(toId);
+        showToast('已建立连接', 'ok');
+      }
+    }
+    state.connecting = null;
+    $('canvasWrap').classList.remove('connecting');
+    renderNodes(); renderWires();
+  }
+  state.draggingNode = null;
+  if (state.panning) { state.panning = null; $('canvasWrap').classList.remove('panning'); }
+});
+
+$('canvasWrap').addEventListener('wheel', (ev) => {
+  ev.preventDefault();
+  const rect = $('canvasWrap').getBoundingClientRect();
+  const mx = ev.clientX - rect.left;
+  const my = ev.clientY - rect.top;
+  const prev = state.zoom;
+  const factor = ev.deltaY < 0 ? 1.1 : 0.9;
+  state.zoom = Math.min(2.0, Math.max(0.25, prev * factor));
+  state.panX = mx - (mx - state.panX) * (state.zoom / prev);
+  state.panY = my - (my - state.panY) * (state.zoom / prev);
+  applyTransform();
+}, { passive: false });
+
+// Keyboard shortcuts (respecting text editing focus)
+window.addEventListener('keydown', (ev) => {
+  const tag = document.activeElement?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+  if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'z') {
+    ev.preventDefault();
+    ev.shiftKey ? redo() : undo();
+  } else if (ev.key === 'Delete' || ev.key === 'Backspace') {
+    if (state.selectedEdgeId) {
+      pushUndo();
+      state.edges = state.edges.filter((e) => e.id !== state.selectedEdgeId);
+      state.selectedEdgeId = null;
+      renderAll();
+    } else if (state.selectedNodeId) {
+      pushUndo();
+      const id = state.selectedNodeId;
+      state.nodes = state.nodes.filter((n) => n.id !== id);
+      state.edges = state.edges.filter((e) => e.from !== id && e.to !== id);
+      state.selectedNodeId = null;
+      renderAll();
+    }
+  } else if (ev.shiftKey && ev.key === '1') {
+    fitCanvas();
+  }
+});
+
+// Toolbar buttons
+$('btnTheme').onclick = () => {
+  const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next;
+};
+$('btnEffects').onclick = () => {
+  const cur = document.documentElement.dataset.effects;
+  const next = cur === 'reduced' ? 'full' : 'reduced';
+  document.documentElement.dataset.effects = next;
+  $('btnEffects').textContent = next === 'reduced' ? '实底' : '玻璃';
+  $('btnEffects').classList.toggle('active', next === 'reduced');
+};
+$('btnToggleLeft').onclick = () => { state.leftOpen = !state.leftOpen; updateToolbar(); requestAnimationFrame(renderWires); };
+$('btnCloseLeft').onclick = () => { state.leftOpen = false; updateToolbar(); requestAnimationFrame(renderWires); };
+$('btnToggleRight').onclick = () => { state.rightOpen = !state.rightOpen; updateToolbar(); requestAnimationFrame(renderWires); };
+$('btnCloseRight').onclick = () => { state.rightOpen = false; updateToolbar(); requestAnimationFrame(renderWires); };
+$('btnUndo').onclick = undo;
+$('btnRedo').onclick = redo;
+$('btnRun').onclick = () => runWorkflow();
+$('mpRun').onclick = () => runWorkflow();
+$('btnContinue').onclick = resumePaused;
+$('mpContinue').onclick = resumePaused;
+$('btnJson').onclick = openJsonDialog;
+$('btnCopyJson').onclick = () => {
+  navigator.clipboard?.writeText($('jsonView').textContent).then(() => showToast('已复制脱敏 JSON', 'ok')).catch(() => {});
+};
+$('btnSaveCmp').onclick = () => { $('cmpDialog').close(); showToast('已保存到画廊（原型演示）', 'ok'); };
+$('btnDeleteWire').onclick = () => {
+  if (!state.selectedEdgeId) return;
+  pushUndo();
+  state.edges = state.edges.filter((e) => e.id !== state.selectedEdgeId);
+  state.selectedEdgeId = null;
+  renderAll();
+};
+$('btnZoomOut').onclick = () => { state.zoom = Math.max(0.25, state.zoom - 0.12); applyTransform(); };
+$('btnZoomIn').onclick = () => { state.zoom = Math.min(2.0, state.zoom + 0.12); applyTransform(); };
+$('btnFit').onclick = fitCanvas;
+$('btnAutoLayout').onclick = autoLayout;
+$('btnMinimap').onclick = () => {
+  state.showMinimap = !state.showMinimap;
+  $('btnMinimap').classList.toggle('active', state.showMinimap);
+  renderMinimap();
+};
+
+// Light dismiss for <dialog>
+document.querySelectorAll('dialog.app-dialog').forEach((dlg) => {
+  dlg.addEventListener('click', (ev) => { if (ev.target === dlg) dlg.close(); });
+});
+
+// Boot
+loadTemplate('cosplay');
+</script>
+</body>
+</html>

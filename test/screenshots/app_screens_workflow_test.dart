@@ -1,0 +1,146 @@
+@Tags(<String>['screenshots'])
+library;
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:joycai_image_ai_toolkits/core/constants.dart';
+import 'package:joycai_image_ai_toolkits/models/workflow/workflow_batch.dart';
+import 'package:joycai_image_ai_toolkits/models/workflow/workflow_run.dart';
+import 'package:joycai_image_ai_toolkits/services/db/database_service.dart';
+import 'package:joycai_image_ai_toolkits/services/workflow/workflow_templates.dart';
+import 'package:joycai_image_ai_toolkits/state/app_state.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'harness/fixture_env.dart';
+import 'harness/shoot.dart';
+import 'harness/suite.dart';
+
+void main() {
+  late FixtureEnv env;
+  setUpScreenSuite((FixtureEnv e) => env = e);
+
+  shootMatrix(() => env, const <AppScreen>[AppScreen.workflow]);
+
+  testWidgets('workflow @ desktop dark Orange accent', (WidgetTester tester) async {
+    await shoot(
+      tester,
+      env: env,
+      screen: AppScreen.workflow,
+      size: kShotSizes.last,
+      brightness: Brightness.dark,
+      accent: AppConstants.presetThemes['Orange'],
+    );
+  });
+
+  testWidgets('workflow · pausedForReview @ desktop light', (WidgetTester tester) async {
+    await shoot(
+      tester,
+      env: env,
+      screen: AppScreen.workflow,
+      size: kShotSizes.last,
+      brightness: Brightness.light,
+      accent: AppConstants.presetThemes[AppConstants.defaultThemeAccentKey],
+      suffix: 'pausedForReview',
+      before: (_) async {
+        final state = AppState().workflowState;
+        final doc = state.activeWorkflow;
+        if (doc == null) return;
+        final pausedRun = WorkflowRunDocument(
+          runId: 'fixture-paused-run',
+          workflowId: doc.id,
+          workflowName: doc.name,
+          status: WorkflowRunStatus.pausedForReview,
+          nodeOrder: [for (final n in doc.nodes) n.id],
+          nodes: {
+            for (final n in doc.nodes)
+              n.id: switch (n.id) {
+                'n_img_1' || 'n_img_2' || 'n_text' => WorkflowNodeRunState(
+                  nodeId: n.id,
+                  status: WorkflowNodeStatus.completed,
+                ),
+                'n_llm' => const WorkflowNodeRunState(
+                  nodeId: 'n_llm',
+                  status: WorkflowNodeStatus.pausedForReview,
+                  pausedPromptDraft: '将图 1 的角色面部特征与发型自然融入图 2 的服装和灯光，保留布料纹理与柔和逆光。',
+                ),
+                _ => WorkflowNodeRunState(nodeId: n.id, status: WorkflowNodeStatus.queued),
+              },
+          },
+        );
+        await DatabaseService().saveWorkflowRun(pausedRun);
+        await state.load(models: AppState().allModels, channels: AppState().allChannels);
+        state.selectNode('n_llm');
+      },
+    );
+  });
+
+  testWidgets('workflow · phase15 process template @ desktop light', (WidgetTester tester) async {
+    await shoot(
+      tester,
+      env: env,
+      screen: AppScreen.workflow,
+      size: kShotSizes.last,
+      brightness: Brightness.light,
+      accent: AppConstants.presetThemes[AppConstants.defaultThemeAccentKey],
+      suffix: 'phase15Process',
+      before: (_) async {
+        final state = AppState().workflowState;
+        final app = AppState();
+        await state.createFromTemplate(
+          WorkflowTemplateId.cosplaySynthesisAndProcess,
+          labels: const WorkflowTemplateLabels(
+            name: 'Cosplay 合成 + 抠图精修',
+            description: '图片整理 -> LLM 审核 -> 生图 -> 抠图/放大 -> 对比输出。',
+            imageInputCharacter: '图片输入 1 · 角色本体',
+            imageInputCostume: '图片输入 2 · 服装/场景',
+            textInputTask: '任务提示词',
+            llmPromptTitle: 'LLM 提示词生成',
+            imageGenATitle: '图片生成 A',
+            imageGenBTitle: '图片生成 B',
+            outputPreviewTitle: '结果输出',
+            defaultCosplayInstruction: '将图 1 角色融入图 2 服装。',
+            defaultBenchmarkInstruction: '电影感人像。',
+            imageMuxTitle: '图片整理',
+            imageProcessTitle: '图像处理 · 抠图',
+          ),
+          chatModels: app.chatModels,
+          imageModels: app.imageModels,
+        );
+        state.selectNode('n_proc');
+      },
+    );
+  });
+
+  testWidgets('workflow · batch panel @ desktop light', (WidgetTester tester) async {
+    await shoot(
+      tester,
+      env: env,
+      screen: AppScreen.workflow,
+      size: kShotSizes.last,
+      brightness: Brightness.light,
+      accent: AppConstants.presetThemes[AppConstants.defaultThemeAccentKey],
+      suffix: 'batchPanel',
+      before: (_) async {
+        final state = AppState().workflowState;
+        final doc = state.activeWorkflow;
+        if (doc == null) return;
+        final withBatch = doc.copyWith(
+          batchConfig: WorkflowBatchConfig(
+            variableNodeIds: const ['n_img_2'],
+            rows: [
+              WorkflowBatchRow(id: 'r1', label: '服装 A · 礼服'),
+              WorkflowBatchRow(id: 'r2', label: '服装 B · 机能风'),
+            ],
+          ),
+        );
+        await DatabaseService().saveWorkflow(withBatch);
+        await state.load(models: AppState().allModels, channels: AppState().allChannels);
+        state.clearSelection();
+      },
+      after: (tester) async {
+        await tester.tap(find.text('批处理 (2)'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+      },
+    );
+  });
+}

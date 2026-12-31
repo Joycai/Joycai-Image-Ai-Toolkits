@@ -17,6 +17,7 @@ import 'package:joycai_image_ai_toolkits/services/tasks/task_queue_service.dart'
 import 'package:joycai_image_ai_toolkits/state/app_state.dart';
 import 'package:joycai_image_ai_toolkits/state/image_processing_state.dart';
 import 'package:joycai_image_ai_toolkits/state/workbench_ui_state.dart';
+import 'package:joycai_image_ai_toolkits/widgets/shell/app_destinations.dart';
 import 'package:joycai_image_ai_toolkits/widgets/ui/app_button.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -157,7 +158,7 @@ void main() {
         expect(find.byType(ImageProcessingWorkspace), findsNothing);
         app.setWorkbenchTab(AppConstants.workbenchImageProcessingTab);
         await tester.pump();
-        app.navigateToScreen(2);
+        app.navigateToScreen(AppDestination.tasks.index);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
         expect(find.byType(ImageProcessingWorkspace), findsNothing);

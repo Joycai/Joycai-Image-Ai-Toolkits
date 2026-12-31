@@ -97,6 +97,12 @@ class _TaskMenuButtonState extends State<TaskMenuButton> {
             if (mounted) TaskLogDialog.show(context, task);
           },
         ),
+        if (task.type == TaskType.workflowRun)
+          AppGlassMenuItem(
+            icon: Icons.account_tree_outlined,
+            label: l10n.workflowOpenInCanvas,
+            onSelected: () => _openWorkflowCanvas(context, task),
+          ),
         if (task.decomposition != null)
           AppGlassMenuItem(
             icon: Icons.layers_outlined,

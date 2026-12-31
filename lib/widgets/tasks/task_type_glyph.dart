@@ -20,5 +20,6 @@ extension TaskTypeGlyph on TaskType {
     TaskType.aiRename => Icons.drive_file_rename_outline,
     TaskType.videoGenerate => Icons.movie_outlined,
     TaskType.imageDecomposition => Icons.layers_outlined,
+    TaskType.workflowRun => Icons.account_tree_outlined,
   };
 }

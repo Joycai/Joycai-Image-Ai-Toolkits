@@ -896,8 +896,8 @@ void main() {
       },
     );
 
-    test('this build writes schema 57 for assistant image cleanup', () {
-      expect(DatabaseService.dbVersion, 57);
+    test('this build writes schema 58 for workflow canvas tables', () {
+      expect(DatabaseService.dbVersion, 58);
     });
   });
 }
