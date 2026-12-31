@@ -14812,6 +14812,198 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No gallery assets yet.'**
   String get workflowAssetsEmpty;
+
+  /// No description provided for @workflowSwitchWorkflow.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch Workflow'**
+  String get workflowSwitchWorkflow;
+
+  /// No description provided for @workflowNew.
+  ///
+  /// In en, this message translates to:
+  /// **'New Workflow'**
+  String get workflowNew;
+
+  /// No description provided for @workflowNewBlank.
+  ///
+  /// In en, this message translates to:
+  /// **'New Blank Workflow'**
+  String get workflowNewBlank;
+
+  /// No description provided for @workflowRename.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename'**
+  String get workflowRename;
+
+  /// No description provided for @workflowRenameTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename Workflow'**
+  String get workflowRenameTitle;
+
+  /// No description provided for @workflowRenameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter workflow name'**
+  String get workflowRenameHint;
+
+  /// No description provided for @workflowRenamed.
+  ///
+  /// In en, this message translates to:
+  /// **'Workflow renamed'**
+  String get workflowRenamed;
+
+  /// No description provided for @workflowDuplicate.
+  ///
+  /// In en, this message translates to:
+  /// **'Duplicate'**
+  String get workflowDuplicate;
+
+  /// No description provided for @workflowDuplicated.
+  ///
+  /// In en, this message translates to:
+  /// **'Workflow duplicated'**
+  String get workflowDuplicated;
+
+  /// No description provided for @workflowCopyName.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} (Copy)'**
+  String workflowCopyName(String name);
+
+  /// No description provided for @workflowSavedState.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved'**
+  String get workflowSavedState;
+
+  /// No description provided for @workflowDeleteCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete Workflow'**
+  String get workflowDeleteCurrent;
+
+  /// No description provided for @workflowDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Workflow deleted'**
+  String get workflowDeleted;
+
+  /// No description provided for @workflowDeletedResetBlank.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted last workflow; created a blank workflow'**
+  String get workflowDeletedResetBlank;
+
+  /// No description provided for @workflowToggleLeftPanel.
+  ///
+  /// In en, this message translates to:
+  /// **'Toggle Palette'**
+  String get workflowToggleLeftPanel;
+
+  /// No description provided for @workflowToggleRightPanel.
+  ///
+  /// In en, this message translates to:
+  /// **'Toggle Inspector'**
+  String get workflowToggleRightPanel;
+
+  /// No description provided for @workflowDeleteConfirmNamed.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete \"{name}\" and its run history?'**
+  String workflowDeleteConfirmNamed(String name);
+
+  /// No description provided for @workflowPickFromGallery.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose from Gallery'**
+  String get workflowPickFromGallery;
+
+  /// No description provided for @workflowPickFromFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'From Files…'**
+  String get workflowPickFromFiles;
+
+  /// No description provided for @workflowGalleryPickerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose Image from Gallery'**
+  String get workflowGalleryPickerTitle;
+
+  /// No description provided for @workflowGalleryPickerMultiTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add Images from Gallery'**
+  String get workflowGalleryPickerMultiTitle;
+
+  /// No description provided for @workflowGallerySearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter by file or folder name…'**
+  String get workflowGallerySearchHint;
+
+  /// No description provided for @workflowGallerySelectedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} selected'**
+  String workflowGallerySelectedCount(int count);
+
+  /// No description provided for @workflowGalleryUseSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'Use Image'**
+  String get workflowGalleryUseSelected;
+
+  /// No description provided for @workflowGalleryAddSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'Add {count} Images'**
+  String workflowGalleryAddSelected(int count);
+
+  /// No description provided for @workflowGalleryEmptyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'No images in this view. Switch tabs, add a source folder, or import from files.'**
+  String get workflowGalleryEmptyHint;
+
+  /// No description provided for @workflowClearImage.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear Image'**
+  String get workflowClearImage;
+
+  /// No description provided for @workflowInspectorNodeSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Node Settings'**
+  String get workflowInspectorNodeSettings;
+
+  /// No description provided for @workflowInspectorActions.
+  ///
+  /// In en, this message translates to:
+  /// **'Quick Actions'**
+  String get workflowInspectorActions;
+
+  /// No description provided for @workflowInspectorReviewSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Prompt Review'**
+  String get workflowInspectorReviewSection;
+
+  /// No description provided for @workflowInspectorOutputSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Output Results'**
+  String get workflowInspectorOutputSection;
+
+  /// No description provided for @workflowBatchRowsSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Batch Rows'**
+  String get workflowBatchRowsSection;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

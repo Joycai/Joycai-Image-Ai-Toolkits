@@ -8427,4 +8427,109 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get workflowAssetsEmpty => 'No gallery assets yet.';
+
+  @override
+  String get workflowSwitchWorkflow => 'Switch Workflow';
+
+  @override
+  String get workflowNew => 'New Workflow';
+
+  @override
+  String get workflowNewBlank => 'New Blank Workflow';
+
+  @override
+  String get workflowRename => 'Rename';
+
+  @override
+  String get workflowRenameTitle => 'Rename Workflow';
+
+  @override
+  String get workflowRenameHint => 'Enter workflow name';
+
+  @override
+  String get workflowRenamed => 'Workflow renamed';
+
+  @override
+  String get workflowDuplicate => 'Duplicate';
+
+  @override
+  String get workflowDuplicated => 'Workflow duplicated';
+
+  @override
+  String workflowCopyName(String name) {
+    return '$name (Copy)';
+  }
+
+  @override
+  String get workflowSavedState => 'Saved';
+
+  @override
+  String get workflowDeleteCurrent => 'Delete Workflow';
+
+  @override
+  String get workflowDeleted => 'Workflow deleted';
+
+  @override
+  String get workflowDeletedResetBlank => 'Deleted last workflow; created a blank workflow';
+
+  @override
+  String get workflowToggleLeftPanel => 'Toggle Palette';
+
+  @override
+  String get workflowToggleRightPanel => 'Toggle Inspector';
+
+  @override
+  String workflowDeleteConfirmNamed(String name) {
+    return 'Delete \"$name\" and its run history?';
+  }
+
+  @override
+  String get workflowPickFromGallery => 'Choose from Gallery';
+
+  @override
+  String get workflowPickFromFiles => 'From Files…';
+
+  @override
+  String get workflowGalleryPickerTitle => 'Choose Image from Gallery';
+
+  @override
+  String get workflowGalleryPickerMultiTitle => 'Add Images from Gallery';
+
+  @override
+  String get workflowGallerySearchHint => 'Filter by file or folder name…';
+
+  @override
+  String workflowGallerySelectedCount(int count) {
+    return '$count selected';
+  }
+
+  @override
+  String get workflowGalleryUseSelected => 'Use Image';
+
+  @override
+  String workflowGalleryAddSelected(int count) {
+    return 'Add $count Images';
+  }
+
+  @override
+  String get workflowGalleryEmptyHint =>
+      'No images in this view. Switch tabs, add a source folder, or import from files.';
+
+  @override
+  String get workflowClearImage => 'Clear Image';
+
+  @override
+  String get workflowInspectorNodeSettings => 'Node Settings';
+
+  @override
+  String get workflowInspectorActions => 'Quick Actions';
+
+  @override
+  String get workflowInspectorReviewSection => 'Prompt Review';
+
+  @override
+  String get workflowInspectorOutputSection => 'Output Results';
+
+  @override
+  String get workflowBatchRowsSection => 'Batch Rows';
 }

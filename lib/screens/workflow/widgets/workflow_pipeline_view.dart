@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/app_semantic_colors.dart';
@@ -11,8 +10,12 @@ import '../../../models/workflow/workflow_port.dart';
 import '../../../models/workflow/workflow_run.dart';
 import '../../../services/workflow/workflow_validator.dart';
 import '../../../state/workflow_state.dart';
+import '../../../widgets/ui/app_button.dart';
+import '../../../widgets/ui/app_section_label.dart';
 import '../../../widgets/ui/app_snackbar.dart';
+import '../../../widgets/ui/dashed_border.dart';
 import '../nodes/workflow_node_card.dart';
+import 'workflow_gallery_picker.dart';
 
 /// Mobile (`<600px`) default vertical wave-by-wave Pipeline Card View.
 ///
@@ -51,7 +54,7 @@ class WorkflowPipelineView extends StatelessWidget {
 
     final waves = WorkflowValidator.validate(workflow).waves;
     final run = workflowState.activeRun;
-    final bottomClearance = AppDock.clearanceOf(context) + AppSpace.s16;
+    final bottomClearance = AppDock.clearanceOf(context) + AppSpace.s22;
     final batchRows = workflow.batchConfig.rows.length;
 
     return ListView.builder(
@@ -61,12 +64,14 @@ class WorkflowPipelineView extends StatelessWidget {
         if (onOpenBatch != null && rawIndex == 0) {
           return Padding(
             padding: const EdgeInsets.only(bottom: AppSpace.s10),
-            child: OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(AppSize.touch)),
-              icon: const Icon(Icons.playlist_play_rounded),
-              label: Text(
-                batchRows > 0 ? '${l10n.workflowBatchTab} ($batchRows)' : l10n.workflowBatchTab,
-              ),
+            child: AppButton(
+              icon: Icons.playlist_play_rounded,
+              label: batchRows > 0
+                  ? '${l10n.workflowBatchTab} ($batchRows)'
+                  : l10n.workflowBatchTab,
+              variant: AppButtonVariant.secondary,
+              fullWidth: true,
+              minimumHeight: AppSize.touch,
               onPressed: onOpenBatch,
             ),
           );
@@ -78,16 +83,9 @@ class WorkflowPipelineView extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(
+              AppSectionLabel(
+                l10n.workflowWaveLabel(waveIndex + 1),
                 padding: const EdgeInsets.only(bottom: AppSpace.s6),
-                child: Text(
-                  l10n.workflowWaveLabel(waveIndex + 1),
-                  style: textTheme.labelSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: AppType.trackedLabelSpacing,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
               ),
               for (final nodeId in wave) ...[
                 if (workflow.nodeById(nodeId) case final node?)
@@ -120,14 +118,35 @@ class _PipelineNodeCard extends StatelessWidget {
   final WorkflowState workflowState;
   final VoidCallback onTap;
 
+  Future<void> _pickFromGallery(BuildContext context) async {
+    final capturedWorkflowId = workflowState.activeWorkflow?.id;
+    final picked = await showWorkflowGalleryImagePicker(
+      context,
+      initialPath: node.imagePath.isEmpty ? null : node.imagePath,
+    );
+    if (picked != null &&
+        picked.isNotEmpty &&
+        context.mounted &&
+        workflowState.activeWorkflow?.id == capturedWorkflowId) {
+      workflowState.updateNodeConfig(node.id, {'imagePath': picked});
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
     final semantic = context.semantic;
     final textTheme = Theme.of(context).textTheme;
+    final roleColors = workflowNodeRoleColors(context, node.type);
     final isPaused = runState.status == WorkflowNodeStatus.pausedForReview;
     final isFailed = runState.status == WorkflowNodeStatus.failed;
+    final statusPill = WorkflowStatusPill.forNodeStatus(
+      context,
+      status: runState.status,
+      dirty: workflowState.dirtyNodeIds.contains(node.id),
+      succeeded: runState.succeeded,
+    );
 
     final borderColor = isPaused
         ? semantic.warning
@@ -151,56 +170,149 @@ class _PipelineNodeCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Icon(workflowNodeIcon(node.type), size: AppSize.iconLg, color: scheme.primary),
-                  const SizedBox(width: AppSpace.s10),
-                  Expanded(
-                    child: Text(
-                      node.title.isEmpty ? workflowNodeTypeLabel(l10n, node.type) : node.title,
-                      style: textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                  Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: roleColors.bg,
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                    ),
+                    child: Icon(
+                      workflowNodeIcon(node.type),
+                      size: AppSize.iconMd,
+                      color: roleColors.fg,
                     ),
                   ),
-                  Text(
-                    workflowNodeStatusLabel(l10n, runState.status),
-                    style: textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+                  const SizedBox(width: AppSpace.s10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          node.title.isEmpty ? workflowNodeTypeLabel(l10n, node.type) : node.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                        ),
+                        if (node.title.isNotEmpty)
+                          Text(
+                            workflowNodeTypeLabel(l10n, node.type),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+                          ),
+                      ],
+                    ),
                   ),
+                  if (statusPill != null) ...[const SizedBox(width: AppSpace.s6), statusPill],
                 ],
               ),
               if (node.type == WorkflowNodeType.imageInput) ...[
                 const SizedBox(height: AppSpace.s10),
                 if (node.imagePath.isNotEmpty && File(node.imagePath).existsSync())
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(AppRadius.control),
-                    child: SizedBox(
-                      height: 120,
-                      child: Image.file(File(node.imagePath), fit: BoxFit.cover, cacheWidth: 420),
+                  Container(
+                    height: 132,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(AppRadius.control),
+                      border: Border.all(color: scheme.outlineVariant),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Image.file(File(node.imagePath), fit: BoxFit.cover, cacheWidth: 420),
+                        Positioned(
+                          top: AppSpace.s6,
+                          right: AppSpace.s6,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: AppOverlay.imagePlate,
+                              borderRadius: BorderRadius.circular(AppRadius.sm),
+                            ),
+                            child: IconButton(
+                              icon: const Icon(
+                                Icons.photo_library_outlined,
+                                size: AppSize.iconMd,
+                                color: AppOverlay.onImagePlate,
+                              ),
+                              tooltip: l10n.workflowPickFromGallery,
+                              constraints: const BoxConstraints.tightFor(
+                                width: AppSize.touch,
+                                height: AppSize.touch,
+                              ),
+                              padding: EdgeInsets.zero,
+                              onPressed: () => _pickFromGallery(context),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   )
                 else
-                  OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size.fromHeight(AppSize.touch),
-                    ),
-                    icon: const Icon(Icons.add_photo_alternate_outlined),
-                    label: Text(l10n.workflowPickImage),
-                    onPressed: () async {
-                      final capturedWorkflowId = workflowState.activeWorkflow?.id;
-                      final result = await FilePicker.pickFiles(type: FileType.image);
-                      final path = result.firstOrNull?.path;
-                      if (path != null &&
-                          path.isNotEmpty &&
-                          workflowState.activeWorkflow?.id == capturedWorkflowId) {
-                        workflowState.updateNodeConfig(node.id, {'imagePath': path});
-                      }
-                    },
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      DashedBorder(
+                        color: scheme.outline,
+                        radius: AppRadius.control,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(AppRadius.control),
+                          onTap: () => _pickFromGallery(context),
+                          child: Container(
+                            height: 84,
+                            decoration: BoxDecoration(
+                              color: scheme.surfaceContainerLow,
+                              borderRadius: BorderRadius.circular(AppRadius.control),
+                            ),
+                            child: Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.photo_library_outlined,
+                                    size: AppSize.iconLg,
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                  const SizedBox(height: AppSpace.s4),
+                                  Text(
+                                    l10n.workflowPickFromGallery,
+                                    style: textTheme.labelSmall?.copyWith(
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpace.s6),
+                      AppButton(
+                        icon: Icons.photo_library_outlined,
+                        label: l10n.workflowPickFromGallery,
+                        variant: AppButtonVariant.tonal,
+                        fullWidth: true,
+                        minimumHeight: AppSize.touch,
+                        onPressed: () => _pickFromGallery(context),
+                      ),
+                    ],
                   ),
               ],
               if (node.type == WorkflowNodeType.textInput && node.text.isNotEmpty) ...[
-                const SizedBox(height: AppSpace.s6),
-                Text(
-                  node.text,
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                const SizedBox(height: AppSpace.s10),
+                Container(
+                  padding: const EdgeInsets.all(AppSpace.s10),
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(AppRadius.control),
+                    border: Border.all(color: scheme.outlineVariant),
+                  ),
+                  child: Text(
+                    node.text,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
                 ),
               ],
               if (node.type == WorkflowNodeType.imageMux) ...[
@@ -219,12 +331,14 @@ class _PipelineNodeCard extends StatelessWidget {
                 if (runState.artifact?.imagePaths.firstOrNull case final outPath?
                     when File(outPath).existsSync()) ...[
                   const SizedBox(height: AppSpace.s6),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(AppRadius.control),
-                    child: SizedBox(
-                      height: 120,
-                      child: Image.file(File(outPath), fit: BoxFit.cover, cacheWidth: 420),
+                  Container(
+                    height: 120,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(AppRadius.control),
+                      border: Border.all(color: scheme.outlineVariant),
                     ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Image.file(File(outPath), fit: BoxFit.cover, cacheWidth: 420),
                   ),
                 ],
               ],
@@ -234,7 +348,7 @@ class _PipelineNodeCard extends StatelessWidget {
                   padding: const EdgeInsets.all(AppSpace.s10),
                   decoration: BoxDecoration(
                     color: semantic.warningContainer,
-                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                    borderRadius: BorderRadius.circular(AppRadius.control),
                   ),
                   child: Text(
                     runState.pausedPromptDraft ?? l10n.workflowPauseBanner,
@@ -244,21 +358,23 @@ class _PipelineNodeCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: AppSpace.s10),
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(AppSize.touch)),
-                  icon: const Icon(Icons.check_circle_outline),
-                  label: Text(l10n.workflowContinue),
+                AppButton(
+                  icon: Icons.check_circle_outline,
+                  label: l10n.workflowContinue,
+                  variant: AppButtonVariant.primary,
+                  fullWidth: true,
+                  minimumHeight: AppSize.touch,
                   onPressed: () => workflowState.resumePausedNode(node.id),
                 ),
               ],
               if (isFailed) ...[
                 const SizedBox(height: AppSpace.s10),
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(AppSize.touch),
-                  ),
-                  icon: const Icon(Icons.refresh),
-                  label: Text(l10n.workflowRetryNode),
+                AppButton(
+                  icon: Icons.refresh,
+                  label: l10n.workflowRetryNode,
+                  variant: AppButtonVariant.secondary,
+                  fullWidth: true,
+                  minimumHeight: AppSize.touch,
                   onPressed: () async {
                     try {
                       await workflowState.runNodeOnly(node.id);

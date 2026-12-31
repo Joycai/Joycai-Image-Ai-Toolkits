@@ -4534,5 +4534,65 @@
   "workflowIssueDuplicateNodeId": "检测到重复的节点 ID。",
   "workflowZoomIn": "放大",
   "workflowZoomOut": "缩小",
-  "workflowAssetsEmpty": "图库暂无图片素材。"
+  "workflowAssetsEmpty": "图库暂无图片素材。",
+  "workflowSwitchWorkflow": "切换流程",
+  "workflowNew": "新建流程",
+  "workflowNewBlank": "新建空白流程",
+  "workflowRename": "重命名",
+  "workflowRenameTitle": "重命名流程",
+  "workflowRenameHint": "输入流程名称",
+  "workflowRenamed": "流程已重命名",
+  "workflowDuplicate": "复制副本",
+  "workflowDuplicated": "已创建流程副本",
+  "workflowCopyName": "{name} (副本)",
+  "@workflowCopyName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "workflowSavedState": "已保存",
+  "workflowDeleteCurrent": "删除流程",
+  "workflowDeleted": "流程已删除",
+  "workflowDeletedResetBlank": "已删除最后一个流程，并自动创建了空白流程",
+  "workflowToggleLeftPanel": "切换左侧面板",
+  "workflowToggleRightPanel": "切换右侧检查器",
+  "workflowDeleteConfirmNamed": "确定删除「{name}」及其运行历史吗？",
+  "@workflowDeleteConfirmNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "workflowPickFromGallery": "从画廊选择",
+  "workflowPickFromFiles": "从文件导入…",
+  "workflowGalleryPickerTitle": "从画廊选择图片",
+  "workflowGalleryPickerMultiTitle": "从画廊批量添加图片",
+  "workflowGallerySearchHint": "按文件名或目录筛选…",
+  "workflowGallerySelectedCount": "已选 {count} 张",
+  "@workflowGallerySelectedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workflowGalleryUseSelected": "使用此图片",
+  "workflowGalleryAddSelected": "添加 {count} 张图片",
+  "@workflowGalleryAddSelected": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workflowGalleryEmptyHint": "当前视图暂无图片，可切换来源、添加文件夹或从本地文件导入。",
+  "workflowClearImage": "清除图片",
+  "workflowInspectorNodeSettings": "节点参数",
+  "workflowInspectorActions": "快捷操作",
+  "workflowInspectorReviewSection": "提示词审核",
+  "workflowInspectorOutputSection": "输出结果",
+  "workflowBatchRowsSection": "批处理队列"
 }

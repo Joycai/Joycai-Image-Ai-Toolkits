@@ -8115,6 +8115,110 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get workflowAssetsEmpty => '图库暂无图片素材。';
+
+  @override
+  String get workflowSwitchWorkflow => '切换流程';
+
+  @override
+  String get workflowNew => '新建流程';
+
+  @override
+  String get workflowNewBlank => '新建空白流程';
+
+  @override
+  String get workflowRename => '重命名';
+
+  @override
+  String get workflowRenameTitle => '重命名流程';
+
+  @override
+  String get workflowRenameHint => '输入流程名称';
+
+  @override
+  String get workflowRenamed => '流程已重命名';
+
+  @override
+  String get workflowDuplicate => '复制副本';
+
+  @override
+  String get workflowDuplicated => '已创建流程副本';
+
+  @override
+  String workflowCopyName(String name) {
+    return '$name (副本)';
+  }
+
+  @override
+  String get workflowSavedState => '已保存';
+
+  @override
+  String get workflowDeleteCurrent => '删除流程';
+
+  @override
+  String get workflowDeleted => '流程已删除';
+
+  @override
+  String get workflowDeletedResetBlank => '已删除最后一个流程，并自动创建了空白流程';
+
+  @override
+  String get workflowToggleLeftPanel => '切换左侧面板';
+
+  @override
+  String get workflowToggleRightPanel => '切换右侧检查器';
+
+  @override
+  String workflowDeleteConfirmNamed(String name) {
+    return '确定删除「$name」及其运行历史吗？';
+  }
+
+  @override
+  String get workflowPickFromGallery => '从画廊选择';
+
+  @override
+  String get workflowPickFromFiles => '从文件导入…';
+
+  @override
+  String get workflowGalleryPickerTitle => '从画廊选择图片';
+
+  @override
+  String get workflowGalleryPickerMultiTitle => '从画廊批量添加图片';
+
+  @override
+  String get workflowGallerySearchHint => '按文件名或目录筛选…';
+
+  @override
+  String workflowGallerySelectedCount(int count) {
+    return '已选 $count 张';
+  }
+
+  @override
+  String get workflowGalleryUseSelected => '使用此图片';
+
+  @override
+  String workflowGalleryAddSelected(int count) {
+    return '添加 $count 张图片';
+  }
+
+  @override
+  String get workflowGalleryEmptyHint => '当前视图暂无图片，可切换来源、添加文件夹或从本地文件导入。';
+
+  @override
+  String get workflowClearImage => '清除图片';
+
+  @override
+  String get workflowInspectorNodeSettings => '节点参数';
+
+  @override
+  String get workflowInspectorActions => '快捷操作';
+
+  @override
+  String get workflowInspectorReviewSection => '提示词审核';
+
+  @override
+  String get workflowInspectorOutputSection => '输出结果';
+
+  @override
+  String get workflowBatchRowsSection => '批处理队列';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -16229,4 +16333,108 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get workflowAssetsEmpty => '圖庫暫無圖片素材。';
+
+  @override
+  String get workflowSwitchWorkflow => '切換流程';
+
+  @override
+  String get workflowNew => '新增流程';
+
+  @override
+  String get workflowNewBlank => '新增空白流程';
+
+  @override
+  String get workflowRename => '重新命名';
+
+  @override
+  String get workflowRenameTitle => '重新命名流程';
+
+  @override
+  String get workflowRenameHint => '輸入流程名稱';
+
+  @override
+  String get workflowRenamed => '流程已重新命名';
+
+  @override
+  String get workflowDuplicate => '複製副本';
+
+  @override
+  String get workflowDuplicated => '已建立流程副本';
+
+  @override
+  String workflowCopyName(String name) {
+    return '$name (副本)';
+  }
+
+  @override
+  String get workflowSavedState => '已儲存';
+
+  @override
+  String get workflowDeleteCurrent => '刪除流程';
+
+  @override
+  String get workflowDeleted => '流程已刪除';
+
+  @override
+  String get workflowDeletedResetBlank => '已刪除最後一個流程，並自動建立了空白流程';
+
+  @override
+  String get workflowToggleLeftPanel => '切換左側面板';
+
+  @override
+  String get workflowToggleRightPanel => '切換右側檢查器';
+
+  @override
+  String workflowDeleteConfirmNamed(String name) {
+    return '確定刪除「$name」及其執行歷史嗎？';
+  }
+
+  @override
+  String get workflowPickFromGallery => '從畫廊選擇';
+
+  @override
+  String get workflowPickFromFiles => '從檔案匯入…';
+
+  @override
+  String get workflowGalleryPickerTitle => '從畫廊選擇圖片';
+
+  @override
+  String get workflowGalleryPickerMultiTitle => '從畫廊批次新增圖片';
+
+  @override
+  String get workflowGallerySearchHint => '依檔名或資料夾篩選…';
+
+  @override
+  String workflowGallerySelectedCount(int count) {
+    return '已選 $count 張';
+  }
+
+  @override
+  String get workflowGalleryUseSelected => '使用此圖片';
+
+  @override
+  String workflowGalleryAddSelected(int count) {
+    return '新增 $count 張圖片';
+  }
+
+  @override
+  String get workflowGalleryEmptyHint => '目前檢視暫無圖片，可切換來源、新增資料夾或從本機檔案匯入。';
+
+  @override
+  String get workflowClearImage => '清除圖片';
+
+  @override
+  String get workflowInspectorNodeSettings => '節點參數';
+
+  @override
+  String get workflowInspectorActions => '快捷操作';
+
+  @override
+  String get workflowInspectorReviewSection => '提示詞審核';
+
+  @override
+  String get workflowInspectorOutputSection => '輸出結果';
+
+  @override
+  String get workflowBatchRowsSection => '批次佇列';
 }

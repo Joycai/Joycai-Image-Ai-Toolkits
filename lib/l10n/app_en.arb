@@ -5217,5 +5217,65 @@
   "workflowIssueDuplicateNodeId": "Duplicate node ID detected.",
   "workflowZoomIn": "Zoom In",
   "workflowZoomOut": "Zoom Out",
-  "workflowAssetsEmpty": "No gallery assets yet."
+  "workflowAssetsEmpty": "No gallery assets yet.",
+  "workflowSwitchWorkflow": "Switch Workflow",
+  "workflowNew": "New Workflow",
+  "workflowNewBlank": "New Blank Workflow",
+  "workflowRename": "Rename",
+  "workflowRenameTitle": "Rename Workflow",
+  "workflowRenameHint": "Enter workflow name",
+  "workflowRenamed": "Workflow renamed",
+  "workflowDuplicate": "Duplicate",
+  "workflowDuplicated": "Workflow duplicated",
+  "workflowCopyName": "{name} (Copy)",
+  "@workflowCopyName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "workflowSavedState": "Saved",
+  "workflowDeleteCurrent": "Delete Workflow",
+  "workflowDeleted": "Workflow deleted",
+  "workflowDeletedResetBlank": "Deleted last workflow; created a blank workflow",
+  "workflowToggleLeftPanel": "Toggle Palette",
+  "workflowToggleRightPanel": "Toggle Inspector",
+  "workflowDeleteConfirmNamed": "Delete \"{name}\" and its run history?",
+  "@workflowDeleteConfirmNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "workflowPickFromGallery": "Choose from Gallery",
+  "workflowPickFromFiles": "From Files…",
+  "workflowGalleryPickerTitle": "Choose Image from Gallery",
+  "workflowGalleryPickerMultiTitle": "Add Images from Gallery",
+  "workflowGallerySearchHint": "Filter by file or folder name…",
+  "workflowGallerySelectedCount": "{count} selected",
+  "@workflowGallerySelectedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workflowGalleryUseSelected": "Use Image",
+  "workflowGalleryAddSelected": "Add {count} Images",
+  "@workflowGalleryAddSelected": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workflowGalleryEmptyHint": "No images in this view. Switch tabs, add a source folder, or import from files.",
+  "workflowClearImage": "Clear Image",
+  "workflowInspectorNodeSettings": "Node Settings",
+  "workflowInspectorActions": "Quick Actions",
+  "workflowInspectorReviewSection": "Prompt Review",
+  "workflowInspectorOutputSection": "Output Results",
+  "workflowBatchRowsSection": "Batch Rows"
 }

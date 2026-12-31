@@ -31,6 +31,59 @@ void main() {
     );
   });
 
+  testWidgets('workflow @ desktop light Orange accent', (WidgetTester tester) async {
+    await shoot(
+      tester,
+      env: env,
+      screen: AppScreen.workflow,
+      size: kShotSizes.last,
+      brightness: Brightness.light,
+      accent: AppConstants.presetThemes['Orange'],
+      suffix: 'orange',
+    );
+  });
+
+  testWidgets('workflow · mobile canvas @ mobile light', (WidgetTester tester) async {
+    await shoot(
+      tester,
+      env: env,
+      screen: AppScreen.workflow,
+      size: kShotSizes.first,
+      brightness: Brightness.light,
+      accent: AppConstants.presetThemes[AppConstants.defaultThemeAccentKey],
+      suffix: 'mobileCanvas',
+      after: (tester) async {
+        await tester.tap(find.text('画布'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+      },
+    );
+  });
+
+  testWidgets('workflow · switcher menu & unsaved @ desktop light', (WidgetTester tester) async {
+    await shoot(
+      tester,
+      env: env,
+      screen: AppScreen.workflow,
+      size: kShotSizes.last,
+      brightness: Brightness.light,
+      accent: AppConstants.presetThemes[AppConstants.defaultThemeAccentKey],
+      suffix: 'switcherMenu',
+      before: (_) async {
+        final state = AppState().workflowState;
+        final doc = state.activeWorkflow;
+        if (doc != null) {
+          state.renameWorkflow('${doc.name} v2');
+        }
+      },
+      after: (tester) async {
+        await tester.tap(find.byIcon(Icons.expand_more).first);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+      },
+    );
+  });
+
   testWidgets('workflow · pausedForReview @ desktop light', (WidgetTester tester) async {
     await shoot(
       tester,
@@ -140,6 +193,90 @@ void main() {
         await tester.tap(find.text('批处理 (2)'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
+      },
+    );
+  });
+
+  testWidgets('workflow · gallery picker @ desktop light', (WidgetTester tester) async {
+    await shoot(
+      tester,
+      env: env,
+      screen: AppScreen.workflow,
+      size: kShotSizes.last,
+      brightness: Brightness.light,
+      accent: AppConstants.presetThemes[AppConstants.defaultThemeAccentKey],
+      suffix: 'galleryPicker',
+      before: (_) async {
+        AppState().workflowState.selectNode('n_img_1');
+      },
+      after: (tester) async {
+        await runAsyncRethrowing(tester, () async {
+          await tester.tap(find.text('从画廊选择').last);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 400));
+          final deadline = DateTime.now().add(const Duration(seconds: 5));
+          while (imageCache.pendingImageCount > 0 && DateTime.now().isBefore(deadline)) {
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+            await tester.pump();
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 120));
+          await tester.pump();
+        });
+      },
+    );
+  });
+
+  testWidgets('workflow · gallery picker @ desktop dark', (WidgetTester tester) async {
+    await shoot(
+      tester,
+      env: env,
+      screen: AppScreen.workflow,
+      size: kShotSizes.last,
+      brightness: Brightness.dark,
+      accent: AppConstants.presetThemes[AppConstants.defaultThemeAccentKey],
+      suffix: 'galleryPicker',
+      before: (_) async {
+        AppState().workflowState.selectNode('n_img_1');
+      },
+      after: (tester) async {
+        await runAsyncRethrowing(tester, () async {
+          await tester.tap(find.text('从画廊选择').last);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 400));
+          final deadline = DateTime.now().add(const Duration(seconds: 5));
+          while (imageCache.pendingImageCount > 0 && DateTime.now().isBefore(deadline)) {
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+            await tester.pump();
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 120));
+          await tester.pump();
+        });
+      },
+    );
+  });
+
+  testWidgets('workflow · gallery picker @ mobile light', (WidgetTester tester) async {
+    await shoot(
+      tester,
+      env: env,
+      screen: AppScreen.workflow,
+      size: kShotSizes.first,
+      brightness: Brightness.light,
+      accent: AppConstants.presetThemes[AppConstants.defaultThemeAccentKey],
+      suffix: 'galleryPickerMobile',
+      after: (tester) async {
+        await runAsyncRethrowing(tester, () async {
+          await tester.tap(find.text('从画廊选择').first);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 400));
+          final deadline = DateTime.now().add(const Duration(seconds: 5));
+          while (imageCache.pendingImageCount > 0 && DateTime.now().isBefore(deadline)) {
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+            await tester.pump();
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 120));
+          await tester.pump();
+        });
       },
     );
   });

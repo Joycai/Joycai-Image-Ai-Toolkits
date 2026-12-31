@@ -16,21 +16,27 @@ import '../../../models/workflow/workflow_graph.dart';
 import '../../../models/workflow/workflow_node.dart';
 import '../../../models/workflow/workflow_port.dart';
 import '../../../models/workflow/workflow_run.dart';
+import '../../../services/media/image_metadata_service.dart';
 import '../../../services/workflow/workflow_validator.dart';
 import '../../../state/app_state.dart';
 import '../../../state/workflow_state.dart';
 import '../../../widgets/shell/app_destinations.dart';
+import '../../../widgets/ui/app_button.dart';
 import '../../../widgets/ui/app_dropdown.dart';
 import '../../../widgets/ui/app_field_size.dart';
+import '../../../widgets/ui/app_labelled_field.dart';
 import '../../../widgets/ui/app_section_label.dart';
 import '../../../widgets/ui/app_segmented_control.dart';
+import '../../../widgets/ui/app_setting_row.dart';
 import '../../../widgets/ui/app_snackbar.dart';
-import '../../../widgets/ui/app_switch.dart';
 import '../../../widgets/ui/app_text_field.dart';
+import '../../../widgets/ui/dashed_border.dart';
+import '../../../widgets/ui/scroll_edge_fade.dart';
 import '../../workbench/widgets/generation_params/generation_param_panel.dart';
 import '../../workbench/widgets/layers/layer_canvas_page.dart';
 import '../../workbench/widgets/preview/media_preview_dialog.dart';
 import '../nodes/workflow_node_card.dart';
+import '../widgets/workflow_gallery_picker.dart';
 import 'workflow_batch_panel.dart';
 import 'workflow_port_binding_section.dart';
 
@@ -55,7 +61,34 @@ void _syncController(TextEditingController ctrl, String nextText) {
   );
 }
 
-/// Opaque right-hand inspector for either the selected node or the workflow overview.
+/// Surface-on-column card matching `WorkbenchConfigPanel`'s right column cards.
+class _InspectorCard extends StatelessWidget {
+  const _InspectorCard({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        side: BorderSide(color: scheme.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: SizedBox(
+        width: double.infinity,
+        child: Padding(padding: const EdgeInsets.all(AppSpace.s10), child: child),
+      ),
+    );
+  }
+}
+
+/// Warm-stone right-hand inspector for either the selected node or the workflow overview.
+///
+/// Uses Joycai's two-tier column hierarchy: `surfaceContainerLow` column ground
+/// hosting opaque `AppRadius.lg` `surface` hairline cards.
 class WorkflowInspectorPanel extends StatelessWidget {
   const WorkflowInspectorPanel({
     super.key,
@@ -83,7 +116,7 @@ class WorkflowInspectorPanel extends StatelessWidget {
     final selectedNode = workflowState.selectedNode;
 
     return ColoredBox(
-      color: scheme.surface,
+      color: scheme.surfaceContainerLow,
       child: workflow == null
           ? const SizedBox.shrink()
           : selectedNode != null
@@ -199,6 +232,34 @@ class _NodeInspectorState extends State<_NodeInspector> {
     super.dispose();
   }
 
+  Future<void> _pickImageFromGallery() async {
+    final capturedWorkflowId = widget.workflow.id;
+    final node = widget.node;
+    final picked = await showWorkflowGalleryImagePicker(
+      context,
+      initialPath: node.imagePath.isEmpty ? null : node.imagePath,
+    );
+    if (picked != null &&
+        picked.isNotEmpty &&
+        mounted &&
+        widget.workflowState.activeWorkflow?.id == capturedWorkflowId) {
+      widget.workflowState.updateNodeConfig(node.id, {'imagePath': picked});
+    }
+  }
+
+  Future<void> _pickImageFromFiles() async {
+    final capturedWorkflowId = widget.workflow.id;
+    final node = widget.node;
+    final result = await FilePicker.pickFiles(type: FileType.image);
+    final path = result.firstOrNull?.path;
+    if (path != null &&
+        path.isNotEmpty &&
+        mounted &&
+        widget.workflowState.activeWorkflow?.id == capturedWorkflowId) {
+      widget.workflowState.updateNodeConfig(node.id, {'imagePath': path});
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -207,94 +268,150 @@ class _NodeInspectorState extends State<_NodeInspector> {
     final textTheme = Theme.of(context).textTheme;
     final node = widget.node;
     final runState = widget.workflowState.activeRun?.stateOf(node.id);
+    final roleColors = workflowNodeRoleColors(context, node.type);
+    final statusPill = runState == null
+        ? null
+        : WorkflowStatusPill.forNodeStatus(
+            context,
+            status: runState.status,
+            dirty: widget.workflowState.dirtyNodeIds.contains(node.id),
+            succeeded: runState.succeeded,
+          );
 
-    return ListView(
-      padding: const EdgeInsets.all(AppSpace.s16),
-      children: [
-        Row(
-          children: [
-            Icon(workflowNodeIcon(node.type), size: AppSize.iconLg, color: scheme.primary),
-            const SizedBox(width: AppSpace.s6),
-            Expanded(
-              child: Text(
-                workflowNodeTypeLabel(l10n, node.type),
-                style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
-              ),
+    return ScrollEdgeFade(
+      child: ListView(
+        padding: const EdgeInsets.all(AppSpace.s10),
+        children: [
+          _InspectorCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: roleColors.bg,
+                        borderRadius: BorderRadius.circular(AppRadius.sm),
+                      ),
+                      child: Icon(
+                        workflowNodeIcon(node.type),
+                        size: AppSize.iconMd,
+                        color: roleColors.fg,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpace.s10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            workflowNodeTypeLabel(l10n, node.type),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                          ),
+                          if (statusPill != null) ...[const SizedBox(height: 2), statusPill],
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      icon: Icon(Icons.delete_outline, size: AppSize.iconMd, color: scheme.error),
+                      tooltip: l10n.workflowDeleteNode,
+                      constraints: const BoxConstraints.tightFor(
+                        width: AppSize.compact,
+                        height: AppSize.compact,
+                      ),
+                      padding: EdgeInsets.zero,
+                      onPressed: widget.workflowState.deleteSelection,
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close, size: AppSize.iconMd),
+                      tooltip: l10n.close,
+                      constraints: const BoxConstraints.tightFor(
+                        width: AppSize.compact,
+                        height: AppSize.compact,
+                      ),
+                      padding: EdgeInsets.zero,
+                      onPressed: () {
+                        if (widget.onClose != null) {
+                          widget.onClose!();
+                        } else {
+                          widget.workflowState.clearSelection();
+                        }
+                      },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpace.s10),
+                AppLabelledField(
+                  size: AppFieldSize.regular,
+                  label: l10n.workflowNodeTitleLabel,
+                  child: AppTextField(
+                    controller: _titleCtrl,
+                    hint: workflowNodeTypeLabel(l10n, node.type),
+                    onChanged: (v) => widget.workflowState.updateNodeTitle(node.id, v),
+                  ),
+                ),
+                const SizedBox(height: AppSpace.s10),
+                Divider(height: 1, color: scheme.outlineVariant),
+                const SizedBox(height: AppSpace.s6),
+                Wrap(
+                  spacing: AppSpace.s6,
+                  runSpacing: AppSpace.s6,
+                  children: [
+                    AppButton(
+                      icon: Icons.play_arrow_outlined,
+                      label: l10n.workflowRunNodeOnly,
+                      variant: AppButtonVariant.secondary,
+                      size: AppButtonSize.compact,
+                      onPressed: () async {
+                        try {
+                          await widget.workflowState.runNodeOnly(node.id);
+                        } catch (error) {
+                          if (context.mounted) {
+                            AppSnackBar.error(context, error.toString());
+                          }
+                        }
+                      },
+                    ),
+                    AppButton(
+                      icon: Icons.double_arrow_outlined,
+                      label: l10n.workflowRunDownstream,
+                      variant: AppButtonVariant.secondary,
+                      size: AppButtonSize.compact,
+                      onPressed: () async {
+                        try {
+                          await widget.workflowState.runFromNodeDownstream(node.id);
+                        } catch (error) {
+                          if (context.mounted) {
+                            AppSnackBar.error(context, error.toString());
+                          }
+                        }
+                      },
+                    ),
+                  ],
+                ),
+              ],
             ),
-            IconButton(
-              icon: const Icon(Icons.close, size: AppSize.iconMd),
-              tooltip: l10n.close,
-              constraints: const BoxConstraints.tightFor(width: 28, height: 28),
-              padding: EdgeInsets.zero,
-              onPressed: () {
-                if (widget.onClose != null) {
-                  widget.onClose!();
-                } else {
-                  widget.workflowState.clearSelection();
-                }
-              },
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpace.s10),
-        AppTextField(
-          controller: _titleCtrl,
-          label: l10n.workflowNodeTitleLabel,
-          onChanged: (v) => widget.workflowState.updateNodeTitle(node.id, v),
-        ),
-        const SizedBox(height: AppSpace.s10),
-        Wrap(
-          spacing: AppSpace.s6,
-          runSpacing: AppSpace.s6,
-          children: [
-            OutlinedButton.icon(
-              icon: const Icon(Icons.play_arrow_outlined, size: AppSize.iconSm),
-              label: Text(l10n.workflowRunNodeOnly),
-              onPressed: () async {
-                try {
-                  await widget.workflowState.runNodeOnly(node.id);
-                } catch (error) {
-                  if (context.mounted) {
-                    AppSnackBar.error(context, error.toString());
-                  }
-                }
-              },
-            ),
-            OutlinedButton.icon(
-              icon: const Icon(Icons.double_arrow_outlined, size: AppSize.iconSm),
-              label: Text(l10n.workflowRunDownstream),
-              onPressed: () async {
-                try {
-                  await widget.workflowState.runFromNodeDownstream(node.id);
-                } catch (error) {
-                  if (context.mounted) {
-                    AppSnackBar.error(context, error.toString());
-                  }
-                }
-              },
-            ),
-            TextButton.icon(
-              icon: Icon(Icons.delete_outline, size: AppSize.iconSm, color: scheme.error),
-              label: Text(l10n.workflowDeleteNode, style: TextStyle(color: scheme.error)),
-              onPressed: widget.workflowState.deleteSelection,
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpace.s16),
-        ..._buildTypeFields(context, l10n, scheme, semantic, textTheme, node, runState),
-        if (node.inputPorts.isNotEmpty) ...[
-          const SizedBox(height: AppSpace.s16),
-          WorkflowPortBindingSection(
-            workflow: widget.workflow,
-            node: node,
-            workflowState: widget.workflowState,
           ),
+          const SizedBox(height: AppSpace.s10),
+          ..._buildTypeCards(context, l10n, scheme, semantic, textTheme, node, runState),
+          if (node.inputPorts.isNotEmpty) ...[
+            const SizedBox(height: AppSpace.s10),
+            WorkflowPortBindingSection(
+              workflow: widget.workflow,
+              node: node,
+              workflowState: widget.workflowState,
+            ),
+          ],
         ],
-      ],
+      ),
     );
   }
 
-  List<Widget> _buildTypeFields(
+  List<Widget> _buildTypeCards(
     BuildContext context,
     AppLocalizations l10n,
     ColorScheme scheme,
@@ -309,54 +426,121 @@ class _NodeInspectorState extends State<_NodeInspector> {
       case WorkflowNodeType.imageInput:
         final hasFile = node.imagePath.isNotEmpty && File(node.imagePath).existsSync();
         return [
-          if (hasFile) ...[
-            ClipRRect(
-              borderRadius: BorderRadius.circular(AppRadius.control),
-              child: AspectRatio(
-                aspectRatio: 4 / 3,
-                child: Image.file(File(node.imagePath), fit: BoxFit.cover, cacheWidth: 480),
-              ),
+          _InspectorCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AppSectionLabel(l10n.workflowInspectorNodeSettings, padding: EdgeInsets.zero),
+                const SizedBox(height: AppSpace.s6),
+                if (hasFile) ...[
+                  _ImageInputPreview(
+                    path: node.imagePath,
+                    onPreview: () {
+                      final img = AppImage.fromFile(File(node.imagePath));
+                      showMediaPreview(context, galleryImages: [img], initialIndex: 0);
+                    },
+                    onClear: () =>
+                        widget.workflowState.updateNodeConfig(node.id, {'imagePath': ''}),
+                  ),
+                ] else
+                  DashedBorder(
+                    color: scheme.outline,
+                    radius: AppRadius.control,
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(AppRadius.control),
+                        onTap: _pickImageFromGallery,
+                        child: Container(
+                          height: 120,
+                          decoration: BoxDecoration(
+                            color: scheme.surfaceContainerLow,
+                            borderRadius: BorderRadius.circular(AppRadius.control),
+                          ),
+                          child: Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.photo_library_outlined,
+                                  size: 24,
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                                const SizedBox(height: AppSpace.s6),
+                                Text(
+                                  l10n.workflowPickFromGallery,
+                                  style: textTheme.bodySmall?.copyWith(
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: AppSpace.s10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: AppButton(
+                        icon: Icons.photo_library_outlined,
+                        label: l10n.workflowPickFromGallery,
+                        variant: AppButtonVariant.tonal,
+                        size: AppButtonSize.normal,
+                        onPressed: _pickImageFromGallery,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpace.s6),
+                    AppButton(
+                      icon: Icons.folder_open_outlined,
+                      label: l10n.workflowPickFromFiles,
+                      variant: AppButtonVariant.secondary,
+                      size: AppButtonSize.normal,
+                      onPressed: _pickImageFromFiles,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpace.s10),
+                Divider(height: 1, color: scheme.outlineVariant),
+                const SizedBox(height: AppSpace.s10),
+                AppLabelledField(
+                  size: AppFieldSize.regular,
+                  label: l10n.workflowRoleLabel,
+                  child: AppTextField(
+                    controller: _roleCtrl,
+                    hint: '${l10n.workflowRoleCharacter} / ${l10n.workflowRoleCostume}',
+                    onChanged: (v) =>
+                        widget.workflowState.updateNodeConfig(node.id, {'roleLabel': v}),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: AppSpace.s6),
-            Text(
-              node.imagePath,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: textTheme.labelSmall?.mono.copyWith(color: scheme.onSurfaceVariant),
-            ),
-            const SizedBox(height: AppSpace.s10),
-          ],
-          FilledButton.icon(
-            icon: const Icon(Icons.folder_open_outlined, size: AppSize.iconMd),
-            label: Text(l10n.workflowPickImage),
-            onPressed: () async {
-              final capturedWorkflowId = widget.workflow.id;
-              final result = await FilePicker.pickFiles(type: FileType.image);
-              final path = result.firstOrNull?.path;
-              if (path != null &&
-                  path.isNotEmpty &&
-                  widget.workflowState.activeWorkflow?.id == capturedWorkflowId) {
-                widget.workflowState.updateNodeConfig(node.id, {'imagePath': path});
-              }
-            },
-          ),
-          const SizedBox(height: AppSpace.s10),
-          AppTextField(
-            controller: _roleCtrl,
-            label: l10n.workflowRoleLabel,
-            hint: '${l10n.workflowRoleCharacter} / ${l10n.workflowRoleCostume}',
-            onChanged: (v) => widget.workflowState.updateNodeConfig(node.id, {'roleLabel': v}),
           ),
         ];
 
       case WorkflowNodeType.textInput:
         return [
-          AppTextField(
-            controller: _textCtrl,
-            label: l10n.workflowInstruction,
-            maxLines: 6,
-            minLines: 4,
-            onChanged: (v) => widget.workflowState.updateNodeConfig(node.id, {'text': v}),
+          _InspectorCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AppSectionLabel(l10n.workflowInspectorNodeSettings, padding: EdgeInsets.zero),
+                const SizedBox(height: AppSpace.s6),
+                AppLabelledField(
+                  size: AppFieldSize.regular,
+                  label: l10n.workflowInstruction,
+                  child: AppTextField(
+                    controller: _textCtrl,
+                    hint: l10n.workflowIssueMissingText,
+                    maxLines: 6,
+                    minLines: 4,
+                    onChanged: (v) => widget.workflowState.updateNodeConfig(node.id, {'text': v}),
+                  ),
+                ),
+              ],
+            ),
           ),
         ];
 
@@ -364,145 +548,197 @@ class _NodeInspectorState extends State<_NodeInspector> {
         final incoming = widget.workflow.incomingEdges(node.id, portId: 'images');
         final roleNotes = node.muxRoleNotes;
         return [
-          AppSectionLabel(l10n.workflowMuxRoleNotes, padding: EdgeInsets.zero),
-          const SizedBox(height: AppSpace.s6),
-          if (incoming.isEmpty)
-            Text(
-              l10n.workflowMuxEmptyHint,
-              style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-            )
-          else
-            for (final (idx, edge) in incoming.indexed) ...[
-              _MuxRoleRow(
-                key: ValueKey('mux_role_${edge.id}'),
-                index: idx,
-                total: incoming.length,
-                sourceTitle:
-                    widget.workflow.nodeById(edge.sourceNodeId)?.title ?? edge.sourceNodeId,
-                note: roleNotes[edge.id] ?? '',
-                hint: l10n.workflowMuxRoleNoteHint,
-                onMoveUp: idx == 0
-                    ? null
-                    : () =>
-                          widget.workflowState.reorderIncomingEdge(node.id, 'images', idx, idx - 1),
-                onMoveDown: idx == incoming.length - 1
-                    ? null
-                    : () =>
-                          widget.workflowState.reorderIncomingEdge(node.id, 'images', idx, idx + 1),
-                onChanged: (v) => widget.workflowState.updateNodeConfig(node.id, {
-                  'roleNotes': {...roleNotes, edge.id: v},
-                }),
-              ),
-              const SizedBox(height: AppSpace.s6),
-            ],
+          _InspectorCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AppSectionLabel(l10n.workflowMuxRoleNotes, padding: EdgeInsets.zero),
+                const SizedBox(height: AppSpace.s6),
+                if (incoming.isEmpty)
+                  Text(
+                    l10n.workflowMuxEmptyHint,
+                    style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                  )
+                else
+                  for (var i = 0; i < incoming.length; i++) ...[
+                    if (i > 0) const SizedBox(height: AppSpace.s6),
+                    _MuxRoleRow(
+                      key: ValueKey('mux_role_${incoming[i].id}'),
+                      index: i,
+                      total: incoming.length,
+                      sourceTitle:
+                          widget.workflow.nodeById(incoming[i].sourceNodeId)?.title ??
+                          incoming[i].sourceNodeId,
+                      note: roleNotes[incoming[i].id] ?? '',
+                      hint: l10n.workflowMuxRoleNoteHint,
+                      onMoveUp: i == 0
+                          ? null
+                          : () => widget.workflowState.reorderIncomingEdge(
+                              node.id,
+                              'images',
+                              i,
+                              i - 1,
+                            ),
+                      onMoveDown: i == incoming.length - 1
+                          ? null
+                          : () => widget.workflowState.reorderIncomingEdge(
+                              node.id,
+                              'images',
+                              i,
+                              i + 1,
+                            ),
+                      onChanged: (v) => widget.workflowState.updateNodeConfig(node.id, {
+                        'roleNotes': {...roleNotes, incoming[i].id: v},
+                      }),
+                    ),
+                  ],
+              ],
+            ),
+          ),
         ];
 
       case WorkflowNodeType.llmPrompt:
         final chatModels = appState.chatModels;
         final isPaused = runState?.status == WorkflowNodeStatus.pausedForReview;
+        final hasOutput = isPaused || (runState?.artifact?.text.isNotEmpty ?? false);
         return [
-          _ModelDropdownField(
-            label: l10n.workflowModel,
-            models: chatModels,
-            selectedDbId: node.modelDbId,
-            l10n: l10n,
-            onChanged: (m) => widget.workflowState.updateNodeConfig(node.id, {
-              'modelDbId': m.id,
-              'modelIdFallback': m.modelId,
-            }),
-            onGoToModels: () => appState.navigateToScreen(AppDestination.models.index),
-          ),
-          const SizedBox(height: AppSpace.s10),
-          AppSectionLabel(l10n.workflowLlmMode, padding: EdgeInsets.zero),
-          const SizedBox(height: AppSpace.s4),
-          AppSegmentedControl<String>(
-            value: node.llmMode,
-            compact: true,
-            expand: true,
-            segments: [
-              AppSegment(value: 'direct', label: l10n.workflowLlmModeDirect),
-              AppSegment(value: 'agent', label: l10n.workflowLlmModeAgent),
-            ],
-            onChanged: (v) => widget.workflowState.updateNodeConfig(node.id, {'mode': v}),
-          ),
-          const SizedBox(height: AppSpace.s10),
-          AppTextField(
-            controller: _systemPromptCtrl,
-            label: l10n.workflowSystemPrompt,
-            maxLines: 4,
-            minLines: 2,
-            onChanged: (v) => widget.workflowState.updateNodeConfig(node.id, {'systemPrompt': v}),
-          ),
-          const SizedBox(height: AppSpace.s10),
-          Row(
-            children: [
-              Expanded(child: Text(l10n.workflowPauseForReview, style: textTheme.bodySmall)),
-              AppSwitch(
-                value: node.pauseForReview,
-                onChanged: (v) =>
-                    widget.workflowState.updateNodeConfig(node.id, {'pauseForReview': v}),
-              ),
-            ],
-          ),
-          if (node.llmMode == 'agent') ...[
-            const SizedBox(height: AppSpace.s6),
-            Row(
+          _InspectorCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(child: Text(l10n.workflowUseKnowledgeBase, style: textTheme.bodySmall)),
-                AppSwitch(
-                  value: node.useKnowledgeBase,
-                  onChanged: (v) =>
-                      widget.workflowState.updateNodeConfig(node.id, {'useKnowledgeBase': v}),
+                AppSectionLabel(l10n.workflowInspectorNodeSettings, padding: EdgeInsets.zero),
+                const SizedBox(height: AppSpace.s6),
+                _ModelDropdownField(
+                  label: l10n.workflowModel,
+                  models: chatModels,
+                  selectedDbId: node.modelDbId,
+                  l10n: l10n,
+                  onChanged: (m) => widget.workflowState.updateNodeConfig(node.id, {
+                    'modelDbId': m.id,
+                    'modelIdFallback': m.modelId,
+                  }),
+                  onGoToModels: () => appState.navigateToScreen(AppDestination.models.index),
                 ),
+                const SizedBox(height: AppSpace.s10),
+                AppLabelledField(
+                  size: AppFieldSize.regular,
+                  label: l10n.workflowLlmMode,
+                  child: AppSegmentedControl<String>(
+                    value: node.llmMode,
+                    track: AppSegmentTrack.outlined,
+                    compact: true,
+                    expand: true,
+                    segments: [
+                      AppSegment(value: 'direct', label: l10n.workflowLlmModeDirect),
+                      AppSegment(value: 'agent', label: l10n.workflowLlmModeAgent),
+                    ],
+                    onChanged: (v) => widget.workflowState.updateNodeConfig(node.id, {'mode': v}),
+                  ),
+                ),
+                const SizedBox(height: AppSpace.s10),
+                AppLabelledField(
+                  size: AppFieldSize.regular,
+                  label: l10n.workflowSystemPrompt,
+                  child: AppTextField(
+                    controller: _systemPromptCtrl,
+                    maxLines: 4,
+                    minLines: 2,
+                    onChanged: (v) =>
+                        widget.workflowState.updateNodeConfig(node.id, {'systemPrompt': v}),
+                  ),
+                ),
+                const SizedBox(height: AppSpace.s10),
+                Divider(height: 1, color: scheme.outlineVariant),
+                AppToggleRow(
+                  title: l10n.workflowPauseForReview,
+                  value: node.pauseForReview,
+                  onChanged: (v) =>
+                      widget.workflowState.updateNodeConfig(node.id, {'pauseForReview': v}),
+                ),
+                if (node.llmMode == 'agent')
+                  AppToggleRow(
+                    title: l10n.workflowUseKnowledgeBase,
+                    value: node.useKnowledgeBase,
+                    onChanged: (v) =>
+                        widget.workflowState.updateNodeConfig(node.id, {'useKnowledgeBase': v}),
+                  ),
               ],
             ),
-          ],
-          if (isPaused || (runState?.artifact?.text.isNotEmpty ?? false)) ...[
-            const SizedBox(height: AppSpace.s16),
-            if (isPaused)
-              Container(
-                padding: const EdgeInsets.all(AppSpace.s10),
-                margin: const EdgeInsets.only(bottom: AppSpace.s6),
-                decoration: BoxDecoration(
-                  color: semantic.warningContainer,
-                  borderRadius: BorderRadius.circular(AppRadius.sm),
-                ),
-                child: Text(
-                  l10n.workflowPauseBanner,
-                  style: textTheme.labelSmall?.copyWith(color: semantic.onWarningContainer),
-                ),
+          ),
+          if (hasOutput) ...[
+            const SizedBox(height: AppSpace.s10),
+            _InspectorCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  AppSectionLabel(l10n.workflowInspectorReviewSection, padding: EdgeInsets.zero),
+                  const SizedBox(height: AppSpace.s6),
+                  if (isPaused) ...[
+                    Container(
+                      padding: const EdgeInsets.all(AppSpace.s10),
+                      decoration: BoxDecoration(
+                        color: semantic.warningContainer,
+                        borderRadius: BorderRadius.circular(AppRadius.control),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            Icons.pause_circle_outline,
+                            size: AppSize.iconMd,
+                            color: semantic.onWarningContainer,
+                          ),
+                          const SizedBox(width: AppSpace.s6),
+                          Expanded(
+                            child: Text(
+                              l10n.workflowPauseBanner,
+                              style: textTheme.labelSmall?.copyWith(
+                                color: semantic.onWarningContainer,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: AppSpace.s10),
+                  ],
+                  AppLabelledField(
+                    size: AppFieldSize.regular,
+                    label: l10n.workflowGeneratedPrompt,
+                    child: AppTextField(
+                      controller: _reviewDraftCtrl,
+                      maxLines: 6,
+                      minLines: 4,
+                      onChanged: (v) => widget.workflowState.updateNodeConfig(node.id, {
+                        'manualPromptOverride': v,
+                      }),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpace.s6),
+                  AppToggleRow(
+                    title: l10n.workflowLockOverride,
+                    value: node.lockOverride,
+                    onChanged: (v) =>
+                        widget.workflowState.updateNodeConfig(node.id, {'lockOverride': v}),
+                  ),
+                  if (isPaused) ...[
+                    const SizedBox(height: AppSpace.s6),
+                    AppButton(
+                      icon: Icons.check_circle_outline,
+                      label: l10n.workflowContinue,
+                      variant: AppButtonVariant.primary,
+                      size: AppButtonSize.large,
+                      fullWidth: true,
+                      onPressed: () => widget.workflowState.resumePausedNode(
+                        node.id,
+                        overridePrompt: _reviewDraftCtrl.text,
+                        lockOverride: node.lockOverride,
+                      ),
+                    ),
+                  ],
+                ],
               ),
-            AppTextField(
-              controller: _reviewDraftCtrl,
-              label: l10n.workflowGeneratedPrompt,
-              maxLines: 6,
-              minLines: 4,
-              onChanged: (v) =>
-                  widget.workflowState.updateNodeConfig(node.id, {'manualPromptOverride': v}),
             ),
-            const SizedBox(height: AppSpace.s6),
-            Row(
-              children: [
-                Expanded(child: Text(l10n.workflowLockOverride, style: textTheme.bodySmall)),
-                AppSwitch(
-                  value: node.lockOverride,
-                  onChanged: (v) =>
-                      widget.workflowState.updateNodeConfig(node.id, {'lockOverride': v}),
-                ),
-              ],
-            ),
-            if (isPaused) ...[
-              const SizedBox(height: AppSpace.s10),
-              FilledButton.icon(
-                icon: const Icon(Icons.check_circle_outline, size: AppSize.iconMd),
-                label: Text(l10n.workflowContinue),
-                onPressed: () => widget.workflowState.resumePausedNode(
-                  node.id,
-                  overridePrompt: _reviewDraftCtrl.text,
-                  lockOverride: node.lockOverride,
-                ),
-              ),
-            ],
           ],
         ];
 
@@ -518,61 +754,62 @@ class _NodeInspectorState extends State<_NodeInspector> {
             : appState.generationSchemaForModel(selectedModel);
         final params = node.generationParams;
         return [
-          _ModelDropdownField(
-            label: l10n.workflowModel,
-            models: imageModels,
-            selectedDbId: node.modelDbId,
-            l10n: l10n,
-            onChanged: (m) => widget.workflowState.updateNodeConfig(node.id, {
-              'modelDbId': m.id,
-              'modelIdFallback': m.modelId,
-            }),
-            onGoToModels: () => appState.navigateToScreen(AppDestination.models.index),
-          ),
-          const SizedBox(height: AppSpace.s10),
-          AppTextField(
-            controller: _aliasCtrl,
-            label: l10n.workflowAlias,
-            onChanged: (v) => widget.workflowState.updateNodeConfig(node.id, {'alias': v}),
-          ),
-          const SizedBox(height: AppSpace.s10),
-          Row(
-            children: [
-              Expanded(child: Text(l10n.workflowStreaming, style: textTheme.bodySmall)),
-              AppSwitch(
-                value: node.useStream,
-                onChanged: (v) => widget.workflowState.updateNodeConfig(node.id, {'useStream': v}),
-              ),
-            ],
-          ),
-          if (schema != null && schema.params.isNotEmpty) ...[
-            const SizedBox(height: AppSpace.s10),
-            GenerationParamPanel(
-              specs: [for (final p in schema.params) p.legacy],
-              schema: schema,
-              modelName: selectedModel?.modelName ?? '',
-              valueOf: (spec) => params[spec.key] ?? spec.defaultValue,
-              onChanged: (key, value) {
-                widget.workflowState.updateNodeConfig(node.id, {
-                  'params': {...params, key: value},
-                });
-              },
+          _InspectorCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AppSectionLabel(l10n.workflowInspectorNodeSettings, padding: EdgeInsets.zero),
+                const SizedBox(height: AppSpace.s6),
+                _ModelDropdownField(
+                  label: l10n.workflowModel,
+                  models: imageModels,
+                  selectedDbId: node.modelDbId,
+                  l10n: l10n,
+                  onChanged: (m) => widget.workflowState.updateNodeConfig(node.id, {
+                    'modelDbId': m.id,
+                    'modelIdFallback': m.modelId,
+                  }),
+                  onGoToModels: () => appState.navigateToScreen(AppDestination.models.index),
+                ),
+                const SizedBox(height: AppSpace.s10),
+                AppLabelledField(
+                  size: AppFieldSize.regular,
+                  label: l10n.workflowAlias,
+                  child: AppTextField(
+                    controller: _aliasCtrl,
+                    onChanged: (v) => widget.workflowState.updateNodeConfig(node.id, {'alias': v}),
+                  ),
+                ),
+                const SizedBox(height: AppSpace.s6),
+                AppToggleRow(
+                  title: l10n.workflowStreaming,
+                  value: node.useStream,
+                  onChanged: (v) =>
+                      widget.workflowState.updateNodeConfig(node.id, {'useStream': v}),
+                ),
+                if (schema != null && schema.params.isNotEmpty) ...[
+                  const SizedBox(height: AppSpace.s6),
+                  Divider(height: 1, color: scheme.outlineVariant),
+                  const SizedBox(height: AppSpace.s10),
+                  GenerationParamPanel(
+                    specs: [for (final p in schema.params) p.legacy],
+                    schema: schema,
+                    modelName: selectedModel?.modelName ?? '',
+                    valueOf: (spec) => params[spec.key] ?? spec.defaultValue,
+                    onChanged: (key, value) {
+                      widget.workflowState.updateNodeConfig(node.id, {
+                        'params': {...params, key: value},
+                      });
+                    },
+                  ),
+                ],
+                if (runState?.status == WorkflowNodeStatus.failed) ...[
+                  const SizedBox(height: AppSpace.s10),
+                  _ErrorBanner(message: runState?.errorMessage ?? l10n.workflowStatusFailed),
+                ],
+              ],
             ),
-          ],
-          if (runState?.status == WorkflowNodeStatus.failed) ...[
-            const SizedBox(height: AppSpace.s10),
-            Container(
-              padding: const EdgeInsets.all(AppSpace.s10),
-              decoration: BoxDecoration(
-                color: scheme.errorContainer,
-                borderRadius: BorderRadius.circular(AppRadius.sm),
-              ),
-              child: Text(
-                runState?.errorMessage ?? l10n.workflowStatusFailed,
-                style: textTheme.labelSmall?.copyWith(color: scheme.onErrorContainer),
-              ),
-            ),
-          ],
+          ),
         ];
 
       case WorkflowNodeType.imageProcess:
@@ -617,195 +854,422 @@ class _NodeInspectorState extends State<_NodeInspector> {
         final outPaths = runState?.artifact?.imagePaths ?? const [];
         final layerSetId = runState?.artifact?.layerSetId;
         return [
-          AppSectionLabel(l10n.workflowProcessOperation, padding: EdgeInsets.zero),
-          const SizedBox(height: AppSpace.s4),
-          AppSegmentedControl<WorkflowImageProcessOperation>(
-            value: op,
-            compact: true,
-            expand: true,
-            tightLabels: true,
-            segments: [
-              AppSegment(
-                value: WorkflowImageProcessOperation.cutout,
-                label: l10n.workflowProcessOpCutout,
-              ),
-              AppSegment(
-                value: WorkflowImageProcessOperation.upscale,
-                label: l10n.workflowProcessOpUpscale,
-              ),
-              AppSegment(
-                value: WorkflowImageProcessOperation.segment,
-                label: l10n.workflowProcessOpSegment,
-              ),
-              AppSegment(
-                value: WorkflowImageProcessOperation.layers,
-                label: l10n.workflowProcessOpLayers,
-              ),
-            ],
-            onChanged: (nextOp) {
-              final nextSizes = nextOp == WorkflowImageProcessOperation.upscale
-                  ? const ['2K', '4K', '8K']
-                  : const ['1K', '2K'];
-              final patch = <String, dynamic>{
-                'operation': nextOp.name,
-                if (!nextSizes.contains(node.processImageSize)) 'imageSize': nextSizes.first,
-              };
-              LLMModel? replacement;
-              for (final model in appState.imageModels) {
-                final ch = channels.where((c) => c.id == model.channelId).firstOrNull;
-                if (ch == null) continue;
-                if (WorkflowValidator.supportsImageProcessOperation(
-                  model: model,
-                  channel: ch,
-                  operation: nextOp,
-                  generationProfile: appState.generationProfileFor(model.id),
-                )) {
-                  if (model.id == node.modelDbId) {
-                    replacement = model;
-                    break;
-                  }
-                  replacement ??= model;
-                }
-              }
-              if (replacement?.id != null) {
-                patch['modelDbId'] = replacement!.id;
-                patch['modelIdFallback'] = replacement.modelId;
-              } else {
-                patch['modelDbId'] = null;
-                patch['modelIdFallback'] = '';
-              }
-              widget.workflowState.updateNodeConfig(node.id, patch);
-            },
+          _InspectorCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AppSectionLabel(l10n.workflowInspectorNodeSettings, padding: EdgeInsets.zero),
+                const SizedBox(height: AppSpace.s6),
+                AppLabelledField(
+                  size: AppFieldSize.regular,
+                  label: l10n.workflowProcessOperation,
+                  child: AppSegmentedControl<WorkflowImageProcessOperation>(
+                    value: op,
+                    track: AppSegmentTrack.outlined,
+                    compact: true,
+                    expand: true,
+                    tightLabels: true,
+                    segments: [
+                      AppSegment(
+                        value: WorkflowImageProcessOperation.cutout,
+                        label: l10n.workflowProcessOpCutout,
+                      ),
+                      AppSegment(
+                        value: WorkflowImageProcessOperation.upscale,
+                        label: l10n.workflowProcessOpUpscale,
+                      ),
+                      AppSegment(
+                        value: WorkflowImageProcessOperation.segment,
+                        label: l10n.workflowProcessOpSegment,
+                      ),
+                      AppSegment(
+                        value: WorkflowImageProcessOperation.layers,
+                        label: l10n.workflowProcessOpLayers,
+                      ),
+                    ],
+                    onChanged: (nextOp) {
+                      final nextSizes = nextOp == WorkflowImageProcessOperation.upscale
+                          ? const ['2K', '4K', '8K']
+                          : const ['1K', '2K'];
+                      final patch = <String, dynamic>{
+                        'operation': nextOp.name,
+                        if (!nextSizes.contains(node.processImageSize))
+                          'imageSize': nextSizes.first,
+                      };
+                      LLMModel? replacement;
+                      for (final model in appState.imageModels) {
+                        final ch = channels.where((c) => c.id == model.channelId).firstOrNull;
+                        if (ch == null) continue;
+                        if (WorkflowValidator.supportsImageProcessOperation(
+                          model: model,
+                          channel: ch,
+                          operation: nextOp,
+                          generationProfile: appState.generationProfileFor(model.id),
+                        )) {
+                          if (model.id == node.modelDbId) {
+                            replacement = model;
+                            break;
+                          }
+                          replacement ??= model;
+                        }
+                      }
+                      if (replacement?.id != null) {
+                        patch['modelDbId'] = replacement!.id;
+                        patch['modelIdFallback'] = replacement.modelId;
+                      } else {
+                        patch['modelDbId'] = null;
+                        patch['modelIdFallback'] = '';
+                      }
+                      widget.workflowState.updateNodeConfig(node.id, patch);
+                    },
+                  ),
+                ),
+                const SizedBox(height: AppSpace.s10),
+                _ModelDropdownField(
+                  label: l10n.workflowModel,
+                  models: eligibleModels,
+                  selectedDbId: node.modelDbId,
+                  emptyHint: l10n.workflowNoProcessModelsHint,
+                  l10n: l10n,
+                  onChanged: (m) => widget.workflowState.updateNodeConfig(node.id, {
+                    'modelDbId': m.id,
+                    'modelIdFallback': m.modelId,
+                  }),
+                  onGoToModels: () => appState.navigateToScreen(AppDestination.models.index),
+                ),
+                const SizedBox(height: AppSpace.s10),
+                AppLabelledField(
+                  size: AppFieldSize.regular,
+                  label: l10n.workflowProcessSize,
+                  child: AppSegmentedControl<String>(
+                    value: activeSize,
+                    track: AppSegmentTrack.outlined,
+                    compact: true,
+                    expand: true,
+                    segments: [for (final s in sizeOptions) AppSegment(value: s, label: s)],
+                    onChanged: (v) =>
+                        widget.workflowState.updateNodeConfig(node.id, {'imageSize': v}),
+                  ),
+                ),
+                if (op == WorkflowImageProcessOperation.cutout) ...[
+                  const SizedBox(height: AppSpace.s10),
+                  AppLabelledField(
+                    size: AppFieldSize.regular,
+                    label: l10n.workflowProcessSubject,
+                    child: AppTextField(
+                      controller: _processSubjectCtrl,
+                      hint: l10n.workflowProcessSubjectHint,
+                      onChanged: (v) =>
+                          widget.workflowState.updateNodeConfig(node.id, {'subject': v}),
+                    ),
+                  ),
+                ],
+                if (op == WorkflowImageProcessOperation.segment ||
+                    (op == WorkflowImageProcessOperation.layers && usesNb3)) ...[
+                  const SizedBox(height: AppSpace.s10),
+                  AppLabelledField(
+                    size: AppFieldSize.regular,
+                    label: l10n.workflowProcessSubjects,
+                    child: AppTextField(
+                      controller: _processSubjectsCtrl,
+                      hint: l10n.workflowProcessSubjectsHint,
+                      maxLines: 5,
+                      minLines: 3,
+                      onChanged: (v) {
+                        final list = [
+                          for (final line in v.split(RegExp(r'[\r\n,，、]+')))
+                            if (line.trim().isNotEmpty) line.trim(),
+                        ];
+                        widget.workflowState.updateNodeConfig(node.id, {'subjects': list});
+                      },
+                    ),
+                  ),
+                ],
+                if (op != WorkflowImageProcessOperation.upscale) ...[
+                  const SizedBox(height: AppSpace.s10),
+                  AppLabelledField(
+                    size: AppFieldSize.regular,
+                    label: l10n.workflowProcessCorrection,
+                    child: AppTextField(
+                      controller: _processCorrectionCtrl,
+                      hint: l10n.workflowProcessCorrectionHint,
+                      maxLines: 3,
+                      minLines: 2,
+                      onChanged: (v) =>
+                          widget.workflowState.updateNodeConfig(node.id, {'correction': v}),
+                    ),
+                  ),
+                ],
+                if (layerSetId != null && outPaths.isNotEmpty) ...[
+                  const SizedBox(height: AppSpace.s10),
+                  AppButton(
+                    icon: Icons.layers_outlined,
+                    label: l10n.workflowOpenLayerCanvas,
+                    variant: AppButtonVariant.tonal,
+                    fullWidth: true,
+                    onPressed: () => openLayerCanvas(context, outPaths.first),
+                  ),
+                ],
+                if (runState?.status == WorkflowNodeStatus.failed) ...[
+                  const SizedBox(height: AppSpace.s10),
+                  _ErrorBanner(message: runState?.errorMessage ?? l10n.workflowStatusFailed),
+                ],
+              ],
+            ),
           ),
-          const SizedBox(height: AppSpace.s10),
-          _ModelDropdownField(
-            label: l10n.workflowModel,
-            models: eligibleModels,
-            selectedDbId: node.modelDbId,
-            emptyHint: l10n.workflowNoProcessModelsHint,
-            l10n: l10n,
-            onChanged: (m) => widget.workflowState.updateNodeConfig(node.id, {
-              'modelDbId': m.id,
-              'modelIdFallback': m.modelId,
-            }),
-            onGoToModels: () => appState.navigateToScreen(AppDestination.models.index),
-          ),
-          const SizedBox(height: AppSpace.s10),
-          AppSectionLabel(l10n.workflowProcessSize, padding: EdgeInsets.zero),
-          const SizedBox(height: AppSpace.s4),
-          AppSegmentedControl<String>(
-            value: activeSize,
-            compact: true,
-            expand: true,
-            segments: [for (final s in sizeOptions) AppSegment(value: s, label: s)],
-            onChanged: (v) => widget.workflowState.updateNodeConfig(node.id, {'imageSize': v}),
-          ),
-          if (op == WorkflowImageProcessOperation.cutout) ...[
-            const SizedBox(height: AppSpace.s10),
-            AppTextField(
-              controller: _processSubjectCtrl,
-              label: l10n.workflowProcessSubject,
-              hint: l10n.workflowProcessSubjectHint,
-              onChanged: (v) => widget.workflowState.updateNodeConfig(node.id, {'subject': v}),
-            ),
-          ],
-          if (op == WorkflowImageProcessOperation.segment ||
-              (op == WorkflowImageProcessOperation.layers && usesNb3)) ...[
-            const SizedBox(height: AppSpace.s10),
-            AppTextField(
-              controller: _processSubjectsCtrl,
-              label: l10n.workflowProcessSubjects,
-              hint: l10n.workflowProcessSubjectsHint,
-              maxLines: 5,
-              minLines: 3,
-              onChanged: (v) {
-                final list = [
-                  for (final line in v.split(RegExp(r'[\r\n,，、]+')))
-                    if (line.trim().isNotEmpty) line.trim(),
-                ];
-                widget.workflowState.updateNodeConfig(node.id, {'subjects': list});
-              },
-            ),
-          ],
-          if (op != WorkflowImageProcessOperation.upscale) ...[
-            const SizedBox(height: AppSpace.s10),
-            AppTextField(
-              controller: _processCorrectionCtrl,
-              label: l10n.workflowProcessCorrection,
-              hint: l10n.workflowProcessCorrectionHint,
-              maxLines: 3,
-              minLines: 2,
-              onChanged: (v) => widget.workflowState.updateNodeConfig(node.id, {'correction': v}),
-            ),
-          ],
-          if (layerSetId != null && outPaths.isNotEmpty) ...[
-            const SizedBox(height: AppSpace.s10),
-            OutlinedButton.icon(
-              icon: const Icon(Icons.layers_outlined, size: AppSize.iconMd),
-              label: Text(l10n.workflowOpenLayerCanvas),
-              onPressed: () => openLayerCanvas(context, outPaths.first),
-            ),
-          ],
-          if (runState?.status == WorkflowNodeStatus.failed) ...[
-            const SizedBox(height: AppSpace.s10),
-            Container(
-              padding: const EdgeInsets.all(AppSpace.s10),
-              decoration: BoxDecoration(
-                color: scheme.errorContainer,
-                borderRadius: BorderRadius.circular(AppRadius.sm),
-              ),
-              child: Text(
-                runState?.errorMessage ?? l10n.workflowStatusFailed,
-                style: textTheme.labelSmall?.copyWith(color: scheme.onErrorContainer),
-              ),
-            ),
-          ],
         ];
 
       case WorkflowNodeType.outputPreview:
         final items = runState?.artifact?.items ?? const [];
         final paths = runState?.artifact?.imagePaths ?? const [];
         return [
-          Row(
-            children: [
-              Expanded(child: Text(l10n.workflowAutoSaveGallery, style: textTheme.bodySmall)),
-              AppSwitch(
-                value: node.autoSaveToGallery,
-                onChanged: (v) =>
-                    widget.workflowState.updateNodeConfig(node.id, {'autoSaveToGallery': v}),
-              ),
-            ],
-          ),
-          if (paths.length >= 2) ...[
-            const SizedBox(height: AppSpace.s10),
-            OutlinedButton.icon(
-              icon: const Icon(Icons.compare_outlined, size: AppSize.iconMd),
-              label: Text(l10n.workflowCompareSideBySide),
-              onPressed: () {
-                appState.workbenchUIState.sendToComparator(paths[0], isAfter: false);
-                appState.workbenchUIState.sendToComparator(paths[1], isAfter: true);
-                appState.setWorkbenchTab(1);
-                appState.navigateToScreen(AppDestination.workbench.index);
-              },
+          _InspectorCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AppSectionLabel(l10n.workflowInspectorNodeSettings, padding: EdgeInsets.zero),
+                AppToggleRow(
+                  title: l10n.workflowAutoSaveGallery,
+                  value: node.autoSaveToGallery,
+                  onChanged: (v) =>
+                      widget.workflowState.updateNodeConfig(node.id, {'autoSaveToGallery': v}),
+                ),
+                if (paths.length >= 2) ...[
+                  const SizedBox(height: AppSpace.s6),
+                  AppButton(
+                    icon: Icons.compare_outlined,
+                    label: l10n.workflowCompareSideBySide,
+                    variant: AppButtonVariant.secondary,
+                    fullWidth: true,
+                    onPressed: () {
+                      appState.workbenchUIState.sendToComparator(paths[0], isAfter: false);
+                      appState.workbenchUIState.sendToComparator(paths[1], isAfter: true);
+                      appState.setWorkbenchTab(1);
+                      appState.navigateToScreen(AppDestination.workbench.index);
+                    },
+                  ),
+                ],
+              ],
             ),
-          ],
+          ),
           if (paths.isNotEmpty) ...[
             const SizedBox(height: AppSpace.s10),
-            for (var i = 0; i < paths.length; i++) ...[
-              _OutputItemCard(
-                path: paths[i],
-                modelLabel: i < items.length ? (items[i]['modelLabel']?.toString() ?? '') : '',
-                durationMs: i < items.length ? (items[i]['durationMs'] as num?)?.toInt() : null,
-                layerSetId: i < items.length ? items[i]['layerSetId']?.toString() : null,
-                allPaths: paths,
-                index: i,
-                l10n: l10n,
+            _InspectorCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  AppSectionLabel(l10n.workflowInspectorOutputSection, padding: EdgeInsets.zero),
+                  const SizedBox(height: AppSpace.s6),
+                  for (var i = 0; i < paths.length; i++) ...[
+                    if (i > 0) const SizedBox(height: AppSpace.s6),
+                    _OutputItemCard(
+                      path: paths[i],
+                      modelLabel: i < items.length
+                          ? (items[i]['modelLabel']?.toString() ?? '')
+                          : '',
+                      durationMs: i < items.length
+                          ? (items[i]['durationMs'] as num?)?.toInt()
+                          : null,
+                      layerSetId: i < items.length ? items[i]['layerSetId']?.toString() : null,
+                      allPaths: paths,
+                      index: i,
+                      l10n: l10n,
+                    ),
+                  ],
+                ],
               ),
-              const SizedBox(height: AppSpace.s6),
-            ],
+            ),
           ],
         ];
     }
+  }
+}
+
+class _ImageInputPreview extends StatefulWidget {
+  const _ImageInputPreview({required this.path, required this.onPreview, required this.onClear});
+
+  final String path;
+  final VoidCallback onPreview;
+  final VoidCallback onClear;
+
+  @override
+  State<_ImageInputPreview> createState() => _ImageInputPreviewState();
+}
+
+class _ImageInputPreviewState extends State<_ImageInputPreview> {
+  String _meta = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _meta = ImageMetadataService().peek(widget.path)?.displayString ?? '';
+    if (_meta.isEmpty) _load();
+  }
+
+  @override
+  void didUpdateWidget(_ImageInputPreview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.path != widget.path) {
+      final known = ImageMetadataService().peek(widget.path);
+      _meta = known?.displayString ?? '';
+      if (known == null) _load();
+    }
+  }
+
+  Future<void> _load() async {
+    final path = widget.path;
+    final info = await ImageMetadataService().getMetadata(path);
+    if (info != null && mounted && widget.path == path) {
+      setState(() => _meta = info.displayString);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final fileName = p.basename(widget.path);
+    final folderName = p.basename(p.dirname(widget.path));
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadius.control),
+            border: Border.all(color: scheme.outlineVariant),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: AspectRatio(
+            aspectRatio: 16 / 10,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                ColoredBox(color: scheme.surfaceContainerHigh),
+                Image.file(File(widget.path), fit: BoxFit.cover, cacheWidth: 520),
+                Positioned(
+                  top: AppSpace.s6,
+                  right: AppSpace.s6,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: AppOverlay.imagePlate,
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          icon: const Icon(
+                            Icons.fullscreen,
+                            size: AppSize.iconMd,
+                            color: AppOverlay.onImagePlate,
+                          ),
+                          tooltip: l10n.preview,
+                          constraints: const BoxConstraints.tightFor(
+                            width: AppSize.compact,
+                            height: AppSize.compact,
+                          ),
+                          padding: EdgeInsets.zero,
+                          onPressed: widget.onPreview,
+                        ),
+                        IconButton(
+                          icon: const Icon(
+                            Icons.close,
+                            size: AppSize.iconMd,
+                            color: AppOverlay.onImagePlate,
+                          ),
+                          tooltip: l10n.workflowClearImage,
+                          constraints: const BoxConstraints.tightFor(
+                            width: AppSize.compact,
+                            height: AppSize.compact,
+                          ),
+                          padding: EdgeInsets.zero,
+                          onPressed: widget.onClear,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpace.s6),
+        Tooltip(
+          message: widget.path,
+          child: Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: Text(
+                  fileName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.bodySmall?.copyWith(
+                    fontWeight: FontWeight.w500,
+                    color: scheme.onSurface,
+                  ),
+                ),
+              ),
+              if (folderName.isNotEmpty) ...[
+                const SizedBox(width: AppSpace.s6),
+                Flexible(
+                  flex: 2,
+                  child: Text(
+                    folderName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.labelSmall?.mono.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        if (_meta.isNotEmpty) ...[
+          const SizedBox(height: 2),
+          Text(
+            _meta,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: textTheme.labelSmall?.mono.copyWith(color: scheme.onSurfaceVariant),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _ErrorBanner extends StatelessWidget {
+  const _ErrorBanner({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(AppSpace.s10),
+      decoration: BoxDecoration(
+        color: scheme.errorContainer,
+        borderRadius: BorderRadius.circular(AppRadius.control),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.error_outline, size: AppSize.iconMd, color: scheme.error),
+          const SizedBox(width: AppSpace.s6),
+          Expanded(
+            child: Text(
+              message,
+              style: Theme.of(context).textTheme.labelSmall
+                  ?.copyWith(color: scheme.onErrorContainer),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -864,18 +1328,34 @@ class _MuxRoleRowState extends State<_MuxRoleRow> {
     return Container(
       padding: const EdgeInsets.all(AppSpace.s10),
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerHigh,
+        color: scheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(AppRadius.control),
+        border: Border.all(color: scheme.outlineVariant),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Text(
-                '[${widget.index + 1}] ',
-                style: textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+              Container(
+                width: 18,
+                height: 18,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerHigh,
+                  borderRadius: BorderRadius.circular(AppRadius.xs),
+                ),
+                child: Text(
+                  '${widget.index + 1}',
+                  style: textTheme.labelSmall?.mono.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                    height: 1,
+                    letterSpacing: 0,
+                  ),
+                ),
               ),
+              const SizedBox(width: AppSpace.s6),
               Expanded(
                 child: Text(
                   widget.sourceTitle,
@@ -889,7 +1369,7 @@ class _MuxRoleRowState extends State<_MuxRoleRow> {
                   icon: const Icon(Icons.arrow_upward, size: AppSize.iconSm),
                   tooltip: l10n.moveUp,
                   visualDensity: VisualDensity.compact,
-                  constraints: const BoxConstraints.tightFor(width: 22, height: 22),
+                  constraints: const BoxConstraints.tightFor(width: 24, height: 24),
                   padding: EdgeInsets.zero,
                   onPressed: widget.onMoveUp,
                 ),
@@ -897,14 +1377,14 @@ class _MuxRoleRowState extends State<_MuxRoleRow> {
                   icon: const Icon(Icons.arrow_downward, size: AppSize.iconSm),
                   tooltip: l10n.moveDown,
                   visualDensity: VisualDensity.compact,
-                  constraints: const BoxConstraints.tightFor(width: 22, height: 22),
+                  constraints: const BoxConstraints.tightFor(width: 24, height: 24),
                   padding: EdgeInsets.zero,
                   onPressed: widget.onMoveDown,
                 ),
               ],
             ],
           ),
-          const SizedBox(height: AppSpace.s4),
+          const SizedBox(height: AppSpace.s6),
           AppTextField(controller: _ctrl, hint: widget.hint, onChanged: widget.onChanged),
         ],
       ),
@@ -938,19 +1418,23 @@ class _OutputItemCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(AppSpace.s6),
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(AppRadius.control),
+        border: Border.all(color: scheme.outlineVariant),
       ),
       child: Row(
         children: [
           ClipRRect(
-            borderRadius: BorderRadius.circular(AppRadius.xs),
+            borderRadius: BorderRadius.circular(AppRadius.sm),
             child: SizedBox(
               width: 48,
               height: 48,
               child: File(path).existsSync()
                   ? Image.file(File(path), fit: BoxFit.cover, cacheWidth: 120)
-                  : Icon(Icons.broken_image_outlined, color: scheme.outline),
+                  : ColoredBox(
+                      color: scheme.surfaceContainerHigh,
+                      child: Icon(Icons.broken_image_outlined, color: scheme.outline),
+                    ),
             ),
           ),
           const SizedBox(width: AppSpace.s10),
@@ -976,11 +1460,21 @@ class _OutputItemCard extends StatelessWidget {
             IconButton(
               icon: const Icon(Icons.layers_outlined, size: AppSize.iconMd),
               tooltip: l10n.workflowOpenLayerCanvas,
+              constraints: const BoxConstraints.tightFor(
+                width: AppSize.compact,
+                height: AppSize.compact,
+              ),
+              padding: EdgeInsets.zero,
               onPressed: () => openLayerCanvas(context, path),
             ),
           IconButton(
             icon: const Icon(Icons.fullscreen, size: AppSize.iconMd),
             tooltip: l10n.workflowPreviewResult,
+            constraints: const BoxConstraints.tightFor(
+              width: AppSize.compact,
+              height: AppSize.compact,
+            ),
+            padding: EdgeInsets.zero,
             onPressed: () {
               final imgs = [for (final p in allPaths) AppImage.fromFile(File(p))];
               showMediaPreview(context, galleryImages: imgs, initialIndex: index);
@@ -989,6 +1483,11 @@ class _OutputItemCard extends StatelessWidget {
           IconButton(
             icon: const Icon(Icons.folder_open_outlined, size: AppSize.iconMd),
             tooltip: l10n.workflowOpenFolder,
+            constraints: const BoxConstraints.tightFor(
+              width: AppSize.compact,
+              height: AppSize.compact,
+            ),
+            padding: EdgeInsets.zero,
             onPressed: () => FileUtils.openFolder(path),
           ),
         ],
@@ -1024,8 +1523,9 @@ class _ModelDropdownField extends StatelessWidget {
       return Container(
         padding: const EdgeInsets.all(AppSpace.s10),
         decoration: BoxDecoration(
-          color: scheme.surfaceContainerHigh,
+          color: scheme.surfaceContainerLow,
           borderRadius: BorderRadius.circular(AppRadius.control),
+          border: Border.all(color: scheme.outlineVariant),
         ),
         child: Row(
           children: [
@@ -1035,40 +1535,40 @@ class _ModelDropdownField extends StatelessWidget {
                 style: textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
               ),
             ),
-            TextButton(onPressed: onGoToModels, child: Text(l10n.workflowGoToModels)),
+            const SizedBox(width: AppSpace.s6),
+            AppButton(
+              label: l10n.workflowGoToModels,
+              variant: AppButtonVariant.text,
+              size: AppButtonSize.compact,
+              onPressed: onGoToModels,
+            ),
           ],
         ),
       );
     }
 
     final validValue = models.any((m) => m.id == selectedDbId) ? selectedDbId : null;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(label, style: textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant)),
-        const SizedBox(height: AppSpace.s4),
-        AppDropdown<int>(
-          size: AppFieldSize.regular,
-          value: validValue,
-          hint: label,
-          items: [
-            for (final m in models)
-              if (m.id != null)
-                AppDropdownItem(
-                  value: m.id!,
-                  label: m.modelName.isNotEmpty ? m.modelName : m.modelId,
-                ),
-          ],
-          onChanged: (id) {
-            if (id == null) return;
-            final match = models.cast<LLMModel?>().firstWhere(
-              (m) => m?.id == id,
-              orElse: () => null,
-            );
-            if (match != null) onChanged(match);
-          },
-        ),
-      ],
+    return AppLabelledField(
+      size: AppFieldSize.regular,
+      label: label,
+      child: AppDropdown<int>(
+        size: AppFieldSize.regular,
+        value: validValue,
+        hint: label,
+        items: [
+          for (final m in models)
+            if (m.id != null)
+              AppDropdownItem(
+                value: m.id!,
+                label: m.modelName.isNotEmpty ? m.modelName : m.modelId,
+              ),
+        ],
+        onChanged: (id) {
+          if (id == null) return;
+          final match = models.cast<LLMModel?>().firstWhere((m) => m?.id == id, orElse: () => null);
+          if (match != null) onChanged(match);
+        },
+      ),
     );
   }
 }
@@ -1147,156 +1647,271 @@ class _WorkflowOverviewInspectorState extends State<_WorkflowOverviewInspector> 
     final rowCount = widget.workflow.batchConfig.rows.length;
     final tab = widget.overviewTab;
 
-    return ListView(
-      padding: const EdgeInsets.all(AppSpace.s16),
-      children: [
-        if (widget.onOverviewTabChanged != null) ...[
-          AppSegmentedControl<int>(
-            value: tab,
-            compact: true,
-            expand: true,
-            segments: [
-              AppSegment(value: 0, label: l10n.workflowOverview),
-              AppSegment(
-                value: 1,
-                label: rowCount > 0
-                    ? '${l10n.workflowBatchTab} ($rowCount)'
-                    : l10n.workflowBatchTab,
-              ),
-            ],
-            onChanged: widget.onOverviewTabChanged!,
-          ),
-          const SizedBox(height: AppSpace.s16),
-        ],
-        if (tab == 1) ...[
-          WorkflowBatchPanel(workflow: widget.workflow, workflowState: widget.workflowState),
-        ] else ...[
-          Text(
-            l10n.workflowOverview,
-            style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: AppSpace.s10),
-          AppTextField(
-            controller: _nameCtrl,
-            label: l10n.workflowNameLabel,
-            onChanged: widget.workflowState.renameWorkflow,
-          ),
-          const SizedBox(height: AppSpace.s10),
-          Row(
-            children: [
-              Text(
-                l10n.workflowNodesCount(widget.workflow.nodes.length),
-                style: textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
-              ),
-              const SizedBox(width: AppSpace.s10),
-              Text(
-                l10n.workflowEdgesCount(widget.workflow.edges.length),
-                style: textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpace.s16),
-          AppSectionLabel(l10n.workflowValidation, padding: EdgeInsets.zero),
-          const SizedBox(height: AppSpace.s6),
-          if (issues.isEmpty)
-            Container(
-              padding: const EdgeInsets.all(AppSpace.s10),
-              decoration: BoxDecoration(
-                color: semantic.successContainer,
-                borderRadius: BorderRadius.circular(AppRadius.sm),
-              ),
-              child: Text(
-                l10n.workflowValidationOk,
-                style: textTheme.labelSmall?.copyWith(color: semantic.onSuccessContainer),
-              ),
-            )
-          else
-            for (final issue in issues)
-              Padding(
-                padding: const EdgeInsets.only(bottom: AppSpace.s4),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(AppRadius.sm),
-                  onTap: () {
-                    if (issue.nodeId == null) return;
-                    final node = widget.workflow.nodeById(issue.nodeId!);
-                    if (node != null) {
-                      widget.workflowState.selectNode(node.id);
-                      widget.onFocusNode(node);
-                    }
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.all(AppSpace.s6),
-                    decoration: BoxDecoration(
-                      color: issue.isError ? scheme.errorContainer : semantic.warningContainer,
-                      borderRadius: BorderRadius.circular(AppRadius.sm),
-                    ),
-                    child: Text(
-                      _issueText(l10n, issue.code),
-                      style: textTheme.labelSmall?.copyWith(
-                        color: issue.isError
-                            ? scheme.onErrorContainer
-                            : semantic.onWarningContainer,
-                      ),
+    return ScrollEdgeFade(
+      child: ListView(
+        padding: const EdgeInsets.all(AppSpace.s10),
+        children: [
+          if (widget.onOverviewTabChanged != null) ...[
+            AppSegmentedControl<int>(
+              value: tab,
+              style: AppSegmentStyle.raised,
+              compact: true,
+              expand: true,
+              segments: [
+                AppSegment(value: 0, label: l10n.workflowOverview),
+                AppSegment(
+                  value: 1,
+                  label: rowCount > 0
+                      ? '${l10n.workflowBatchTab} ($rowCount)'
+                      : l10n.workflowBatchTab,
+                ),
+              ],
+              onChanged: widget.onOverviewTabChanged!,
+            ),
+            const SizedBox(height: AppSpace.s10),
+          ],
+          if (tab == 1) ...[
+            WorkflowBatchPanel(workflow: widget.workflow, workflowState: widget.workflowState),
+          ] else ...[
+            _InspectorCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  AppSectionLabel(l10n.workflowOverview, padding: EdgeInsets.zero),
+                  const SizedBox(height: AppSpace.s6),
+                  AppLabelledField(
+                    size: AppFieldSize.regular,
+                    label: l10n.workflowNameLabel,
+                    child: AppTextField(
+                      controller: _nameCtrl,
+                      onChanged: widget.workflowState.renameWorkflow,
                     ),
                   ),
-                ),
-              ),
-          const SizedBox(height: AppSpace.s16),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  icon: const Icon(Icons.upload_outlined, size: AppSize.iconSm),
-                  label: Text(l10n.workflowExportJson),
-                  onPressed: widget.onExportJson,
-                ),
-              ),
-              const SizedBox(width: AppSpace.s6),
-              Expanded(
-                child: OutlinedButton.icon(
-                  icon: const Icon(Icons.download_outlined, size: AppSize.iconSm),
-                  label: Text(l10n.workflowImportJson),
-                  onPressed: widget.onImportJson,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpace.s16),
-          AppSectionLabel(l10n.workflowRunHistory, padding: EdgeInsets.zero),
-          const SizedBox(height: AppSpace.s6),
-          if (widget.workflowState.runHistory.isEmpty)
-            Text(
-              l10n.workflowNoRunsYet,
-              style: textTheme.bodySmall?.copyWith(color: scheme.outline),
-            )
-          else
-            for (final run in widget.workflowState.runHistory.take(8))
-              Padding(
-                padding: const EdgeInsets.only(bottom: AppSpace.s4),
-                child: Container(
-                  padding: const EdgeInsets.all(AppSpace.s6),
-                  decoration: BoxDecoration(
-                    color: scheme.surfaceContainerHigh,
-                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                  const SizedBox(height: AppSpace.s10),
+                  Wrap(
+                    spacing: AppSpace.s6,
+                    runSpacing: AppSpace.s4,
+                    children: [
+                      _StatChip(label: l10n.workflowNodesCount(widget.workflow.nodes.length)),
+                      _StatChip(label: l10n.workflowEdgesCount(widget.workflow.edges.length)),
+                    ],
                   ),
-                  child: Row(
+                  const SizedBox(height: AppSpace.s10),
+                  Divider(height: 1, color: scheme.outlineVariant),
+                  const SizedBox(height: AppSpace.s10),
+                  Row(
                     children: [
                       Expanded(
-                        child: Text(
-                          workflowRunStatusLabel(l10n, run.status),
-                          style: textTheme.labelSmall?.copyWith(fontWeight: FontWeight.w600),
+                        child: AppButton(
+                          icon: Icons.upload_outlined,
+                          label: l10n.workflowExportJson,
+                          variant: AppButtonVariant.secondary,
+                          size: AppButtonSize.compact,
+                          onPressed: widget.onExportJson,
                         ),
                       ),
-                      Text(
-                        l10n.workflowNodesProgress(run.completedCount, run.totalCount),
-                        style: textTheme.labelSmall?.mono.copyWith(color: scheme.onSurfaceVariant),
+                      const SizedBox(width: AppSpace.s6),
+                      Expanded(
+                        child: AppButton(
+                          icon: Icons.download_outlined,
+                          label: l10n.workflowImportJson,
+                          variant: AppButtonVariant.secondary,
+                          size: AppButtonSize.compact,
+                          onPressed: widget.onImportJson,
+                        ),
                       ),
                     ],
                   ),
-                ),
+                ],
               ),
+            ),
+            const SizedBox(height: AppSpace.s10),
+            _InspectorCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  AppSectionLabel(l10n.workflowValidation, padding: EdgeInsets.zero),
+                  const SizedBox(height: AppSpace.s6),
+                  if (issues.isEmpty)
+                    Container(
+                      padding: const EdgeInsets.all(AppSpace.s10),
+                      decoration: BoxDecoration(
+                        color: semantic.successContainer,
+                        borderRadius: BorderRadius.circular(AppRadius.control),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.check_circle_outline,
+                            size: AppSize.iconMd,
+                            color: semantic.onSuccessContainer,
+                          ),
+                          const SizedBox(width: AppSpace.s6),
+                          Expanded(
+                            child: Text(
+                              l10n.workflowValidationOk,
+                              style: textTheme.labelSmall?.copyWith(
+                                color: semantic.onSuccessContainer,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else
+                    for (var i = 0; i < issues.length; i++) ...[
+                      if (i > 0) const SizedBox(height: AppSpace.s4),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(AppRadius.control),
+                        onTap: () {
+                          final issue = issues[i];
+                          if (issue.nodeId == null) return;
+                          final node = widget.workflow.nodeById(issue.nodeId!);
+                          if (node != null) {
+                            widget.workflowState.selectNode(node.id);
+                            widget.onFocusNode(node);
+                          }
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpace.s10,
+                            vertical: AppSpace.s6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: issues[i].isError
+                                ? scheme.errorContainer
+                                : semantic.warningContainer,
+                            borderRadius: BorderRadius.circular(AppRadius.control),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                issues[i].isError
+                                    ? Icons.error_outline
+                                    : Icons.warning_amber_rounded,
+                                size: AppSize.iconSm,
+                                color: issues[i].isError
+                                    ? scheme.onErrorContainer
+                                    : semantic.onWarningContainer,
+                              ),
+                              const SizedBox(width: AppSpace.s6),
+                              Expanded(
+                                child: Text(
+                                  _issueText(l10n, issues[i].code),
+                                  style: textTheme.labelSmall?.copyWith(
+                                    color: issues[i].isError
+                                        ? scheme.onErrorContainer
+                                        : semantic.onWarningContainer,
+                                  ),
+                                ),
+                              ),
+                              if (issues[i].nodeId != null)
+                                Icon(
+                                  Icons.chevron_right,
+                                  size: AppSize.iconSm,
+                                  color: issues[i].isError
+                                      ? scheme.onErrorContainer
+                                      : semantic.onWarningContainer,
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpace.s10),
+            _InspectorCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  AppSectionLabel(l10n.workflowRunHistory, padding: EdgeInsets.zero),
+                  const SizedBox(height: AppSpace.s6),
+                  if (widget.workflowState.runHistory.isEmpty)
+                    Text(
+                      l10n.workflowNoRunsYet,
+                      style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                    )
+                  else
+                    for (final run in widget.workflowState.runHistory.take(8))
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: AppSpace.s4),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpace.s10,
+                            vertical: AppSpace.s6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: scheme.surfaceContainerLow,
+                            borderRadius: BorderRadius.circular(AppRadius.sm),
+                            border: Border.all(color: scheme.outlineVariant),
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 6,
+                                height: 6,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: switch (run.status) {
+                                    WorkflowRunStatus.completed => semantic.success,
+                                    WorkflowRunStatus.failed ||
+                                    WorkflowRunStatus.partialFailed => scheme.error,
+                                    WorkflowRunStatus.pausedForReview => semantic.warning,
+                                    WorkflowRunStatus.running => scheme.primary,
+                                    _ => scheme.outline,
+                                  },
+                                ),
+                              ),
+                              const SizedBox(width: AppSpace.s6),
+                              Expanded(
+                                child: Text(
+                                  workflowRunStatusLabel(l10n, run.status),
+                                  style: textTheme.labelSmall?.copyWith(
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                l10n.workflowNodesProgress(run.completedCount, run.totalCount),
+                                style: textTheme.labelSmall?.mono.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                ],
+              ),
+            ),
+          ],
         ],
-      ],
+      ),
+    );
+  }
+}
+
+class _StatChip extends StatelessWidget {
+  const _StatChip({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpace.s6, vertical: 2),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(AppRadius.xs),
+      ),
+      child: Text(
+        label,
+        style: Theme.of(context).textTheme.labelSmall?.mono
+            .copyWith(color: scheme.onSurfaceVariant),
+      ),
     );
   }
 }

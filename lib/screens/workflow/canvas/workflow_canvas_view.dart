@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/design_tokens.dart';
+import '../../../core/responsive.dart';
 import '../../../core/workflow_port_palette.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../models/llm_model.dart';
@@ -18,44 +19,25 @@ import '../../../state/workflow_state.dart';
 import '../../../widgets/ui/app_snackbar.dart';
 import '../nodes/workflow_node_card.dart';
 import '../widgets/workflow_floating_bars.dart';
+import '../widgets/workflow_gallery_picker.dart';
 import 'workflow_canvas_controller.dart';
 import 'workflow_canvas_painters.dart';
 
 /// Infinite interactive DAG canvas with dot grid, cubic bezier wires,
-/// drag-to-connect port validation, node dragging, minimap, and floating G2 bars.
+/// drag-to-connect port validation, node dragging, minimap, and bottom zoom bar.
 class WorkflowCanvasView extends StatefulWidget {
   const WorkflowCanvasView({
     super.key,
     required this.workflowState,
     required this.controller,
-    required this.onSave,
-    required this.onRun,
-    required this.onForceRerun,
-    required this.onCancel,
-    required this.onExportJson,
-    required this.onImportJson,
-    this.showLeftToggle = false,
-    this.showRightToggle = false,
-    this.onToggleLeft,
-    this.onToggleRight,
-    this.onValidationTap,
-    this.onOpenBatch,
+    this.topOverlayClearance = WorkflowGlassToolbar.clearance,
   });
 
   final WorkflowState workflowState;
   final WorkflowCanvasController controller;
-  final VoidCallback onSave;
-  final VoidCallback onRun;
-  final VoidCallback onForceRerun;
-  final VoidCallback onCancel;
-  final VoidCallback onExportJson;
-  final VoidCallback onImportJson;
-  final bool showLeftToggle;
-  final bool showRightToggle;
-  final VoidCallback? onToggleLeft;
-  final VoidCallback? onToggleRight;
-  final VoidCallback? onValidationTap;
-  final VoidCallback? onOpenBatch;
+
+  /// Top clearance reserved for an overlaid floating toolbar (0 on mobile).
+  final double topOverlayClearance;
 
   @override
   State<WorkflowCanvasView> createState() => _WorkflowCanvasViewState();
@@ -180,13 +162,24 @@ class _WorkflowCanvasViewState extends State<WorkflowCanvasView>
     final scheme = Theme.of(context).colorScheme;
     final portPalette = WorkflowPortPalette.of(context);
     final bottomInset = MediaQuery.paddingOf(context).bottom;
-    final bottomOffset = bottomInset > 0 ? bottomInset + AppSpace.s10 : AppSpace.s16;
+    final bottomOffset = Responsive.isMobile(context)
+        ? AppDock.clearanceOf(context)
+        : (bottomInset > 0 ? bottomInset + AppSpace.s10 : AppSpace.s16);
     final workflow = widget.workflowState.activeWorkflow;
     final run = widget.workflowState.activeRun;
     final allModels = context.select<AppState, List<LLMModel>>((s) => s.allModels);
     final anyRunning =
         run?.nodes.values.any((n) => n.status == WorkflowNodeStatus.running) ?? false;
     _syncPulse(context, anyRunning);
+
+    final connectedInputsByNode = <String, Set<String>>{};
+    final connectedOutputsByNode = <String, Set<String>>{};
+    if (workflow != null) {
+      for (final edge in workflow.edges) {
+        (connectedOutputsByNode[edge.sourceNodeId] ??= <String>{}).add(edge.sourcePortId);
+        (connectedInputsByNode[edge.targetNodeId] ??= <String>{}).add(edge.targetPortId);
+      }
+    }
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -311,6 +304,10 @@ class _WorkflowCanvasViewState extends State<WorkflowCanvasView>
                                           widget.workflowState.validation?.issuesForNode(node.id) ??
                                           const [],
                                       modelLabel: _modelLabelFor(node, allModels),
+                                      connectedInputPortIds:
+                                          connectedInputsByNode[node.id] ?? const {},
+                                      connectedOutputPortIds:
+                                          connectedOutputsByNode[node.id] ?? const {},
                                       highlightedInputPortId:
                                           draft != null &&
                                               draft.hoverNodeId == node.id &&
@@ -435,6 +432,27 @@ class _WorkflowCanvasViewState extends State<WorkflowCanvasView>
                                       },
                                       onApprovePaused: () =>
                                           widget.workflowState.resumePausedNode(node.id),
+                                      onPickImage: node.type == WorkflowNodeType.imageInput
+                                          ? () async {
+                                              widget.workflowState.selectNode(node.id);
+                                              final capturedWorkflowId = workflow.id;
+                                              final picked = await showWorkflowGalleryImagePicker(
+                                                context,
+                                                initialPath: node.imagePath.isEmpty
+                                                    ? null
+                                                    : node.imagePath,
+                                              );
+                                              if (picked != null &&
+                                                  picked.isNotEmpty &&
+                                                  mounted &&
+                                                  widget.workflowState.activeWorkflow?.id ==
+                                                      capturedWorkflowId) {
+                                                widget.workflowState.updateNodeConfig(node.id, {
+                                                  'imagePath': picked,
+                                                });
+                                              }
+                                            }
+                                          : null,
                                       onRetryNode: () async {
                                         try {
                                           await widget.workflowState.runNodeOnly(node.id);
@@ -484,39 +502,6 @@ class _WorkflowCanvasViewState extends State<WorkflowCanvasView>
                     ),
                   ),
 
-                // Top floating G2 toolbar (#1).
-                Positioned(
-                  top: AppSpace.s10,
-                  left: AppSpace.s10,
-                  right: AppSpace.s10,
-                  child: Center(
-                    child: WorkflowCanvasToolbar(
-                      workflow: workflow,
-                      hasUnsavedChanges: widget.workflowState.hasUnsavedChanges,
-                      validation: widget.workflowState.validation,
-                      canUndo: widget.workflowState.canUndo,
-                      canRedo: widget.workflowState.canRedo,
-                      isRunning: widget.workflowState.isRunActive,
-                      isPaused: widget.workflowState.isPausedForReview,
-                      onUndo: widget.workflowState.undo,
-                      onRedo: widget.workflowState.redo,
-                      onSave: widget.onSave,
-                      onRun: widget.onRun,
-                      onCancel: widget.onCancel,
-                      onForceRerun: widget.onForceRerun,
-                      onExportJson: widget.onExportJson,
-                      onImportJson: widget.onImportJson,
-                      showLeftToggle: widget.showLeftToggle,
-                      showRightToggle: widget.showRightToggle,
-                      onToggleLeft: widget.onToggleLeft,
-                      onToggleRight: widget.onToggleRight,
-                      onValidationTap: widget.onValidationTap,
-                      onOpenBatch: widget.onOpenBatch,
-                      batchRowCount: workflow?.batchConfig.rows.length ?? 0,
-                    ),
-                  ),
-                ),
-
                 // Live wire-rejection tooltip pill.
                 ValueListenableBuilder<WorkflowWireDraft?>(
                   valueListenable: widget.controller.wireDraft,
@@ -524,7 +509,7 @@ class _WorkflowCanvasViewState extends State<WorkflowCanvasView>
                     final hint = draft?.errorHint;
                     if (hint == null || hint.isEmpty) return const SizedBox.shrink();
                     return Positioned(
-                      top: 64,
+                      top: widget.topOverlayClearance + AppSpace.s6,
                       left: 0,
                       right: 0,
                       child: Center(

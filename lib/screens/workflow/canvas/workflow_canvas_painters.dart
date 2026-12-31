@@ -179,7 +179,7 @@ class WorkflowEdgesPainter extends CustomPainter {
             Paint()
               ..color = color
               ..style = PaintingStyle.stroke
-              ..strokeWidth = 1.2,
+              ..strokeWidth = 1.4,
           );
           final painter = TextPainter(
             text: TextSpan(
