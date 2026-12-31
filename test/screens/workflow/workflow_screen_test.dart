@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:joycai_image_ai_toolkits/l10n/app_localizations.dart';
@@ -7,6 +8,8 @@ import 'package:joycai_image_ai_toolkits/l10n/localizations_delegates.dart';
 import 'package:joycai_image_ai_toolkits/models/app_image.dart';
 import 'package:joycai_image_ai_toolkits/models/workflow/workflow_port.dart';
 import 'package:joycai_image_ai_toolkits/models/workflow/workflow_run.dart';
+import 'package:joycai_image_ai_toolkits/screens/workflow/canvas/workflow_canvas_view.dart';
+import 'package:joycai_image_ai_toolkits/screens/workflow/nodes/workflow_node_card.dart';
 import 'package:joycai_image_ai_toolkits/screens/workflow/widgets/workflow_floating_bars.dart';
 import 'package:joycai_image_ai_toolkits/screens/workflow/widgets/workflow_left_palette.dart';
 import 'package:joycai_image_ai_toolkits/screens/workflow/widgets/workflow_pipeline_view.dart';
@@ -87,6 +90,22 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('LLM 提示词生成'), findsWidgets);
     expect(find.byType(WorkflowPipelineView), findsNothing);
+  });
+
+  testWidgets('scrolling over a node zooms the canvas around the pointer', (tester) async {
+    await pumpWorkflow(tester, const Size(1440, 900));
+    final canvas = find.byType(WorkflowCanvasView);
+    final controller = tester.widget<WorkflowCanvasView>(canvas).controller;
+    final pointer = tester.getCenter(find.byType(WorkflowNodeCard).hitTestable().first);
+    final local = pointer - tester.getTopLeft(canvas);
+    final anchor = controller.screenToWorld(local);
+    final before = controller.scale.value;
+    await tester.sendEventToBinding(
+      PointerScrollEvent(position: pointer, scrollDelta: const Offset(0, -1)),
+    );
+    await tester.pump();
+    expect(controller.scale.value, greaterThan(before));
+    expect((controller.worldToScreen(anchor) - local).distance, lessThan(1e-9));
   });
 
   testWidgets('mobile defaults to vertical Pipeline Card View and toggles to Canvas', (
