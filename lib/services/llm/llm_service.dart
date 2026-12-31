@@ -1,8 +1,6 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
 import 'package:uuid/uuid.dart';
 
 import '../../models/token_usage.dart';
@@ -10,23 +8,27 @@ import '../billing/media_accounting.dart';
 import '../billing/spec_billing.dart';
 import '../db/database_service.dart';
 import '../db/repositories/usage_repository.dart';
-import 'context_budget.dart';
+import 'execution/request_preflight.dart' as preflight;
+import 'execution/request_retry.dart';
+import 'execution/stream_request.dart';
+import 'execution/stream_response_collector.dart' as collector;
+import 'execution/video_operations.dart';
 import 'generation/generation_request.dart';
 import 'google_service_account_auth.dart';
 import 'gpt_image_timeout.dart';
 import 'image_batch_session.dart';
-import 'job_poll.dart' show cancellableSleep, cancellationProbeOf;
+import 'job_poll.dart' show cancellationProbeOf;
 import 'llm_attempt_policy.dart';
 import 'llm_config_resolver.dart';
 import 'llm_debug_logger.dart';
 import 'llm_dispatcher.dart';
+import 'llm_stream_idle_guard.dart';
 import 'llm_types.dart';
 import 'llm_usage_policy.dart';
 import 'output_spec.dart';
 import 'protocols/usage_normalization.dart';
 import 'turn_continuation.dart';
 
-part 'llm_stream_idle_guard.dart';
 part 'llm_usage_recording.dart';
 
 class LLMService {
@@ -42,6 +44,8 @@ class LLMService {
   final DatabaseService _db;
   final LLMConfigResolver _configResolver;
   final LLMDispatcher _dispatcher = LLMDispatcher();
+
+  late final _video = VideoOperations(_dispatcher, _readConfig, _emitLog);
 
   Future<bool> supportsResponsesImageGeneration(dynamic modelIdentifier) async {
     try {
@@ -265,11 +269,21 @@ class LLMService {
           );
           final streamed = await LLMDebugLogger.runCorrelated(
             correlation,
-            () => _streamOnce(
+            () => collector.collectStreamResponse(
               config,
-              turnHistory,
-              options: attemptOptions,
-              tools: tools,
+              guardResponseStream(
+                _dispatcher.generateStream(
+                  config,
+                  turnHistory,
+                  options: attemptOptions,
+                  tools: tools,
+                  logger: log,
+                ),
+                dispatcher: _dispatcher,
+                config: config,
+                options: attemptOptions,
+                onSlowResponse: () => logSlowImageResponse(LLMDebugLogger.currentCorrelation, log),
+              ),
               toolBearing: toolBearing,
               isCancelled: cancelProbe,
               log: log,
@@ -301,7 +315,7 @@ class LLMService {
             deadline,
             onTimeout: () {
               if (_dispatcher.keepsLateImageResults(config)) {
-                _slowImageResponse(correlation, log);
+                logSlowImageResponse(correlation, log);
                 return pending;
               }
               throw LLMDeadlineExceeded(deadline);
@@ -339,7 +353,7 @@ class LLMService {
 
         if (!warnedMissingUsage && usageMissing(config, response.metadata)) {
           warnedMissingUsage = true;
-          log(_missingUsageWarning(config), level: 'WARN');
+          log(LLMUsagePolicy.missingUsageWarning(config), level: 'WARN');
         }
 
         // Deliberately after [_recordUsage] and before the session is
@@ -386,38 +400,18 @@ class LLMService {
           hostedImageEvidence = mergeChunkMetadata(hostedImageEvidence, e.usage);
         }
         await LLMDebugLogger.appendSummaries(correlation, null, error: e);
-        // An abort the cancellation fired is a cancellation, not a transport
-        // failure — and an aborted attempt is never retried.
-        if (e is http.RequestAbortedException) {
-          if (cancelProbe?.call() ?? false) throw const LLMCancelled();
+        if (!await waitForRetry(
+          e,
+          attempt: ++attempt,
+          maxRetries: maxRetries,
+          billedOnSubmit: billedOnSubmit,
+          isCancelled: cancelProbe,
+          warn: (message) => log(message, level: 'WARN'),
+          streaming: false,
+          deliveredAnyChunk: false,
+        )) {
           rethrow;
         }
-        attempt++;
-        if (attempt > maxRetries || !shouldRetry(e, billedOnSubmit: billedOnSubmit)) {
-          rethrow;
-        }
-        // Asked again here, not just at the top: the failure may well *be*
-        // the cancellation tearing the connection down, and the sleep below
-        // is time a stopped turn should not spend waiting to re-send a
-        // request nobody is waiting for.
-        if (cancelProbe?.call() ?? false) throw const LLMCancelled();
-        final delay = retryDelayFor(e, attempt);
-        if (delay == null) {
-          log(
-            'Request failed: $e. The server asked to wait longer than '
-            '${maxRetryAfter.inSeconds}s before retrying; not retrying.',
-            level: 'WARN',
-          );
-          rethrow;
-        }
-        log(
-          'Request failed: $e. Retrying in ${LLMAttemptPolicy.describeDelay(delay)}...',
-          level: 'WARN',
-        );
-        // Sliced, so pressing stop during a long Retry-After wait ends the
-        // turn within half a second instead of after the whole wait.
-        await cancellableSleep(delay, cancelProbe);
-        if (cancelProbe?.call() ?? false) throw const LLMCancelled();
       } finally {
         cancelWatch?.cancel();
         // Ends whatever this attempt still has in flight — a timed-out
@@ -439,227 +433,11 @@ class LLMService {
     }
   }
 
-  /// One streamed request, assembled into a whole [LLMResponse].
-  ///
-  /// [cancelled] is true when the caller withdrew mid-stream. The partial
-  /// reply is still returned — its usage has to be recorded, since whatever
-  /// arrived was generated and billed — and it is the caller's job to throw
-  /// [LLMCancelled] instead of using it.
-  Future<({LLMResponse response, bool cancelled})> _streamOnce(
-    LLMModelConfig config,
-    List<LLMMessage> history, {
-    required Map<String, dynamic>? options,
-    required List<LLMTool>? tools,
-    required bool toolBearing,
-    required bool Function()? isCancelled,
-    required void Function(String msg, {String level}) log,
-    void Function(int chars)? onToolArgumentChars,
-    required void Function(Map<String, dynamic>)? onHostedImageEvidence,
-  }) async {
-    String accumulatedText = '';
-    String accumulatedReasoning = '';
-    String fieldReasoning = '';
-    String? reasoningFieldName;
-    final List<Uint8List> accumulatedImages = [];
-    final List<GeneratedImageLayer?> accumulatedLayers = [];
-    final List<LLMToolCall> accumulatedToolCalls = [];
-    Map<String, dynamic>? finalMetadata;
-    List<Map<String, dynamic>>? rawThinkingBlocks;
-    List<Map<String, dynamic>>? rawContentBlocks;
-    List<Map<String, dynamic>>? rawModelParts;
-    List<Map<String, dynamic>>? rawResponseItems;
-    List<Map<String, dynamic>>? rawInteractionSteps;
-    String? interactionId;
-    ResponsesSessionLink? responsesSession;
-    String? reasoningSignature;
-
-    final stream = _dispatcher.generateStream(
-      config,
-      history,
-      options: options,
-      tools: tools,
-      logger: log,
-    );
-
-    var cancelledMidStream = false;
-    await for (final chunk in _idleGuarded(
-      stream,
-      first: _firstChunkGapFor(config, options),
-      subsequent: _dispatcher.imageStreamChunkGap(config, options: options),
-      firstIsDeadline: _firstChunkIsDeadline(config, options),
-      onSlowResponse: _dispatcher.keepsLateImageResults(config)
-          ? () => _slowImageResponse(LLMDebugLogger.currentCorrelation, log)
-          : null,
-    )) {
-      final chunkMetadata = chunk.metadata;
-      if (chunkMetadata != null && chunkMetadata.containsKey(responsesHostedImagesKey)) {
-        finalMetadata = mergeChunkMetadata(finalMetadata, chunkMetadata);
-        onHostedImageEvidence?.call(finalMetadata!);
-      }
-      if (isCancelled?.call() ?? false) {
-        // Leaving the loop is the abort. `await for` cancels its
-        // subscription on break, which propagates to the response
-        // stream and drops this request's connection — the only
-        // interruption available while the client itself is pooled.
-        cancelledMidStream = true;
-        break;
-      }
-      if (chunk.reasoningPart != null) {
-        // Surfaced to the console and kept for replay, but never glued
-        // into the deliverable — that must not contain the chain of
-        // thought.
-        accumulatedReasoning += chunk.reasoningPart!;
-        // The part that arrived under a wire field is kept apart: it is the
-        // only reasoning with an echo obligation, and inline `<think>` text
-        // folded into it would be sent back under that field's name
-        // (reasoning 03 §6 rule 3).
-        if (chunk.reasoningFieldName != null) {
-          fieldReasoning += chunk.reasoningPart!;
-        }
-        log('[AI thinking]: ${chunk.reasoningPart}', level: 'DEBUG');
-      }
-      // The ①/C2 echo-back key, carried per chunk — losing it here is
-      // what silently dropped tool-turn reasoning from replayed history
-      // and broke DeepSeek's echo-back contract once tool-bearing
-      // requests started streaming. ④ never sets it, so its history
-      // keeps a null field name and the ① payload builder does not
-      // invent a key for a signed-block obligation.
-      if (chunk.reasoningFieldName != null) {
-        reasoningFieldName = chunk.reasoningFieldName;
-      }
-      if (chunk.textPart != null) {
-        accumulatedText += chunk.textPart!;
-        // A tool-bearing caller is an agent loop: it consumes whole
-        // responses, and its console is a transcript rather than a live
-        // feed. Logging every fragment would bury that transcript under
-        // hundreds of lines, so the text goes out once at the end
-        // exactly as the standard path does it.
-        if (!toolBearing) {
-          log('[AI]: ${chunk.textPart}');
-        }
-      }
-      if (chunk.imagePart != null) {
-        accumulatedImages.add(chunk.imagePart!);
-        accumulatedLayers.add(chunk.imageLayer);
-      }
-      // Collected rather than ignored: a dropped tool call reads to the
-      // caller as "the model chose to answer directly", which is the one
-      // failure mode an agent loop cannot detect.
-      if (chunk.toolCallPart != null) {
-        accumulatedToolCalls.add(chunk.toolCallPart!);
-      }
-      // The replay carriers arrive once, whole, at stream end — a
-      // tool-calling turn replayed without them is an incomplete
-      // thinking history, which ④ silently strips rather than rejects;
-      // a server-tool turn replayed without its content array loses the
-      // search and cannot be continued.
-      if (chunk.rawThinkingBlocks != null) {
-        rawThinkingBlocks = chunk.rawThinkingBlocks;
-      }
-      if (chunk.rawContentBlocks != null) {
-        rawContentBlocks = chunk.rawContentBlocks;
-      }
-      if (chunk.rawModelParts != null) {
-        rawModelParts = chunk.rawModelParts;
-      }
-      if (chunk.rawResponseItems != null) {
-        rawResponseItems = chunk.rawResponseItems;
-      }
-      if (chunk.rawInteractionSteps != null) {
-        rawInteractionSteps = chunk.rawInteractionSteps;
-      }
-      responsesSession = chunk.responsesSession ?? responsesSession;
-      if (chunk.interactionId != null) {
-        interactionId = chunk.interactionId;
-      }
-      if (chunk.reasoningSignature != null) {
-        reasoningSignature = chunk.reasoningSignature;
-      }
-      if (chunk.toolArgumentChars != null) {
-        onToolArgumentChars?.call(chunk.toolArgumentChars!);
-      }
-      // Merged, not replaced: ③ can send a trailing usage-only chunk after
-      // the one that carried `finishReason`, and replacing lost the finish —
-      // a `content_filter` among them, which then passed as success.
-      if (chunkMetadata == null || !chunkMetadata.containsKey(responsesHostedImagesKey)) {
-        finalMetadata = mergeChunkMetadata(finalMetadata, chunkMetadata);
-      }
-    }
-
-    if (toolBearing && accumulatedText.isNotEmpty) {
-      log('[AI]: $accumulatedText');
-    }
-
-    final response = LLMResponse(
-      text: accumulatedText,
-      generatedImages: accumulatedImages,
-      imageLayers: accumulatedLayers.any((l) => l != null) ? accumulatedLayers : const [],
-      metadata: finalMetadata ?? {},
-      toolCalls: accumulatedToolCalls,
-      // With a native reasoning field present, the response carries that
-      // field's text alone — it is what the next request echoes under
-      // [reasoningFieldName]. Inline `<think>` reasoning is then console-only.
-      reasoningContent: fieldReasoning.isNotEmpty
-          ? fieldReasoning
-          : (accumulatedReasoning.isEmpty ? null : accumulatedReasoning),
-      reasoningFieldName: fieldReasoning.isEmpty ? null : reasoningFieldName,
-      reasoningSignature: reasoningSignature,
-      rawThinkingBlocks: rawThinkingBlocks,
-      rawContentBlocks: rawContentBlocks,
-      rawModelParts: rawModelParts,
-      rawResponseItems: cancelledMidStream ? null : rawResponseItems,
-      rawInteractionSteps: rawInteractionSteps,
-      interactionId: interactionId,
-      responsesSession: cancelledMidStream ? null : responsesSession,
-      // The producer of every replay carrier this turn captured: ④'s blocks,
-      // a ①/DashScope reasoning field, ③'s raw parts and thought signatures,
-      // ②'s output items, Interactions' raw steps and stored interaction id.
-      // The payload builders echo them only to the same model (reasoning 03
-      // §5 rule 2) — a DeepSeek `reasoning_content` sent on to official
-      // OpenAI is a 400, to a relay a bill.
-      rawThinkingModelId:
-          rawThinkingBlocks != null ||
-              rawContentBlocks != null ||
-              rawModelParts != null ||
-              rawResponseItems != null ||
-              rawInteractionSteps != null ||
-              interactionId != null ||
-              fieldReasoning.isNotEmpty ||
-              accumulatedToolCalls.any((c) => c.thoughtSignature != null)
-          ? config.modelId
-          : null,
-    );
-
-    return (response: response, cancelled: cancelledMidStream);
-  }
-
-  /// [previous] metadata with [next]'s folded in, as one stream's chunks
-  /// arrive.
-  ///
-  /// Later non-null values win — usage counters grow as a stream goes on, and
-  /// the last report is the complete one. Two things are never lost to a
-  /// later chunk: a key the later chunk simply does not carry (a ③ usage-only
-  /// chunk has no `finishReason`), and a `content_filter` finish once seen —
-  /// interception is sticky, and a later `STOP` must not turn blocked output
-  /// back into a success (errors 06 §2.3).
   @visibleForTesting
   static Map<String, dynamic>? mergeChunkMetadata(
     Map<String, dynamic>? previous,
     Map<String, dynamic>? next,
-  ) {
-    if (next == null) return previous;
-    if (previous == null) return Map<String, dynamic>.of(next);
-    final merged = Map<String, dynamic>.of(previous);
-    final blocked = previous['finish_reason'] == contentFilterFinishReason;
-    next.forEach((key, value) {
-      if (value == null) return;
-      if (blocked && (key == 'finish_reason' || key == 'finish_reason_raw')) {
-        return;
-      }
-      merged[key] = value;
-    });
-    return merged;
-  }
+  ) => collector.mergeChunkMetadata(previous, next);
 
   Future<Map<String, dynamic>?> _imageTimeoutOptions(
     LLMModelConfig config,
@@ -674,60 +452,6 @@ class LLMService {
     };
   }
 
-  void _slowImageResponse(
-    LLMLogCorrelation? correlation,
-    void Function(String, {String level}) log,
-  ) {
-    const message =
-        'GPT Image response is taking longer than the configured timeout. '
-        'Still waiting on the original request; late images will be saved. '
-        'Cancel the task to stop waiting. Nothing was resubmitted.';
-    log(message, level: 'WARN');
-    for (final file in correlation?.opened ?? <LLMDebugLog>[]) {
-      unawaited(LLMDebugLogger.appendLine(file, 'Slow response: $message'));
-    }
-  }
-
-  /// How long the first chunk may take on this particular route.
-  ///
-  /// [_firstChunkGap] asks "is this connection alive", which is the right
-  /// question only while something upstream is actually streaming. On a
-  /// route [LLMDispatcher.streamIsSingleShot] calls out, nothing is: the
-  /// dispatcher awaits the whole single-shot `generate()` and only then
-  /// re-emits it as chunks, so the first chunk cannot arrive before the
-  /// generation is *finished*. DashScope's async image task is the case that
-  /// forced this — its poll loop runs up to nine minutes inside one call, and
-  /// a 180 s guard turned it into a [TimeoutException], which
-  /// [isRetryable] answers `true` to: the task is abandoned, already billed,
-  /// still running upstream, and submitted a second time.
-  ///
-  /// So such a route borrows the non-streaming deadline, which is sized for
-  /// exactly that. Never *shorter* than [_firstChunkGap] — the chat formula's
-  /// 120 s floor would otherwise tighten the guard on the image routes it
-  /// does not describe.
-  ///
-  /// A live image stream ([LLMDispatcher.imageStreamChunkGap]) is the same
-  /// story one image at a time: its first chunk is a whole finished image,
-  /// so it borrows that gap — and, like the single-shot routes, expiring is
-  /// a deadline rather than a dead connection.
-  Duration _firstChunkGapFor(LLMModelConfig config, Map<String, dynamic>? options) {
-    final imageGap = _dispatcher.imageStreamChunkGap(config, options: options);
-    if (imageGap != null) {
-      if (_dispatcher.keepsLateImageResults(config)) return imageGap;
-      return imageGap > _firstChunkGap ? imageGap : _firstChunkGap;
-    }
-    if (!_dispatcher.streamIsSingleShot(config)) return _firstChunkGap;
-    final deadline = _dispatcher.generateTimeout(config, options: options);
-    if (_dispatcher.keepsLateImageResults(config)) return deadline;
-    return deadline > _firstChunkGap ? deadline : _firstChunkGap;
-  }
-
-  /// Whether the first-chunk gap is a generation deadline ([LLMDeadlineExceeded],
-  /// never retried) rather than a liveness check.
-  bool _firstChunkIsDeadline(LLMModelConfig config, Map<String, dynamic>? options) =>
-      _dispatcher.streamIsSingleShot(config) ||
-      _dispatcher.imageStreamChunkGap(config, options: options) != null;
-
   @visibleForTesting
   static Stream<T> idleGuardedForTest<T>(
     Stream<T> stream, {
@@ -735,7 +459,7 @@ class LLMService {
     required Duration subsequent,
     bool firstIsDeadline = false,
     void Function()? onSlowResponse,
-  }) => _guard(
+  }) => guardStreamGaps(
     stream,
     first: first,
     subsequent: subsequent,
@@ -750,56 +474,12 @@ class LLMService {
   static bool shouldRetry(Object e, {required bool billedOnSubmit}) =>
       LLMAttemptPolicy.shouldRetry(e, billedOnSubmit: billedOnSubmit);
 
-  /// The pre-send size failure for [messages] + [tools] on [config], or null
-  /// when the request may go out (provider layering 01 §6, pitfalls 11 §A5).
-  ///
-  /// Counts what a request carries — message text, replayed reasoning,
-  /// tool-call arguments, one flat cost per attachment, and the tool schemas
-  /// — and asks [ContextBudget] (the only reader of the window tri-state)
-  /// whether that is clearly over. An unset or unlimited window is never
-  /// checked. The estimate is deliberately a floor, so this is a backstop for
-  /// the silent head-truncation local servers do, not a budget: the Prompt
-  /// Assistant compacts against a budget this check cannot pre-empt.
   @visibleForTesting
   static LLMContextSizeError? preflightContextSize(
     LLMModelConfig config,
     List<LLMMessage> messages,
     List<LLMTool>? tools,
-  ) {
-    final window = config.contextWindow;
-    if (ContextBudget.modeOf(window) != ContextWindowMode.specified) {
-      return null;
-    }
-    var chars = 0;
-    var images = 0;
-    for (final m in messages) {
-      chars += m.content.length + (m.reasoningContent?.length ?? 0);
-      images += m.attachments.length;
-      for (final call in m.toolCalls) {
-        chars += call.name.length + _jsonLength(call.arguments);
-      }
-    }
-    var schemaChars = 0;
-    for (final tool in tools ?? const <LLMTool>[]) {
-      schemaChars += tool.name.length + tool.description.length + _jsonLength(tool.parameters);
-    }
-    final estimate = ContextBudget.estimateRequestTokens(
-      chars: chars,
-      toolSchemaChars: schemaChars,
-      images: images,
-    );
-    return ContextBudget.exceedsWindow(estimate, window)
-        ? LLMContextSizeError(estimate, window!)
-        : null;
-  }
-
-  static int _jsonLength(Object? value) {
-    try {
-      return jsonEncode(value).length;
-    } catch (_) {
-      return value.toString().length;
-    }
-  }
+  ) => preflight.preflightContextSize(config, messages, tools);
 
   @visibleForTesting
   static Map<String, dynamic>? chainCancellationProbe(
@@ -819,266 +499,37 @@ class LLMService {
     required List<LLMMessage> messages,
     String? contextId,
     Map<String, dynamic>? options,
-  }) async* {
-    _emitLog('Preparing request for model: $modelIdentifier', level: 'DEBUG', contextId: contextId);
-    final config = await _resolveConfig(
-      modelIdentifier,
-      logger: (msg, {level = 'INFO'}) => _emitLog(msg, level: level, contextId: contextId),
-      options: options,
-    );
-    options = await _imageTimeoutOptions(config, options);
-    _emitLog('Connecting to ${config.channelType}...', level: 'DEBUG', contextId: contextId);
-
-    final int maxRetries = options?['retryCount'] ?? 0;
-    // The workbench's Retry Count reaches image tasks through here — see
-    // [shouldRetry] for why a billed route retries almost nothing.
-    final billedOnSubmit = _dispatcher.isBilledOnSubmit(config, options: options);
-    int attempt = 0;
-    // Chunks already yielded to the consumer cannot be retracted, and there
-    // is no reset signal in the chunk protocol — a retry after the first
-    // yield would replay the stream from the start and duplicate everything
-    // downstream (doubled text, duplicate images written to disk). So retry
-    // only covers failures that happen before any chunk was delivered.
-    var deliveredAnyChunk = false;
-
-    final oversized = preflightContextSize(config, messages, null);
-    if (oversized != null) {
-      _emitLog(oversized.toString(), level: 'ERROR', contextId: contextId);
-      throw oversized;
-    }
-
-    // The executor's probe rides in the options; nothing to chain here.
-    final streamProbe = cancellationProbeOf(options);
-    final requestSerial = ++_requestSerial;
-
-    // Same turn continuation as request(): a host that paused the turn after
-    // a server-side tool run is asked to go on, and the legs stream out one
-    // after another. Without it a streamed call on a search-enabled ④ model
-    // ended at the search and delivered a half answer as the whole one.
-    var turnHistory = messages;
-    var leg = 0;
-    // Whether an earlier leg showed text: the next leg's text is then set
-    // off by a blank line, as [mergeTurnParts] joins the legs.
-    var legTextShown = false;
-
-    while (true) {
-      if (streamProbe?.call() ?? false) throw const LLMCancelled();
-      final abort = Completer<void>();
-      final cancelWatch = LLMAttemptPolicy.abortWhenCancelled(streamProbe, abort);
-      final correlation = LLMLogCorrelation(
+  }) => runStreamRequest(
+    dispatcher: _dispatcher,
+    messages: messages,
+    contextId: contextId,
+    nextRequestSerial: () => ++_requestSerial,
+    log: (msg, {level = 'INFO'}) => _emitLog(msg, level: level, contextId: contextId),
+    prepare: () async {
+      _emitLog(
+        'Preparing request for model: $modelIdentifier',
+        level: 'DEBUG',
         contextId: contextId,
-        request: requestSerial,
-        leg: leg,
-        attempt: attempt,
       );
-      final attemptOptions = <String, dynamic>{...?options, llmAbortTriggerKey: abort.future};
-      // Per attempt, outside the try: the finally below reads them.
-      int imageCount = 0;
-      Map<String, dynamic>? finalMetadata;
-      var usageSettled = false;
-      // What a continuation replays: this leg's reply and carriers.
-      final legText = StringBuffer();
-      final legReasoning = StringBuffer();
-      List<Map<String, dynamic>>? legRawThinking;
-      List<Map<String, dynamic>>? legRawContent;
-      String? legSignature;
-      var separatorOwed = legTextShown;
-      try {
-        // Opened and listened to inside the correlation's zone: this method
-        // is itself a generator and cannot wrap its own `await for`.
-        final stream = LLMDebugLogger.correlatedStream(
-          correlation,
-          () => _dispatcher.generateStream(
-            config,
-            turnHistory,
-            options: attemptOptions,
-            logger: (msg, {level = 'INFO'}) => _emitLog(msg, level: level, contextId: contextId),
-          ),
-        );
 
-        await for (final chunk in _idleGuarded(
-          stream,
-          first: _firstChunkGapFor(config, options),
-          subsequent: _dispatcher.imageStreamChunkGap(config, options: options),
-          firstIsDeadline: _firstChunkIsDeadline(config, options),
-          onSlowResponse: _dispatcher.keepsLateImageResults(config)
-              ? () => _slowImageResponse(
-                  correlation,
-                  (msg, {level = 'INFO'}) => _emitLog(msg, level: level, contextId: contextId),
-                )
-              : null,
-        )) {
-          if (chunk.reasoningPart != null) {
-            _emitLog('[AI thinking]: ${chunk.reasoningPart}', level: 'DEBUG', contextId: contextId);
-          }
-          if (chunk.textPart != null) {
-            _emitLog('[AI]: ${chunk.textPart}', level: 'INFO', contextId: contextId);
-          }
-          if (chunk.imagePart != null) {
-            imageCount++;
-            _emitLog('Received image part ($imageCount)', level: 'DEBUG', contextId: contextId);
-          }
-          finalMetadata = mergeChunkMetadata(finalMetadata, chunk.metadata);
-          if (chunk.textPart != null) legText.write(chunk.textPart);
-          if (chunk.reasoningPart != null) {
-            legReasoning.write(chunk.reasoningPart);
-          }
-          legRawThinking = chunk.rawThinkingBlocks ?? legRawThinking;
-          legRawContent = chunk.rawContentBlocks ?? legRawContent;
-          legSignature = chunk.reasoningSignature ?? legSignature;
-          deliveredAnyChunk = true;
-          if (separatorOwed && (chunk.textPart?.trim().isNotEmpty ?? false)) {
-            separatorOwed = false;
-            yield LLMResponseChunk(textPart: '\n\n');
-          }
-          yield chunk;
-        }
+      final config = await _resolveConfig(
+        modelIdentifier,
+        logger: (msg, {level = 'INFO'}) => _emitLog(msg, level: level, contextId: contextId),
+        options: options,
+      );
+      final resolved = await _imageTimeoutOptions(config, options);
 
-        _emitLog(
-          'Stream completed. Total images: $imageCount',
-          level: 'DEBUG',
-          contextId: contextId,
-        );
-
-        // Unified Token Usage Recording. Same rule as request(): a
-        // spec-billed group bills the pictures whether or not the stream
-        // ended with a usage payload.
-        final specBilled = config.billingMode == specBillingMode;
-        if (finalMetadata != null || (specBilled && imageCount > 0)) {
-          _emitLog('Recording token usage...', level: 'DEBUG', contextId: contextId);
-          await _recordUsage(
-            config.modelId,
-            config,
-            finalMetadata ?? const {},
-            modelDbId: modelIdentifier is int ? modelIdentifier : null,
-            options: options,
-            imageCount: imageCount,
-          );
-        }
-
-        usageSettled = true;
-
-        await LLMDebugLogger.appendSummaries(correlation, finalMetadata);
-
-        if (usageMissing(config, finalMetadata ?? const {})) {
-          _emitLog(_missingUsageWarning(config), level: 'WARN', contextId: contextId);
-        }
-
-        // After usage, same as request(): a stream that ran to its end was
-        // generated and billed even if the caller stopped in the meantime,
-        // so it is recorded before the cancel is reported.
-        if (streamProbe?.call() ?? false) throw const LLMCancelled();
-
-        // After usage, same as request(): the chunks already delivered were
-        // blocked output, and the consumer must see a failure, not a success.
-        final blocked = contentBlockedFailure(finalMetadata);
-        if (blocked != null) throw blocked;
-
-        final continuation = continuationFor(
-          LLMResponse(
-            text: legText.toString(),
-            metadata: finalMetadata ?? const {},
-            reasoningContent: legReasoning.isEmpty ? null : legReasoning.toString(),
-            reasoningSignature: legSignature,
-            rawThinkingBlocks: legRawThinking,
-            rawThinkingModelId: legRawThinking == null ? null : config.modelId,
-            rawContentBlocks: legRawContent,
-          ),
-          config.modelId,
-        );
-        if (continuation != null) {
-          if (leg < maxTurnContinuations) {
-            leg++;
-            _emitLog(
-              'The host paused the turn after a server-side tool run; '
-              'continuing ($leg/$maxTurnContinuations).',
-              contextId: contextId,
-            );
-            turnHistory = [...turnHistory, ...continuation];
-            legTextShown = legTextShown || legText.toString().trim().isNotEmpty;
-            // A new request: nothing of it has reached the consumer yet, so
-            // it gets its own retries, as in request().
-            attempt = 0;
-            deliveredAnyChunk = false;
-            continue;
-          }
-          _emitLog(
-            'The host paused the turn $leg times; delivering the partial '
-            'answer as-is.',
-            level: 'WARN',
-            contextId: contextId,
-          );
-        }
-
-        return; // Success, exit retry loop
-      } catch (e) {
-        if (e is LLMHostedImageDeliveryFailed) {
-          finalMetadata = mergeChunkMetadata(finalMetadata, e.usage);
-        }
-        await LLMDebugLogger.appendSummaries(correlation, null, error: e);
-        if (e is http.RequestAbortedException) {
-          if (streamProbe?.call() ?? false) throw const LLMCancelled();
-          rethrow;
-        }
-        attempt++;
-        if (deliveredAnyChunk ||
-            attempt > maxRetries ||
-            !shouldRetry(e, billedOnSubmit: billedOnSubmit)) {
-          rethrow;
-        }
-        final delay = retryDelayFor(e, attempt);
-        if (delay == null) {
-          _emitLog(
-            'Stream failed: $e. The server asked to wait longer than '
-            '${maxRetryAfter.inSeconds}s before retrying; not retrying.',
-            level: 'WARN',
-            contextId: contextId,
-          );
-          rethrow;
-        }
-        _emitLog(
-          'Stream failed: $e. Retrying in ${LLMAttemptPolicy.describeDelay(delay)}...',
-          level: 'WARN',
-          contextId: contextId,
-        );
-        // This surface has no isCancelled parameter; the executor's probe
-        // rides in the options, and a stopped task must not sit out a long
-        // Retry-After before noticing.
-        await cancellableSleep(delay, streamProbe);
-        if (streamProbe?.call() ?? false) throw const LLMCancelled();
-      } finally {
-        cancelWatch?.cancel();
-        // Also runs when the consumer stops listening (an executor breaking
-        // out on cancel): a single-shot generation still in flight behind
-        // the stream is aborted instead of finishing, and billing, unseen.
-        if (!abort.isCompleted) abort.complete();
-        // A billed stream that delivered pictures and then failed, timed
-        // out or was abandoned: those pictures were drawn and billed (Ark
-        // streams them one by one, and the executor has already saved
-        // them), so they are recorded — the success path above never ran.
-        if (!usageSettled &&
-            billedOnSubmit &&
-            (imageCount > 0 ||
-                (options?[responsesImageGenerationKey] == true &&
-                    finalMetadata?.containsKey(responsesHostedImagesKey) == true))) {
-          _emitLog(
-            'Stream ended early after $imageCount image(s); recording their '
-            'usage.',
-            level: 'WARN',
-            contextId: contextId,
-          );
-          await _recordUsage(
-            config.modelId,
-            config,
-            {...?finalMetadata, if (imageCount > 0) 'image_count': imageCount},
-            modelDbId: modelIdentifier is int ? modelIdentifier : null,
-            options: options,
-            imageCount: imageCount,
-          );
-        }
-      }
-    }
-  }
+      return (config, resolved);
+    },
+    recordUsage: (config, resolved, metadata, count) => _recordUsage(
+      config.modelId,
+      config,
+      metadata,
+      modelDbId: modelIdentifier is int ? modelIdentifier : null,
+      options: resolved,
+      imageCount: count,
+    ),
+  );
 
   @visibleForTesting
   static bool usageMissing(LLMModelConfig config, Map<String, dynamic> metadata) =>
@@ -1159,42 +610,7 @@ class LLMService {
       modelIdentifier,
       logger: (msg, {level = 'INFO'}) => _emitLog(msg, level: level, contextId: contextId),
     );
-    final cancelProbe = cancellationProbeOf(options);
-    if (cancelProbe?.call() ?? false) throw const LLMCancelled();
-
-    // Video submissions bypass request()/requestStream(), so translate the
-    // executor's cancellation probe into the same per-request abort trigger —
-    // but only while the body is still uploading ([llmBodySentKey]). A cancel
-    // there stops a large upload before upstream can create a job from it.
-    // Once the body is out the server may already have accepted and billed
-    // the job, and aborting would lose its id: the submit is left to finish,
-    // the ticket is recorded and persisted, and the executor's first poll
-    // sees the cancel and cancels the job upstream by that id.
-    final abort = Completer<void>();
-    var bodySent = false;
-    final cancelWatch = cancelProbe == null
-        ? null
-        : LLMAttemptPolicy.abortWhenCancelled(() => !bodySent && cancelProbe(), abort);
-    final submitOptions = <String, dynamic>{
-      ...?options,
-      llmAbortTriggerKey: abort.future,
-      llmBodySentKey: () => bodySent = true,
-    };
-    final LLMOperationTicket ticket;
-    try {
-      ticket = await _dispatcher.startLongRunning(
-        config,
-        messages,
-        options: submitOptions,
-        logger: (msg, {level = 'INFO'}) => _emitLog(msg, level: level, contextId: contextId),
-      );
-    } on http.RequestAbortedException {
-      if (cancelProbe?.call() ?? false) throw const LLMCancelled();
-      rethrow;
-    } finally {
-      cancelWatch?.cancel();
-      if (!abort.isCompleted) abort.complete();
-    }
+    final ticket = await _video.submit(config, messages, contextId: contextId, options: options);
     // Submission is only an estimate, not evidence of a charge. Persist the
     // complete applicable price rules now; terminal evidence reprices against
     // these rules, never a later edit. Failures/cancellation remain pending
@@ -1247,30 +663,6 @@ class LLMService {
     }
   }
 
-  Future<LLMModelConfig> _resolveVideoJobConfig({
-    required dynamic modelIdentifier,
-    required String operationName,
-    required String? operationSurface,
-    required String origin,
-    String? contextId,
-  }) async {
-    final LLMModelConfig config;
-    try {
-      config = await _readConfig(
-        modelIdentifier,
-        logger: (msg, {level = 'INFO'}) => _emitLog(msg, level: level, contextId: contextId),
-      );
-    } on LLMConfigException {
-      throw VideoJobOriginFailure.changed;
-    }
-    if (!_dispatcher.matchesVideoOrigin(config, operationName, operationSurface, origin)) {
-      throw VideoJobOriginFailure.changed;
-    }
-    // Verify before even exchanging a service-account credential. The
-    // authorized copy keeps the validated routing and changes only the key.
-    return GoogleServiceAccountAuth.instance.authorize(config);
-  }
-
   Future<({Map<String, dynamic> status, LLMModelConfig config})> checkOperation({
     required dynamic modelIdentifier,
     required String operationName,
@@ -1278,35 +670,14 @@ class LLMService {
     required String origin,
     String? contextId,
     bool Function()? isCancelled,
-  }) async {
-    if (isCancelled?.call() ?? false) throw const LLMCancelled();
-    final config = await _resolveVideoJobConfig(
-      modelIdentifier: modelIdentifier,
-      operationName: operationName,
-      operationSurface: operationSurface,
-      origin: origin,
-      contextId: contextId,
-    );
-    if (isCancelled?.call() ?? false) throw const LLMCancelled();
-    final abort = Completer<void>();
-    final cancelWatch = LLMAttemptPolicy.abortWhenCancelled(isCancelled, abort);
-    try {
-      final status = await _dispatcher.checkOperation(
-        config,
-        operationName,
-        surfaceId: operationSurface,
-        options: {llmAbortTriggerKey: abort.future},
-        logger: (msg, {level = 'INFO'}) => _emitLog(msg, level: level, contextId: contextId),
-      );
-      return (status: status, config: config);
-    } on http.RequestAbortedException {
-      if (isCancelled?.call() ?? false) throw const LLMCancelled();
-      rethrow;
-    } finally {
-      cancelWatch?.cancel();
-      if (!abort.isCompleted) abort.complete();
-    }
-  }
+  }) => _video.checkOperation(
+    modelIdentifier: modelIdentifier,
+    operationName: operationName,
+    operationSurface: operationSurface,
+    origin: origin,
+    contextId: contextId,
+    isCancelled: isCancelled,
+  );
 
   /// Credential headers for downloading a generated asset from this model's
   /// channel. Callers apply them only to a URL its protocol marked as needing
@@ -1314,55 +685,17 @@ class LLMService {
   Map<String, String> videoDownloadHeaders(LLMModelConfig config) =>
       _dispatcher.downloadHeaders(config);
 
-  /// How long an upstream cancel may take before the local task gives up on
-  /// it. Short on purpose: see [cancelOperation].
-  static const Duration _cancelTimeout = Duration(seconds: 20);
-
-  /// Best-effort: ask upstream to stop an operation the user cancelled here.
-  ///
-  /// Swallows provider failures. This runs on a task that is already being abandoned
-  /// — the user pressed cancel and the local work is over — so a failure to
-  /// reach upstream must not surface as a task error on top of that. Returns
-  /// what upstream reports it did, or null when it had no cancel to offer,
-  /// declined, or could not be reached.
   Future<String?> cancelOperation({
     required dynamic modelIdentifier,
     required String operationName,
     required String? operationSurface,
     required String origin,
     String? contextId,
-  }) async {
-    try {
-      if (operationSurface == null) return null; // Simulated job.
-      final config = await _resolveVideoJobConfig(
-        modelIdentifier: modelIdentifier,
-        operationName: operationName,
-        operationSurface: operationSurface,
-        origin: origin,
-        contextId: contextId,
-      );
-      // Bounded, unlike the poll it replaces. This runs on a user pressing
-      // cancel, and the caller cannot finalize the task until it returns —
-      // the queue slot stays held, so an unreachable host would make "cancel"
-      // hang for as long as the socket takes to give up. Whatever upstream
-      // would have said is worth less than releasing the slot.
-      return await _dispatcher
-          .cancelOperation(
-            config,
-            operationName,
-            surfaceId: operationSurface,
-            logger: (msg, {level = 'INFO'}) => _emitLog(msg, level: level, contextId: contextId),
-          )
-          .timeout(_cancelTimeout);
-    } on VideoJobOriginFailure {
-      rethrow;
-    } catch (e) {
-      _emitLog(
-        'Upstream cancel failed for $operationName: $e',
-        level: 'WARN',
-        contextId: contextId,
-      );
-      return null;
-    }
-  }
+  }) => _video.cancelOperation(
+    modelIdentifier: modelIdentifier,
+    operationName: operationName,
+    operationSurface: operationSurface,
+    origin: origin,
+    contextId: contextId,
+  );
 }

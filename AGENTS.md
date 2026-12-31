@@ -66,6 +66,7 @@ models/            LLMModel, LLMChannel, PricingGroup, Prompt/SystemPrompt (+ Pr
                      ImageLayer (a saved Seedream layer decomposition), workflow/ (graph, batch and run documents)
 services/          all business logic, in domain folders only:
   llm/               the API stack — llm_service (facade) · llm_dispatcher (the ONLY routing table) ·
+                       execution/ (request preflight, retry waits, streaming, video operations) ·
                        protocols/ (layer 1, wire formats) · vendors/ (layer 2, VendorProfile registry,
                        ProtocolFamily; platforms = PlatformProfile + RouteKind) · model_descriptor +
                        model_family (layer 3, the only place model-id sniffing is allowed) ·
@@ -80,8 +81,10 @@ services/          all business logic, in domain folders only:
                        repositories/ (model, prompt, task, usage, assistant session/note, cookie,
                        image_layer, workflow) · backup/ (format, export, restore, catalogue ID remapping,
                        prompt and workflow import)
-  tasks/             task_queue_service (concurrency, Stream<TaskEvent>, ETA) · task_executors
-                       and workflow_tasks (queue adapters) · task_list_ordering ·
+  tasks/             task_queue_service (dispatch, concurrency, Stream<TaskEvent>, ETA) ·
+                       execution/ (TaskExecutionContext, TaskAttempt and individual executors) ·
+                       workflow_tasks (queue adapter) · recovery/ (cancellation and restart policy) ·
+                       task_list_ordering ·
                        ai_rename_agent · ai_rename_review (neither deletes a file the run placed)
   workflow/          workflow_validator · workflow_signature · workflow_inputs · workflow_model_resolver ·
                        workflow_process_policy · execution/ (DAG and batch scheduling, node handlers,
@@ -264,9 +267,11 @@ skill has the checklist).
 ## Extension Patterns
 
 - **New task type** (skill: `joycai-add-task-type`): add a `TaskType` value in
-  `lib/models/task_item.dart` → implement `_executeXxxTask()` in
-  `services/tasks/task_executors.dart` → add its branch to `_executeOrdinaryTask()` in
-  `task_queue_service.dart`. `addTask()` needs no change.
+  `lib/models/task_item.dart`. For an ordinary task, implement an extension on `TaskAttempt`
+  under `lib/services/tasks/execution/` (see `download_executor.dart`), export it from
+  `task_executors.dart` and dispatch it in `_executeOrdinaryTask()` in `task_queue_service.dart`.
+  Use the attempt's cancellation probe and injected context. The queue owns scheduling and
+  terminal status persistence. `addTask()` needs no change.
 - **New LLM vendor** (OpenAI/Gemini-compatible; skill: `joycai-add-llm-provider`): add a
   `VendorProfile` in `lib/services/llm/vendors/vendors.dart` → add a preset in
   `widgets/models/channel_provider_presets.dart` (the one catalogue the add-channel rail,

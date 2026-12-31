@@ -4,54 +4,33 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' show Locale;
 
-import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
 
-import '../../core/file_utils.dart';
-import '../../core/image_magic.dart';
-import '../../core/video_magic.dart';
 import '../../models/image_decomposition_task_data.dart';
-import '../../models/image_layer.dart';
 import '../../models/image_processing.dart';
 import '../../models/llm_model.dart';
-import '../../models/prompt.dart';
 import '../../models/task_item.dart';
 import '../../models/workflow/workflow_batch.dart';
 import '../../models/workflow/workflow_graph.dart';
 import '../../models/workflow/workflow_port.dart';
 import '../../models/workflow/workflow_run.dart';
-import '../assistant/knowledge_base_service.dart';
-import '../assistant/prompt_optimizer_agent.dart';
 import '../db/database_service.dart';
-import '../db/repositories/cookie_repository.dart';
-import '../db/repositories/image_layer_repository.dart';
 import '../db/repositories/task_repository.dart';
 import '../db/repositories/usage_repository.dart';
-import '../files/directory_access_service.dart';
 import '../files/persistent_media_service.dart';
-import '../llm/generation/generation_execution_context.dart';
 import '../llm/generation/generation_profile_store.dart';
 import '../llm/generation/generation_request.dart';
 import '../llm/generation/generation_schema.dart';
 import '../llm/generation/generation_value.dart';
 import '../llm/image_batch_session.dart';
-import '../llm/image_compression.dart';
 import '../llm/image_job.dart';
-import '../llm/job_poll.dart';
-import '../llm/llm_config_resolver.dart' show LLMConfigException;
 import '../llm/llm_dispatcher.dart';
 import '../llm/llm_service.dart';
 import '../llm/llm_types.dart';
-import '../llm/model_descriptor.dart';
 import '../llm/model_routes.dart';
-import '../llm/output_spec.dart' show reportedCostOf;
 import '../media/image_processing_workspace_service.dart';
-import '../media/layer_quality_validator.dart';
-import '../media/web_scraper_service.dart';
-import '../privacy/ai_consent_service.dart';
 import '../workflow/execution/workflow_batch_executor.dart';
 import '../workflow/execution/workflow_dag_executor.dart';
 import '../workflow/execution/workflow_execution_context.dart';
@@ -59,19 +38,21 @@ import '../workflow/execution/workflow_run_reducer.dart';
 import '../workflow/workflow_node_runner.dart';
 import '../workflow/workflow_signature.dart';
 import '../workflow/workflow_validator.dart';
-import 'ai_rename_agent.dart';
-import 'generation_result_text.dart';
+import 'execution/image_batch_executor.dart';
+import 'execution/image_decomposition_executor.dart';
 import 'generation_task_data.dart';
 import 'recovery/cancellation_journal.dart';
 import 'recovery/task_recovery_policy.dart';
+import 'task_executors.dart';
 import 'task_failure.dart';
 import 'task_media_snapshot.dart';
 
 // Re-export the task data model so existing importers of this file keep working.
 export '../../models/task_item.dart';
+export 'execution/image_decomposition_executor.dart'
+    show DecompositionFailure, decompositionSourceDigest, decompositionWorkspaceId;
+export 'task_executors.dart' show imageTaskFailure, videoSettlementOf;
 
-part 'task_executors.dart';
-part 'image_batch_tasks.dart';
 part 'image_decomposition_tasks.dart';
 part 'workflow_tasks.dart';
 
@@ -80,16 +61,11 @@ class TaskQueueService extends ChangeNotifier {
   /// list [queue] hands out is a snapshot and its identity moves with its
   /// content.
   List<TaskItem> _queue = const [];
-  Timer? _batchTimer;
-  Future<void> _batchSerial = Future.value();
-  final Map<String, Future<void>> _batchRefreshes = {};
-  final Set<String> _batchCancels = {};
   Future<void> _decompositionSerial = Future.value();
   final _taskRuns = <String, _TaskRun>{};
   final _cancellingWorkflows = <String>{};
   final _taskActions = <String, Future<void>>{};
   final _taskRetries = <String, Future<void>>{};
-  DateTime? _lastBatchSubmit;
   final Future<ImageBatchSession> Function(TaskItem)? batchSessionFactory;
   final Future<Map<String, dynamic>> Function(TaskItem)? batchPayloadBuilder;
   int _concurrencyLimit = 2;
@@ -213,6 +189,36 @@ class TaskQueueService extends ChangeNotifier {
   /// state layer has a single point where the database enters.
   final DatabaseService _db;
   final LLMService _llm;
+  late final _execution = TaskExecutionContext(
+    database: _db,
+    media: _media,
+    llm: _llm,
+    notify: _notify,
+    emit: _emit,
+    onFile: (file) => onTaskCompleted?.call(file),
+    locale: () => taskLocale?.call(),
+    isDisposed: () => _disposed,
+  );
+  late final _decomposition = ImageDecompositionExecutor(
+    _execution,
+    _imageProcessing,
+    decompositionHistory,
+  );
+  late final _batch = ImageBatchExecutor(
+    _execution,
+    snapshot: () => _queue,
+    isRunning: _taskRuns.containsKey,
+    onFinished: (task) => onTaskFinished?.call(task),
+    onCheckpointError: (error, id) =>
+        onLogAdded?.call('Batch checkpoint failed: $error', level: 'ERROR', taskId: id),
+    batchSessionFactory: batchSessionFactory,
+    batchPayloadBuilder: batchPayloadBuilder,
+  );
+
+  bool isBatchRefreshing(String id) => _batch.isBatchRefreshing(id);
+  Future<void> refreshBatchTask(String id) => _batch.refreshBatchTask(id);
+  Future<void> refreshBatchTasks() => _batch.refreshBatchTasks();
+
   final PersistentMediaService _media;
   final bool _preserveTaskInputs;
   final ImageProcessingService _imageProcessing;
@@ -294,7 +300,7 @@ class TaskQueueService extends ChangeNotifier {
     await _loadFuture;
     if (_disposed) return;
     _attemptNextExecution();
-    _scheduleBatchPoll();
+    _batch.schedulePoll();
   }
 
   /// Repairs titles that hold a model's row id instead of its name.
@@ -392,7 +398,7 @@ class TaskQueueService extends ChangeNotifier {
       final data = ImageDecompositionTaskData.fromJson(
         taskParams[ImageDecompositionTaskData.key] as Map<String, dynamic>,
       );
-      await _loadDecompositionSource(intent, data);
+      await _decomposition.loadSource(intent, data);
     }
     if (_disposed) return;
 
@@ -426,7 +432,7 @@ class TaskQueueService extends ChangeNotifier {
       task.addLog('Workflow task created: $modelIdStr.');
     }
 
-    if (task.isBatch) await _prepareBatchTask(task);
+    if (task.isBatch) await _batch.prepare(task);
     // Publish only after durable acceptance.
     await _db.saveTask(task);
     _setQueue([..._queue, task]);
@@ -493,7 +499,7 @@ class TaskQueueService extends ChangeNotifier {
     final task = _queuedTask(taskId);
     if (task == null) return;
     if (task.isBatch) {
-      await _cancelBatchTask(task);
+      await _batch.cancel(task);
       return;
     }
     if (task.type == TaskType.workflowRun && !task.isTerminal) {
@@ -557,7 +563,7 @@ class TaskQueueService extends ChangeNotifier {
           }
           if (_queuedTask(taskId)?.isTerminal != true) return;
           await _taskRuns[taskId]?.done.future;
-          await _waitForBatchRefresh(taskId);
+          await _batch.waitForRefresh(taskId);
           final task = _queuedTask(taskId);
           if (_disposed || task == null) return;
           if (task.status != TaskStatus.failed && task.status != TaskStatus.cancelled) {
@@ -581,7 +587,7 @@ class TaskQueueService extends ChangeNotifier {
               return;
             }
             if (pending.operationName == null && pending.type != TaskType.videoGenerate) return;
-            pending.parameters.remove(_videoJobOriginKey);
+            pending.parameters.remove(videoJobOriginKey);
             pending.parameters.remove('video_usage_row_id');
             if (pending.operationName case final previous?) {
               pending.addLog(
@@ -655,7 +661,7 @@ class TaskQueueService extends ChangeNotifier {
   Future<void> removeTask(String taskId) => _serializeTaskAction(taskId, () async {
     if (_queuedTask(taskId) case final task? when !task.canRemove) return;
     await _taskRuns[taskId]?.done.future;
-    await _waitForBatchRefresh(taskId);
+    await _batch.waitForRefresh(taskId);
     if (_disposed) return;
     if (await _decompositionTaskForAction(taskId) != null) {
       await _removeDecomposition(taskId);
@@ -714,7 +720,7 @@ class TaskQueueService extends ChangeNotifier {
         if (task.canRefresh && task.batchState?['cancelRequested'] == true) {
           unawaited(refreshBatchTask(task.id).catchError((Object _) {}));
         }
-        _scheduleBatchPoll();
+        _batch.schedulePoll();
       }
       _notify();
       _attemptNextExecution();
@@ -740,23 +746,29 @@ class TaskQueueService extends ChangeNotifier {
       // restart would otherwise resubmit a potentially billed request.
       await _db.saveTask(task);
       if (run.cancelled || _disposed) return;
+      final attempt = TaskAttempt(
+        _execution,
+        task,
+        cancelled: _cancellationProbe(task),
+        canCheckpoint: () => identical(_taskRuns[task.id], run) && !run.finishing,
+      );
       if (task.type == TaskType.imageProcess) {
         if (task.isBatch) {
-          await _submitBatchTask(task);
+          await _batch.submit(task);
           batchCheckpointed = true;
           return;
         }
-        await _executeImageProcessTask(task);
+        await attempt.executeImageProcess();
       } else if (task.type == TaskType.imageDownload) {
-        await _executeDownloadTask(task);
+        await attempt.executeDownload();
       } else if (task.type == TaskType.promptRefine) {
-        await _executePromptRefineTask(task);
+        await attempt.executePromptRefine();
       } else if (task.type == TaskType.aiRename) {
-        await _executeAiRenameTask(task);
+        await attempt.executeAiRename();
       } else if (task.type == TaskType.videoGenerate) {
-        await _executeVideoGenerateTask(task);
+        await attempt.executeVideoGenerate();
       } else if (task.type == TaskType.imageDecomposition) {
-        await _executeImageDecompositionTask(task);
+        await _decomposition.execute(task, attempt.cancelled);
       }
 
       succeeded = !run.cancelled && !_disposed;
@@ -939,7 +951,7 @@ class TaskQueueService extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _batchTimer?.cancel();
+    _batch.dispose();
     _progressTimer?.cancel();
     _eventController.close();
     progressTick.dispose();

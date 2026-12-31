@@ -1,28 +1,66 @@
-part of 'task_queue_service.dart';
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:path/path.dart' as p;
+import 'package:uuid/uuid.dart';
+
+import '../../../core/image_magic.dart';
+import '../../../models/task_item.dart';
+import '../../llm/image_batch_session.dart';
+import '../../llm/llm_types.dart';
+import '../generation_result_text.dart';
+import '../generation_task_data.dart';
+import 'task_execution_context.dart';
 
 /// Batch checkpoints live on the task row, so status + provenance commit
 /// atomically and existing full backups carry them without a second-table join.
-extension ImageBatchTasks on TaskQueueService {
+
+class ImageBatchExecutor {
+  ImageBatchExecutor(
+    this.context, {
+    required this.snapshot,
+    required this.isRunning,
+    required this.onFinished,
+    required this.onCheckpointError,
+    this.batchSessionFactory,
+    this.batchPayloadBuilder,
+  });
+  final TaskExecutionContext context;
+  final List<TaskItem> Function() snapshot;
+  final bool Function(String) isRunning;
+  final void Function(TaskItem) onFinished;
+  final void Function(Object, String) onCheckpointError;
+  Timer? _batchTimer;
+  Future<void> _batchSerial = Future.value();
+  final Map<String, Future<void>> _batchRefreshes = {};
+  final Set<String> _batchCancels = {};
+  DateTime? _lastBatchSubmit;
+  final Future<ImageBatchSession> Function(TaskItem)? batchSessionFactory;
+  final Future<Map<String, dynamic>> Function(TaskItem)? batchPayloadBuilder;
+
+  void dispose() => _batchTimer?.cancel();
   Future<ImageBatchSession> _batchSession(TaskItem task) =>
       batchSessionFactory?.call(task) ??
-      _llm.imageBatchSession(task.modelDbId ?? task.modelId, snapshot: task.batchState);
+      context.llm.imageBatchSession(task.modelDbId ?? task.modelId, snapshot: task.batchState);
 
-  Future<void> _prepareBatchTask(TaskItem task) async {
+  Future<void> prepare(TaskItem task) async {
     final session = batchSessionFactory != null
         ? await batchSessionFactory!(task)
-        : await _llm.imageBatchSession(task.modelDbId ?? task.modelId);
+        : await context.llm.imageBatchSession(task.modelDbId ?? task.modelId);
     final payload = batchPayloadBuilder != null
         ? await batchPayloadBuilder!(task)
-        : await _llm.prepareImageBatch(task.modelDbId ?? task.modelId, [
+        : await context.llm.prepareImageBatch(task.modelDbId ?? task.modelId, [
             LLMMessage(
               role: LLMRole.user,
               content: task.generationOptions['prompt'] ?? '',
               attachments: await Future.wait(
-                task.generationImagePaths.map((p) => _buildReferenceAttachment(task, p)),
+                task.generationImagePaths.map((p) => context.buildReferenceAttachment(task, p)),
               ),
             ),
           ], task.parameters);
-    final output = await _getEffectiveOutputDir(task);
+    final output = await context.outputDirectory(task);
     // Frozen input survives edits/deletion of the user's source files.
     final directory = Directory(p.join(output, '.joycai-batch', task.id));
     await directory.create(recursive: true);
@@ -30,7 +68,7 @@ extension ImageBatchTasks on TaskQueueService {
     await input.writeAsString(jsonEncode(payload), flush: true);
     task.batchState = {
       ...session.snapshot,
-      'intent': _uuid.v4(),
+      'intent': const Uuid().v4(),
       'customId': task.id,
       'inputPath': input.path,
       'outputDir': output,
@@ -42,7 +80,7 @@ extension ImageBatchTasks on TaskQueueService {
     };
   }
 
-  Future<void> _submitBatchTask(TaskItem task) async {
+  Future<void> submit(TaskItem task) async {
     final state = task.batchState!;
     final session = await _batchSession(task);
     // A bounded creation rate even when local concurrency is very high.
@@ -53,28 +91,28 @@ extension ImageBatchTasks on TaskQueueService {
     if (last != null && last.isAfter(DateTime.now())) {
       await Future<void>.delayed(last.difference(DateTime.now()));
     }
-    if (_disposed || state['cancelRequested'] == true) {
-      if (!_disposed) await _finishBatch(task, TaskStatus.cancelled);
+    if (context.isDisposed() || state['cancelRequested'] == true) {
+      if (!context.isDisposed()) await _finishBatch(task, TaskStatus.cancelled);
       return;
     }
     final payload = Map<String, dynamic>.from(
       jsonDecode(await File(state['inputPath'] as String).readAsString()) as Map,
     );
     state['phase'] = 'uploading';
-    await _db.saveTask(task);
+    await context.database.saveTask(task);
     state['inputFileId'] = await session.upload(state['customId'] as String, payload);
     state['phase'] = 'uploaded';
-    await _db.saveTask(task);
-    if (_disposed) return;
+    await context.database.saveTask(task);
+    if (context.isDisposed()) return;
     if (state['cancelRequested'] == true) {
       await _finishBatch(task, TaskStatus.cancelled);
       return;
     }
     state['phase'] = 'submitting';
     state['submittedAt'] = DateTime.now().toUtc().toIso8601String();
-    await _db.saveTask(task);
-    if (_disposed || state['cancelRequested'] == true) {
-      if (!_disposed) await _finishBatch(task, TaskStatus.cancelled);
+    await context.database.saveTask(task);
+    if (context.isDisposed() || state['cancelRequested'] == true) {
+      if (!context.isDisposed()) await _finishBatch(task, TaskStatus.cancelled);
       return;
     }
     // No catch/retry here. Ambiguous create is recovered through reconcile.
@@ -86,7 +124,7 @@ extension ImageBatchTasks on TaskQueueService {
     _applyBatchRemote(task, remote);
     task.status = TaskStatus.awaitingRemote;
     state['nextPollAt'] = DateTime.now().add(const Duration(seconds: 30)).toUtc().toIso8601String();
-    await _db.saveTask(task);
+    await context.database.saveTask(task);
   }
 
   void _applyBatchRemote(TaskItem task, Map<String, dynamic> remote) {
@@ -107,27 +145,27 @@ extension ImageBatchTasks on TaskQueueService {
 
   Future<void> refreshBatchTask(String id) {
     if (_batchRefreshes[id] case final Future<void> existing) return existing;
-    final task = _queue.where((t) => t.id == id).firstOrNull;
-    if (_disposed || task == null || !task.canRefresh || _taskRuns.containsKey(id)) {
+    final task = snapshot().where((t) => t.id == id).firstOrNull;
+    if (context.isDisposed() || task == null || !task.canRefresh || isRunning(id)) {
       return Future.value();
     }
     // Put the future into the map before the async work can notify listeners.
     final future = _batchSerial.then((_) async {
-      if (!_disposed && task.canRefresh) await _refreshBatch(task);
+      if (!context.isDisposed() && task.canRefresh) await _refreshBatch(task);
     });
     _batchSerial = future.catchError((Object error) {
-      onLogAdded?.call('Batch checkpoint failed: $error', level: 'ERROR', taskId: task.id);
+      onCheckpointError(error, task.id);
     });
     _batchRefreshes[id] = future;
-    _notify();
+    context.notify();
     return future.whenComplete(() {
       _batchRefreshes.remove(id);
-      _notify();
-      _scheduleBatchPoll();
+      context.notify();
+      schedulePoll();
     });
   }
 
-  Future<void> _waitForBatchRefresh(String id) async {
+  Future<void> waitForRefresh(String id) async {
     try {
       await _batchRefreshes[id];
     } catch (_) {
@@ -136,17 +174,17 @@ extension ImageBatchTasks on TaskQueueService {
   }
 
   Future<void> refreshBatchTasks() async {
-    for (final task in List.of(_queue)) {
-      if (_disposed) return;
+    for (final task in List.of(snapshot())) {
+      if (context.isDisposed()) return;
       if (task.canRefresh) await refreshBatchTask(task.id);
     }
   }
 
-  void _scheduleBatchPoll() {
+  void schedulePoll() {
     _batchTimer?.cancel();
-    if (_disposed) return;
+    if (context.isDisposed()) return;
     DateTime? next;
-    for (final task in _queue) {
+    for (final task in snapshot()) {
       if (!task.canRefresh || task.batchState?['paused'] == true || isBatchRefreshing(task.id)) {
         continue;
       }
@@ -157,15 +195,15 @@ extension ImageBatchTasks on TaskQueueService {
     if (next == null) return;
     final delay = next.difference(DateTime.now());
     _batchTimer = Timer(delay.isNegative ? Duration.zero : delay, () async {
-      for (final task in List.of(_queue)) {
-        if (_disposed) return;
+      for (final task in List.of(snapshot())) {
+        if (context.isDisposed()) return;
         final state = task.batchState;
         final due = DateTime.tryParse(state?['nextPollAt'] as String? ?? '') ?? DateTime.now();
         if (task.canRefresh && state?['paused'] != true && !due.isAfter(DateTime.now())) {
           await refreshBatchTask(task.id);
         }
       }
-      _scheduleBatchPoll();
+      schedulePoll();
     });
   }
 
@@ -192,23 +230,23 @@ extension ImageBatchTasks on TaskQueueService {
           // Before create, it is safe to resume upload/submission (an orphan
           // input file is not an image generation).
           task.status = TaskStatus.processing;
-          await _submitBatchTask(task);
+          await submit(task);
           return;
         }
       }
-      if (_disposed) return;
+      if (context.isDisposed()) return;
       if (state['cancelRequested'] == true && state['cancelSent'] != true) {
         await session.cancel(state['batchId'] as String);
         state['cancelSent'] = true;
-        await _db.saveTask(task);
+        await context.database.saveTask(task);
       }
       final remote = await session.inspect(state['batchId'] as String);
       _applyBatchRemote(task, remote);
-      await _db.saveTask(task); // retain result file IDs before any download
+      await context.database.saveTask(task); // retain result file IDs before any download
       final status = state['remoteStatus'];
       if (const ['completed', 'failed', 'expired', 'cancelled'].contains(status)) {
         state['phase'] = 'retrieving';
-        await _db.saveTask(task);
+        await context.database.saveTask(task);
         Map<String, dynamic>? line;
         for (final key in ['output_file_id', 'error_file_id']) {
           if (state[key] is String) {
@@ -219,21 +257,28 @@ extension ImageBatchTasks on TaskQueueService {
         if (response is Map && response['status_code'] == 200 && response['body'] is Map) {
           final body = Map<String, dynamic>.from(response['body'] as Map);
           state['usageBody'] = {if (body['usage'] != null) 'usage': body['usage']};
-          await _db.saveTask(task);
+          await context.database.saveTask(task);
           Object? settlementError;
           if (state['usageSettled'] != true) {
             try {
-              await ImageBatchSession.settle(_db, task.id, task.modelDbId, state, body);
+              await ImageBatchSession.settle(
+                context.database,
+                task.id,
+                task.modelDbId,
+                state,
+                body,
+              );
               state['usageSettled'] = true;
-              await _db.saveTask(task);
+              await context.database.saveTask(task);
             } catch (error) {
               settlementError = error;
             }
           }
           if (task.resultPaths.isEmpty) {
             if ((Platform.isMacOS || Platform.isIOS) &&
-                state['outputDir'] == await _db.getSetting('legacy_result_cache_directory')) {
-              state['outputDir'] = (await _media.resultsDirectory()).path;
+                state['outputDir'] ==
+                    await context.database.getSetting('legacy_result_cache_directory')) {
+              state['outputDir'] = (await context.media.resultsDirectory()).path;
             }
             final result = await session.decodeResult(body, state['inputs'] as int? ?? 0);
             if (result.generatedImages.length != 1) {
@@ -244,7 +289,7 @@ extension ImageBatchTasks on TaskQueueService {
                 state['outputDir'] as String,
                 'batch_${task.id}_$i${imageExtensionFromBytes(bytes)}',
               );
-              final file = await _media.saveResult(
+              final file = await context.media.saveResult(
                 bytes,
                 preferredPath,
                 allowFallback: Platform.isMacOS || Platform.isIOS,
@@ -255,14 +300,14 @@ extension ImageBatchTasks on TaskQueueService {
                 );
               }
               task.resultPaths = [...task.resultPaths, file.path];
-              await _db.saveTask(task);
-              _emit(task.id, TaskEventType.imageResult, file.path);
-              onTaskCompleted?.call(file);
+              await context.database.saveTask(task);
+              context.emit(task.id, TaskEventType.imageResult, file.path);
+              context.onFile(file);
               await saveGenerationResultText(task, file.path);
             }
           }
           state['phase'] = 'settling';
-          await _db.saveTask(task);
+          await context.database.saveTask(task);
           if (settlementError != null) throw settlementError;
           await _finishBatch(task, TaskStatus.completed);
         } else {
@@ -311,22 +356,22 @@ extension ImageBatchTasks on TaskQueueService {
       final notBefore = DateTime.tryParse(state['notBefore'] as String? ?? '');
       if (notBefore != null && notBefore.isAfter(next)) next = notBefore;
       state['nextPollAt'] = next.toUtc().toIso8601String();
-      await _db.saveTask(task);
-      _notify();
+      await context.database.saveTask(task);
+      context.notify();
     }
   }
 
-  Future<void> _cancelBatchTask(TaskItem task) async {
+  Future<void> cancel(TaskItem task) async {
     if (task.isTerminal || !_batchCancels.add(task.id)) return;
     try {
       if (task.status == TaskStatus.pending) {
         await _finishBatch(task, TaskStatus.cancelled);
       } else {
         task.batchState?['cancelRequested'] = true;
-        await _db.saveTask(task);
+        await context.database.saveTask(task);
         if (task.canRefresh) await refreshBatchTask(task.id);
       }
-      _notify();
+      context.notify();
     } finally {
       _batchCancels.remove(task.id);
     }
@@ -338,15 +383,15 @@ extension ImageBatchTasks on TaskQueueService {
     task.status = status;
     task.endTime = DateTime.now();
     try {
-      await _db.saveTask(task);
+      await context.database.saveTask(task);
     } catch (_) {
       task.batchState?['settled'] = false;
       task.status = TaskStatus.awaitingRemote;
       task.endTime = null;
       rethrow;
     }
-    _emit(task.id, TaskEventType.statusChanged, status);
-    if (!_disposed && !_taskRuns.containsKey(task.id)) onTaskFinished?.call(task);
-    _notify();
+    context.emit(task.id, TaskEventType.statusChanged, status);
+    if (!context.isDisposed() && !isRunning(task.id)) onFinished(task);
+    context.notify();
   }
 }

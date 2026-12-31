@@ -1,4 +1,8 @@
-part of 'llm_service.dart';
+import 'dart:async';
+
+import 'llm_debug_logger.dart';
+import 'llm_dispatcher.dart';
+import 'llm_types.dart';
 
 /// How long the *first* chunk may take.
 ///
@@ -14,6 +18,33 @@ const Duration _firstChunkGap = Duration(seconds: 180);
 /// How long any subsequent chunk may take.
 const Duration _idleGap = Duration(seconds: 120);
 
+Stream<LLMResponseChunk> guardResponseStream(
+  Stream<LLMResponseChunk> stream, {
+  required LLMDispatcher dispatcher,
+  required LLMModelConfig config,
+  required Map<String, dynamic>? options,
+  required void Function() onSlowResponse,
+}) {
+  final imageGap = dispatcher.imageStreamChunkGap(config, options: options);
+  final singleShot = dispatcher.streamIsSingleShot(config);
+  final softDeadline = dispatcher.keepsLateImageResults(config);
+  final deadline =
+      imageGap ?? (singleShot ? dispatcher.generateTimeout(config, options: options) : null);
+  // A single-shot generation cannot produce a chunk before it finishes.
+  // Keep at least the chat liveness window unless a soft image warning
+  // was explicitly configured to arrive earlier.
+  final first = deadline != null && (softDeadline || deadline > _firstChunkGap)
+      ? deadline
+      : _firstChunkGap;
+  return guardStreamGaps(
+    stream,
+    first: first,
+    subsequent: imageGap ?? _idleGap,
+    firstIsDeadline: singleShot || imageGap != null,
+    onSlowResponse: softDeadline ? onSlowResponse : null,
+  );
+}
+
 /// [stream] with an idle guard that is generous about the first chunk.
 ///
 /// Written over a [StreamIterator] rather than with `Stream.timeout`, which
@@ -25,7 +56,7 @@ const Duration _idleGap = Duration(seconds: 120);
 /// [firstIsDeadline] is for a route [LLMDispatcher.streamIsSingleShot]
 /// calls out: there the first gap *is* the generation's deadline, so it
 /// expiring throws [LLMDeadlineExceeded] — never retried — instead of the
-/// plain [TimeoutException] that [LLMService.isRetryable] reads as a dead connection.
+/// plain [TimeoutException] that the retry policy reads as a dead connection.
 /// The old spelling let a slow single-shot image generation time out and
 /// be re-sent while upstream was still drawing (and billing) the first.
 ///
@@ -35,21 +66,7 @@ const Duration _idleGap = Duration(seconds: 120);
 ///
 /// [subsequent] replaces [_idleGap] on a route whose chunks are whole
 /// generations ([LLMDispatcher.imageStreamChunkGap]).
-Stream<LLMResponseChunk> _idleGuarded(
-  Stream<LLMResponseChunk> stream, {
-  Duration? first,
-  Duration? subsequent,
-  bool firstIsDeadline = false,
-  void Function()? onSlowResponse,
-}) => _guard(
-  stream,
-  first: first ?? _firstChunkGap,
-  subsequent: subsequent ?? _idleGap,
-  firstIsDeadline: firstIsDeadline,
-  onSlowResponse: onSlowResponse,
-);
-
-Stream<T> _guard<T>(
+Stream<T> guardStreamGaps<T>(
   Stream<T> stream, {
   required Duration first,
   required Duration subsequent,
@@ -84,5 +101,19 @@ Stream<T> _guard<T>(
     }
   } finally {
     await iterator.cancel();
+  }
+}
+
+void logSlowImageResponse(
+  LLMLogCorrelation? correlation,
+  void Function(String, {String level}) log,
+) {
+  const message =
+      'GPT Image response is taking longer than the configured timeout. '
+      'Still waiting on the original request; late images will be saved. '
+      'Cancel the task to stop waiting. Nothing was resubmitted.';
+  log(message, level: 'WARN');
+  for (final file in correlation?.opened ?? <LLMDebugLog>[]) {
+    unawaited(LLMDebugLogger.appendLine(file, 'Slow response: $message'));
   }
 }

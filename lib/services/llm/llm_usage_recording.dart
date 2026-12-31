@@ -170,8 +170,3 @@ extension _UsageRecording on LLMService {
     return LLMUsagePolicy.asTokenCount(raw).clamp(0, promptTokens);
   }
 }
-
-String _missingUsageWarning(LLMModelConfig config) =>
-    'The provider reported no token usage for ${config.modelId} on a '
-    'token-billed channel; this request is recorded as 0 tokens although '
-    'it was probably billed; accounting is incomplete.';
