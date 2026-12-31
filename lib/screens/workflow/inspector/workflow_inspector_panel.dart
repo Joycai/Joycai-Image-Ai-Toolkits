@@ -149,9 +149,9 @@ class _NodeInspectorState extends State<_NodeInspector> {
     _processSubjectsCtrl = TextEditingController(text: widget.node.processSubjects.join('\n'));
     _processCorrectionCtrl = TextEditingController(text: widget.node.processCorrection);
     final runState = widget.workflowState.activeRun?.stateOf(widget.node.id);
-    final override = widget.node.manualPromptOverride;
-    final initialDraft = override.isNotEmpty
-        ? override
+    final hasExplicitOverride = widget.node.config.containsKey('manualPromptOverride');
+    final initialDraft = hasExplicitOverride
+        ? widget.node.manualPromptOverride
         : (runState?.pausedPromptDraft ?? runState?.artifact?.text ?? '');
     _lastSyncedDraft = initialDraft;
     _reviewDraftCtrl = TextEditingController(text: initialDraft);
