@@ -7,8 +7,9 @@ around a multi-vendor LLM layer, for artists and designers working with AI media
 
 ## Codex workflow
 
-This file is the canonical repository guidance. Project skills are discovered from
-`.agents/skills/`; use `joycai-ui-design`, `joycai-l10n`, `joycai-add-task-type`,
+This file is the canonical repository guidance. Project skills are installed locally
+in `.agents/skills/` following [the installation guide](docs/skills.md).
+Use `joycai-ui-design`, `joycai-l10n`, `joycai-add-task-type`,
 `joycai-add-llm-provider`, `bump-version`, or `update-build-count` for their
 respective workflows. The Dart/Flutter skills in the same directory are reusable
 guidance; this repository's architecture rules and verification gates apply to them.

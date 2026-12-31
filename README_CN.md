@@ -115,6 +115,8 @@ Joycai Image AI Toolkits 是一个功能强大的跨平台桌面与移动应用�
 
 ## 开发
 
+使用 Codex 协作开发时，可按需安装[项目技能（清单与安装命令）](docs/skills.md)。
+
 代码变更后运行仓库的三项检查：
 
 ```bash
