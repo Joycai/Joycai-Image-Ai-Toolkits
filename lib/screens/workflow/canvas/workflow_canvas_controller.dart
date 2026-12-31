@@ -18,10 +18,11 @@ class WorkflowNodeMetrics {
   static double bodyHeightFor(WorkflowNodeType type) => switch (type) {
     WorkflowNodeType.imageInput => 114,
     WorkflowNodeType.textInput => 82,
+    WorkflowNodeType.promptMerge => 88,
     WorkflowNodeType.imageMux => 94,
-    WorkflowNodeType.llmPrompt => 118,
-    WorkflowNodeType.imageGenerate => 110,
-    WorkflowNodeType.imageProcess => 114,
+    WorkflowNodeType.llmPrompt => 124,
+    WorkflowNodeType.imageGenerate => 124,
+    WorkflowNodeType.imageProcess => 126,
     WorkflowNodeType.outputPreview => 110,
   };
 

@@ -4,6 +4,7 @@ library;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:joycai_image_ai_toolkits/core/constants.dart';
 import 'package:joycai_image_ai_toolkits/models/workflow/workflow_batch.dart';
+import 'package:joycai_image_ai_toolkits/models/workflow/workflow_port.dart';
 import 'package:joycai_image_ai_toolkits/models/workflow/workflow_run.dart';
 import 'package:joycai_image_ai_toolkits/services/db/database_service.dart';
 import 'package:joycai_image_ai_toolkits/services/workflow/workflow_templates.dart';
@@ -16,7 +17,37 @@ import 'harness/suite.dart';
 
 void main() {
   late FixtureEnv env;
-  setUpScreenSuite((FixtureEnv e) => env = e);
+  String? seededWorkflowId;
+  setUpScreenSuite((FixtureEnv e) {
+    env = e;
+    seededWorkflowId = AppState().workflowState.activeWorkflow?.id;
+  });
+
+  Future<void> resetToSeededWorkflow() async {
+    final db = DatabaseService();
+    final state = AppState().workflowState;
+    final all = await db.getWorkflows();
+    for (final wf in all) {
+      if (wf.id != seededWorkflowId) {
+        await db.deleteWorkflow(wf.id);
+      } else {
+        for (final run in await db.getWorkflowRuns(wf.id, limit: 50)) {
+          await db.deleteWorkflowRun(run.runId);
+        }
+      }
+    }
+    await state.load(models: AppState().allModels, channels: AppState().allChannels);
+    if (state.activeWorkflow?.id == seededWorkflowId) {
+      final doc = state.activeWorkflow!;
+      final restored = doc.copyWith(
+        name: 'Cosplay 双图合成',
+        nodes: [for (final n in doc.nodes) n.copyWith(enabled: true)],
+        batchConfig: WorkflowBatchConfig(),
+      );
+      await db.updateWorkflow(restored);
+      await state.load(models: AppState().allModels, channels: AppState().allChannels);
+    }
+  }
 
   shootMatrix(() => env, const <AppScreen>[AppScreen.workflow]);
 
@@ -94,6 +125,7 @@ void main() {
       accent: AppConstants.presetThemes[AppConstants.defaultThemeAccentKey],
       suffix: 'pausedForReview',
       before: (_) async {
+        await resetToSeededWorkflow();
         final state = AppState().workflowState;
         final doc = state.activeWorkflow;
         if (doc == null) return;
@@ -173,6 +205,7 @@ void main() {
       accent: AppConstants.presetThemes[AppConstants.defaultThemeAccentKey],
       suffix: 'batchPanel',
       before: (_) async {
+        await resetToSeededWorkflow();
         final state = AppState().workflowState;
         final doc = state.activeWorkflow;
         if (doc == null) return;
@@ -207,6 +240,7 @@ void main() {
       accent: AppConstants.presetThemes[AppConstants.defaultThemeAccentKey],
       suffix: 'galleryPicker',
       before: (_) async {
+        await resetToSeededWorkflow();
         AppState().workflowState.selectNode('n_img_1');
       },
       after: (tester) async {
@@ -236,6 +270,7 @@ void main() {
       accent: AppConstants.presetThemes[AppConstants.defaultThemeAccentKey],
       suffix: 'galleryPicker',
       before: (_) async {
+        await resetToSeededWorkflow();
         AppState().workflowState.selectNode('n_img_1');
       },
       after: (tester) async {
@@ -264,6 +299,10 @@ void main() {
       brightness: Brightness.light,
       accent: AppConstants.presetThemes[AppConstants.defaultThemeAccentKey],
       suffix: 'galleryPickerMobile',
+      before: (_) async {
+        await resetToSeededWorkflow();
+        AppState().workflowState.updateNodeConfig('n_img_1', {'imagePath': ''});
+      },
       after: (tester) async {
         await runAsyncRethrowing(tester, () async {
           await tester.tap(find.text('从画廊选择').first);
@@ -277,6 +316,76 @@ void main() {
           await Future<void>.delayed(const Duration(milliseconds: 120));
           await tester.pump();
         });
+      },
+    );
+  });
+
+  testWidgets('workflow · enhancements (toggle, merge, groups) @ desktop light', (
+    WidgetTester tester,
+  ) async {
+    await shoot(
+      tester,
+      env: env,
+      screen: AppScreen.workflow,
+      size: kShotSizes.last,
+      brightness: Brightness.light,
+      accent: AppConstants.presetThemes[AppConstants.defaultThemeAccentKey],
+      suffix: 'enhancements',
+      before: (_) async {
+        await resetToSeededWorkflow();
+        final state = AppState().workflowState;
+        state.setNodeEnabled('n_llm', false);
+        final merge = state.addNode(
+          WorkflowNodeType.promptMerge,
+          title: '提示词合并',
+          x: 368,
+          y: 230,
+          config: const {'separatorMode': 'comma', 'inlinePromptA': '柔光棚拍', 'inlinePromptB': '电影感'},
+        );
+        if (merge != null) state.selectNode(merge.id);
+      },
+    );
+  });
+
+  testWidgets('workflow · enhancements (toggle, merge, groups) @ desktop dark', (
+    WidgetTester tester,
+  ) async {
+    await shoot(
+      tester,
+      env: env,
+      screen: AppScreen.workflow,
+      size: kShotSizes.last,
+      brightness: Brightness.dark,
+      accent: AppConstants.presetThemes[AppConstants.defaultThemeAccentKey],
+      suffix: 'enhancements',
+      before: (_) async {
+        await resetToSeededWorkflow();
+        final state = AppState().workflowState;
+        state.setNodeEnabled('n_llm', false);
+        final merge = state.addNode(
+          WorkflowNodeType.promptMerge,
+          title: '提示词合并',
+          x: 368,
+          y: 230,
+          config: const {'separatorMode': 'comma', 'inlinePromptA': '柔光棚拍', 'inlinePromptB': '电影感'},
+        );
+        if (merge != null) state.selectNode(merge.id);
+      },
+    );
+  });
+
+  testWidgets('workflow · enhancements mobile @ mobile light', (WidgetTester tester) async {
+    await shoot(
+      tester,
+      env: env,
+      screen: AppScreen.workflow,
+      size: kShotSizes.first,
+      brightness: Brightness.light,
+      accent: AppConstants.presetThemes[AppConstants.defaultThemeAccentKey],
+      suffix: 'enhancementsMobile',
+      before: (_) async {
+        await resetToSeededWorkflow();
+        AppState().workflowState.setNodeEnabled('n_img_1', false);
       },
     );
   });

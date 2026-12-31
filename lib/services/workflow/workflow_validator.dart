@@ -10,6 +10,7 @@ import '../llm/model_routes.dart';
 
 enum WorkflowValidationCode {
   emptyWorkflow,
+  allNodesDisabled,
   duplicateNodeId,
   cycleDetected,
   danglingEdge,
@@ -45,13 +46,16 @@ class WorkflowValidationResult {
     List<WorkflowValidationIssue> issues = const [],
     List<List<String>> waves = const [],
     List<String> topologicalOrder = const [],
+    Set<String> skippedNodeIds = const {},
   }) : issues = List.unmodifiable(issues),
        waves = List.unmodifiable(waves.map(List<String>.unmodifiable)),
-       topologicalOrder = List.unmodifiable(topologicalOrder);
+       topologicalOrder = List.unmodifiable(topologicalOrder),
+       skippedNodeIds = Set.unmodifiable(skippedNodeIds);
 
   final List<WorkflowValidationIssue> issues;
   final List<List<String>> waves;
   final List<String> topologicalOrder;
+  final Set<String> skippedNodeIds;
 
   bool get isValid => !issues.any((i) => i.isError);
 
@@ -256,8 +260,19 @@ class WorkflowValidator {
       }
     }
 
+    // Compute disabled / downstream-skipped nodes before per-node checks.
+    final skippedNodeIds = computeSkippedNodeIds(doc, topologicalOrder: topoOrder);
+    if (doc.nodes.isNotEmpty && skippedNodeIds.length == nodeById.length) {
+      issues.add(const WorkflowValidationIssue(code: WorkflowValidationCode.allNodesDisabled));
+    }
+
+    bool hasActiveEdge(String nodeId, String portId) => doc
+        .incomingEdges(nodeId, portId: portId)
+        .any((e) => !skippedNodeIds.contains(e.sourceNodeId));
+
     // Per-node required inputs & optional model route check.
     for (final node in doc.nodes) {
+      if (skippedNodeIds.contains(node.id)) continue;
       switch (node.type) {
         case WorkflowNodeType.imageInput:
           if (node.imagePath.trim().isEmpty) {
@@ -279,8 +294,20 @@ class WorkflowValidator {
               ),
             );
           }
+        case WorkflowNodeType.promptMerge:
+          final hasA = hasActiveEdge(node.id, 'promptA') || node.inlinePromptA.trim().isNotEmpty;
+          final hasB = hasActiveEdge(node.id, 'promptB') || node.inlinePromptB.trim().isNotEmpty;
+          if (!hasA && !hasB) {
+            issues.add(
+              WorkflowValidationIssue(
+                code: WorkflowValidationCode.missingRequiredPort,
+                nodeId: node.id,
+                portId: 'promptA',
+              ),
+            );
+          }
         case WorkflowNodeType.imageMux:
-          final hasImagesEdge = doc.incomingEdges(node.id, portId: 'images').isNotEmpty;
+          final hasImagesEdge = hasActiveEdge(node.id, 'images');
           if (!hasImagesEdge) {
             issues.add(
               WorkflowValidationIssue(
@@ -291,7 +318,7 @@ class WorkflowValidator {
             );
           }
         case WorkflowNodeType.llmPrompt:
-          final hasInstructionEdge = doc.incomingEdges(node.id, portId: 'instruction').isNotEmpty;
+          final hasInstructionEdge = hasActiveEdge(node.id, 'instruction');
           if (!hasInstructionEdge && node.inlineInstruction.trim().isEmpty) {
             issues.add(
               WorkflowValidationIssue(
@@ -309,8 +336,8 @@ class WorkflowValidator {
             generationProfiles: generationProfiles,
           );
         case WorkflowNodeType.imageGenerate:
-          final hasPromptEdge = doc.incomingEdges(node.id, portId: 'prompt').isNotEmpty;
-          final hasRefEdge = doc.incomingEdges(node.id, portId: 'references').isNotEmpty;
+          final hasPromptEdge = hasActiveEdge(node.id, 'prompt');
+          final hasRefEdge = hasActiveEdge(node.id, 'references');
           if (!hasPromptEdge && node.inlinePrompt.trim().isEmpty && !hasRefEdge) {
             issues.add(
               WorkflowValidationIssue(
@@ -328,7 +355,7 @@ class WorkflowValidator {
             generationProfiles: generationProfiles,
           );
         case WorkflowNodeType.imageProcess:
-          final hasImageEdge = doc.incomingEdges(node.id, portId: 'image').isNotEmpty;
+          final hasImageEdge = hasActiveEdge(node.id, 'image');
           if (!hasImageEdge) {
             issues.add(
               WorkflowValidationIssue(
@@ -345,7 +372,7 @@ class WorkflowValidator {
             issues,
             generationProfiles: generationProfiles,
           );
-          final hasInstructionEdge = doc.incomingEdges(node.id, portId: 'instruction').isNotEmpty;
+          final hasInstructionEdge = hasActiveEdge(node.id, 'instruction');
           if (!hasInstructionEdge) {
             final op = node.processOperation;
             final subjects = node.processSubjects;
@@ -387,7 +414,7 @@ class WorkflowValidator {
             }
           }
         case WorkflowNodeType.outputPreview:
-          final hasImagesEdge = doc.incomingEdges(node.id, portId: 'images').isNotEmpty;
+          final hasImagesEdge = hasActiveEdge(node.id, 'images');
           if (!hasImagesEdge) {
             issues.add(
               WorkflowValidationIssue(
@@ -400,7 +427,12 @@ class WorkflowValidator {
       }
     }
 
-    return WorkflowValidationResult(issues: issues, waves: waves, topologicalOrder: topoOrder);
+    return WorkflowValidationResult(
+      issues: issues,
+      waves: waves,
+      topologicalOrder: topoOrder,
+      skippedNodeIds: skippedNodeIds,
+    );
   }
 
   static void _validateModelBinding(
@@ -499,6 +531,39 @@ class WorkflowValidator {
       }
     }
     return false;
+  }
+
+  /// Computes nodes that will be skipped because they are disabled or depend on
+  /// disabled upstream nodes.
+  ///
+  /// For multi-branch `outputPreview` sinks, the sink remains active as long as
+  /// at least one incoming branch is active, and is skipped only when every
+  /// incoming branch is skipped.
+  static Set<String> computeSkippedNodeIds(WorkflowDocument doc, {List<String>? topologicalOrder}) {
+    if (doc.nodes.isEmpty) return const {};
+    final nodeById = <String, WorkflowNode>{for (final n in doc.nodes) n.id: n};
+    final skipped = <String>{
+      for (final node in nodeById.values)
+        if (!node.enabled) node.id,
+    };
+
+    var changed = true;
+    while (changed) {
+      changed = false;
+      for (final node in nodeById.values) {
+        if (skipped.contains(node.id)) continue;
+        final incoming = doc.incomingEdges(node.id);
+        if (incoming.isEmpty) continue;
+        final shouldSkip = node.type == WorkflowNodeType.outputPreview
+            ? incoming.every((e) => skipped.contains(e.sourceNodeId))
+            : incoming.any((e) => skipped.contains(e.sourceNodeId));
+        if (shouldSkip && skipped.add(node.id)) {
+          changed = true;
+        }
+      }
+    }
+
+    return Set<String>.unmodifiable(skipped);
   }
 
   /// All nodes reachable from [startNodeId], inclusive.

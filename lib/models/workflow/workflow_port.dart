@@ -9,12 +9,16 @@ enum WorkflowPortDirection { input, output }
 enum WorkflowNodeType {
   imageInput,
   textInput,
+  promptMerge,
   imageMux,
   llmPrompt,
   imageGenerate,
   imageProcess,
   outputPreview,
 }
+
+/// Separator presets for [WorkflowNodeType.promptMerge].
+enum WorkflowPromptMergeSeparator { doubleNewline, newline, comma, space, custom }
 
 /// Supported high-level AI image processing operations for [WorkflowNodeType.imageProcess].
 enum WorkflowImageProcessOperation { cutout, upscale, segment, layers }
@@ -46,6 +50,20 @@ bool isWorkflowPortCompatible(WorkflowPortType source, WorkflowPortType target) 
 const Map<WorkflowNodeType, List<WorkflowPortSpec>> _nodeInputSpecs = {
   WorkflowNodeType.imageInput: <WorkflowPortSpec>[],
   WorkflowNodeType.textInput: <WorkflowPortSpec>[],
+  WorkflowNodeType.promptMerge: <WorkflowPortSpec>[
+    WorkflowPortSpec(
+      id: 'promptA',
+      type: WorkflowPortType.text,
+      direction: WorkflowPortDirection.input,
+      required: false,
+    ),
+    WorkflowPortSpec(
+      id: 'promptB',
+      type: WorkflowPortType.text,
+      direction: WorkflowPortDirection.input,
+      required: false,
+    ),
+  ],
   WorkflowNodeType.imageMux: <WorkflowPortSpec>[
     WorkflowPortSpec(
       id: 'images',
@@ -121,6 +139,13 @@ const Map<WorkflowNodeType, List<WorkflowPortSpec>> _nodeOutputSpecs = {
   WorkflowNodeType.textInput: <WorkflowPortSpec>[
     WorkflowPortSpec(
       id: 'output',
+      type: WorkflowPortType.text,
+      direction: WorkflowPortDirection.output,
+    ),
+  ],
+  WorkflowNodeType.promptMerge: <WorkflowPortSpec>[
+    WorkflowPortSpec(
+      id: 'prompt',
       type: WorkflowPortType.text,
       direction: WorkflowPortDirection.output,
     ),

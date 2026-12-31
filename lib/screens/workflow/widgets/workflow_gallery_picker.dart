@@ -220,7 +220,7 @@ class _WorkflowGalleryPickerContentState extends State<_WorkflowGalleryPickerCon
       _source = _PickerSource.results;
     } else if (firstInitial != null && workspace.any((img) => img.path == firstInitial)) {
       _source = _PickerSource.workspace;
-    } else if (sources.isNotEmpty || firstInitial != null) {
+    } else if (sources.isNotEmpty) {
       _source = _PickerSource.sources;
     } else if (results.isNotEmpty) {
       _source = _PickerSource.results;
@@ -285,11 +285,17 @@ class _WorkflowGalleryPickerContentState extends State<_WorkflowGalleryPickerCon
 
   Future<void> _pickFromDisk() async {
     try {
-      final files = await FilePicker.pickFiles(type: FileType.image);
-      final paths = [
-        for (final file in files)
-          if (file.path != null && file.path!.isNotEmpty) file.path!,
-      ];
+      final List<String> paths;
+      if (widget.multiSelect) {
+        final files = await FilePicker.pickFiles(type: FileType.image);
+        paths = [
+          for (final file in files)
+            if (file.path != null && file.path!.isNotEmpty) file.path!,
+        ];
+      } else {
+        final file = await FilePicker.pickFile(type: FileType.image);
+        paths = [if (file?.path != null && file!.path!.isNotEmpty) file.path!];
+      }
       if (paths.isEmpty || !mounted) return;
       _popWith(widget.multiSelect ? paths : [paths.first]);
     } catch (error) {

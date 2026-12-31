@@ -21,6 +21,7 @@ import 'workflow_port_badge.dart';
 IconData workflowNodeIcon(WorkflowNodeType type) => switch (type) {
   WorkflowNodeType.imageInput => Icons.add_photo_alternate_outlined,
   WorkflowNodeType.textInput => Icons.short_text_rounded,
+  WorkflowNodeType.promptMerge => Icons.merge_type_rounded,
   WorkflowNodeType.imageMux => Icons.photo_library_outlined,
   WorkflowNodeType.llmPrompt => Icons.auto_awesome_outlined,
   WorkflowNodeType.imageGenerate => Icons.image_outlined,
@@ -31,11 +32,23 @@ IconData workflowNodeIcon(WorkflowNodeType type) => switch (type) {
 String workflowNodeTypeLabel(AppLocalizations l10n, WorkflowNodeType type) => switch (type) {
   WorkflowNodeType.imageInput => l10n.workflowNodeImageInput,
   WorkflowNodeType.textInput => l10n.workflowNodeTextInput,
+  WorkflowNodeType.promptMerge => l10n.workflowNodePromptMerge,
   WorkflowNodeType.imageMux => l10n.workflowNodeImageMux,
   WorkflowNodeType.llmPrompt => l10n.workflowNodeLlmPrompt,
   WorkflowNodeType.imageGenerate => l10n.workflowNodeImageGenerate,
   WorkflowNodeType.imageProcess => l10n.workflowNodeImageProcess,
   WorkflowNodeType.outputPreview => l10n.workflowNodeOutputPreview,
+};
+
+String workflowPromptMergeSeparatorLabel(
+  AppLocalizations l10n,
+  WorkflowPromptMergeSeparator mode,
+) => switch (mode) {
+  WorkflowPromptMergeSeparator.doubleNewline => l10n.workflowPromptMergeSepDoubleNewline,
+  WorkflowPromptMergeSeparator.newline => l10n.workflowPromptMergeSepNewline,
+  WorkflowPromptMergeSeparator.comma => l10n.workflowPromptMergeSepComma,
+  WorkflowPromptMergeSeparator.space => l10n.workflowPromptMergeSepSpace,
+  WorkflowPromptMergeSeparator.custom => l10n.workflowPromptMergeSepCustom,
 };
 
 String workflowProcessOpLabel(AppLocalizations l10n, WorkflowImageProcessOperation op) =>
@@ -56,6 +69,7 @@ String workflowNodeStatusLabel(AppLocalizations l10n, WorkflowNodeStatus status)
       WorkflowNodeStatus.completed => l10n.workflowStatusCompleted,
       WorkflowNodeStatus.failed => l10n.workflowStatusFailed,
       WorkflowNodeStatus.cancelled => l10n.workflowStatusCancelled,
+      WorkflowNodeStatus.skipped => l10n.workflowStatusSkipped,
     };
 
 /// Identity colours for a node's icon plate, kept independent of the user's
@@ -67,6 +81,7 @@ String workflowNodeStatusLabel(AppLocalizations l10n, WorkflowNodeStatus status)
   return switch (type) {
     WorkflowNodeType.imageInput => (bg: palette.image.container, fg: palette.image.onContainer),
     WorkflowNodeType.textInput => (bg: palette.text.container, fg: palette.text.onContainer),
+    WorkflowNodeType.promptMerge => (bg: palette.text.container, fg: palette.text.onContainer),
     WorkflowNodeType.imageMux => (
       bg: palette.imageList.container,
       fg: palette.imageList.onContainer,
@@ -103,11 +118,27 @@ class WorkflowStatusPill extends StatelessWidget {
     required WorkflowNodeStatus status,
     required bool dirty,
     required bool succeeded,
+    bool nodeEnabled = true,
+    bool downstreamSkipped = false,
   }) {
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
     final semantic = context.semantic;
 
+    if (!nodeEnabled) {
+      return WorkflowStatusPill(
+        label: l10n.workflowStatusDisabled,
+        bg: scheme.surfaceContainerHighest,
+        fg: scheme.onSurfaceVariant,
+      );
+    }
+    if (downstreamSkipped || status == WorkflowNodeStatus.skipped) {
+      return WorkflowStatusPill(
+        label: l10n.workflowStatusSkipped,
+        bg: scheme.surfaceContainerHighest,
+        fg: scheme.onSurfaceVariant,
+      );
+    }
     if (status == WorkflowNodeStatus.running) {
       return WorkflowStatusPill(
         label: l10n.workflowStatusRunning,
@@ -155,26 +186,31 @@ class WorkflowStatusPill extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: AppSpace.s6, vertical: 2),
-    decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(AppRadius.xs)),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (dotColor != null) ...[
-          AppBreathingDot(color: dotColor!, size: 6),
-          const SizedBox(width: AppSpace.s4),
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpace.s6, vertical: 2),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(AppRadius.xs)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (dotColor != null) ...[
+            AppBreathingDot(color: dotColor!, size: 6),
+            const SizedBox(width: AppSpace.s4),
+          ],
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelSmall
+                  ?.copyWith(color: fg, fontWeight: FontWeight.w500),
+            ),
+          ),
         ],
-        Text(
-          label,
-          maxLines: 1,
-          softWrap: false,
-          style: Theme.of(context).textTheme.labelSmall
-              ?.copyWith(color: fg, fontWeight: FontWeight.w500),
-        ),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }
 
 /// Opaque warm-stone node card rendered on the Workflow Canvas.
@@ -207,12 +243,17 @@ class WorkflowNodeCard extends StatelessWidget {
     this.onApprovePaused,
     this.onRetryNode,
     this.onPickImage,
+    this.downstreamSkipped = false,
+    this.onToggleEnabled,
+    this.pausedReviewDraft,
   });
 
   final WorkflowNode node;
   final bool selected;
   final bool dirty;
+  final bool downstreamSkipped;
   final WorkflowNodeRunState runState;
+  final String? pausedReviewDraft;
   final List<WorkflowValidationIssue> issues;
   final String? modelLabel;
   final VoidCallback onTap;
@@ -231,14 +272,18 @@ class WorkflowNodeCard extends StatelessWidget {
   final VoidCallback? onApprovePaused;
   final VoidCallback? onRetryNode;
   final VoidCallback? onPickImage;
+  final ValueChanged<bool>? onToggleEnabled;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
     final semantic = context.semantic;
-    final hasError = issues.any((i) => i.isError) || runState.status == WorkflowNodeStatus.failed;
-    final isPaused = runState.status == WorkflowNodeStatus.pausedForReview;
+    final isInactive = !node.enabled || downstreamSkipped;
+    final hasError =
+        !isInactive &&
+        (issues.any((i) => i.isError) || runState.status == WorkflowNodeStatus.failed);
+    final isPaused = !isInactive && runState.status == WorkflowNodeStatus.pausedForReview;
 
     final borderColor = selected
         ? scheme.primary
@@ -254,6 +299,8 @@ class WorkflowNodeCard extends StatelessWidget {
             BoxShadow(color: scheme.accentRing, spreadRadius: 4, blurRadius: 8),
             BoxShadow(color: scheme.primary, spreadRadius: 1.5),
           ]
+        : isInactive
+        ? const <BoxShadow>[]
         : isPaused
         ? [
             BoxShadow(
@@ -285,98 +332,125 @@ class WorkflowNodeCard extends StatelessWidget {
         : portCount * WorkflowNodeMetrics.portRowHeight + 10.0;
     final radius = BorderRadius.circular(AppRadius.lg);
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: WorkflowNodeMetrics.portHitPadding),
-      child: GestureDetector(
-        onTap: onTap,
-        child: SizedBox(
-          width: WorkflowNodeMetrics.nodeWidth,
-          height: WorkflowNodeMetrics.totalHeightFor(node.type),
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              // Card ground & soft elevation.
-              Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: scheme.surface,
-                    borderRadius: radius,
-                    boxShadow: shadows,
-                  ),
-                ),
+    const totalWidth = WorkflowNodeMetrics.nodeWidth + WorkflowNodeMetrics.portHitPadding * 2;
+    const inset = WorkflowNodeMetrics.portHitPadding;
+
+    return SizedBox(
+      width: totalWidth,
+      height: WorkflowNodeMetrics.totalHeightFor(node.type),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          // Card ground & soft elevation (inset so protruding ports sit inside hit bounds).
+          Positioned.fill(
+            left: inset,
+            right: inset,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: isInactive ? scheme.surfaceContainerLow : scheme.surface,
+                borderRadius: radius,
+                boxShadow: shadows,
               ),
-              // Clipped interior (header + reserved port space + body).
-              Positioned.fill(
-                child: ClipRRect(
-                  borderRadius: radius,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _NodeHeader(
-                        node: node,
-                        runState: runState,
-                        dirty: dirty,
-                        onPanStart: onHeaderPanStart,
-                        onPanUpdate: onHeaderPanUpdate,
-                        onPanEnd: onHeaderPanEnd,
-                        onPanCancel: onHeaderPanCancel,
-                      ),
-                      if (portsReservedHeight > 0) SizedBox(height: portsReservedHeight),
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(
-                            AppSpace.s10,
-                            AppSpace.s4,
-                            AppSpace.s10,
-                            AppSpace.s10,
-                          ),
-                          child: _NodeBody(
-                            node: node,
-                            runState: runState,
-                            modelLabel: modelLabel,
-                            l10n: l10n,
-                            onApprovePaused: onApprovePaused,
-                            onRetryNode: onRetryNode,
-                            onPickImage: onPickImage,
+            ),
+          ),
+          // Clipped interior (header + reserved port space + body).
+          Positioned.fill(
+            left: inset,
+            right: inset,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onTap,
+              child: ClipRRect(
+                borderRadius: radius,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _NodeHeader(
+                      node: node,
+                      runState: runState,
+                      dirty: dirty,
+                      downstreamSkipped: downstreamSkipped,
+                      onToggleEnabled: onToggleEnabled,
+                      onPanStart: onHeaderPanStart,
+                      onPanUpdate: onHeaderPanUpdate,
+                      onPanEnd: onHeaderPanEnd,
+                      onPanCancel: onHeaderPanCancel,
+                    ),
+                    if (portsReservedHeight > 0) SizedBox(height: portsReservedHeight),
+                    Expanded(
+                      child: ExcludeFocus(
+                        excluding: isInactive,
+                        child: IgnorePointer(
+                          ignoring: isInactive,
+                          child: Opacity(
+                            opacity: isInactive ? 0.55 : 1.0,
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(
+                                AppSpace.s10,
+                                AppSpace.s4,
+                                AppSpace.s10,
+                                AppSpace.s10,
+                              ),
+                              child: _NodeBody(
+                                node: node,
+                                runState: runState,
+                                modelLabel: modelLabel,
+                                l10n: l10n,
+                                isInactive: isInactive,
+                                dirty: dirty,
+                                pausedReviewDraft: pausedReviewDraft,
+                                connectedInputPortIds: connectedInputPortIds,
+                                onApprovePaused: isInactive ? null : onApprovePaused,
+                                onRetryNode: isInactive ? null : onRetryNode,
+                                onPickImage: isInactive ? null : onPickImage,
+                              ),
+                            ),
                           ),
                         ),
                       ),
-                    ],
-                  ),
-                ),
-              ),
-              // Overlay border so thickness changes never shift port positions.
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: radius,
-                      border: Border.all(color: borderColor, width: borderWidth),
                     ),
-                  ),
+                  ],
                 ),
               ),
-              // Unclipped ports strip straddling the left/right card edges.
-              if (node.inputPorts.isNotEmpty || node.outputPorts.isNotEmpty)
-                Positioned(
-                  top: WorkflowNodeMetrics.headerHeight,
-                  left: 0,
-                  right: 0,
-                  child: _PortsStrip(
-                    node: node,
-                    connectedInputPortIds: connectedInputPortIds,
-                    connectedOutputPortIds: connectedOutputPortIds,
-                    highlightedInputPortId: highlightedInputPortId,
-                    invalidInputPortId: invalidInputPortId,
-                    onOutputPortPanStart: onOutputPortPanStart,
-                    onOutputPortPanUpdate: onOutputPortPanUpdate,
-                    onOutputPortPanEnd: onOutputPortPanEnd,
-                    onOutputPortPanCancel: onOutputPortPanCancel,
-                  ),
-                ),
-            ],
+            ),
           ),
-        ),
+          // Overlay border so thickness changes never shift port positions.
+          Positioned.fill(
+            left: inset,
+            right: inset,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: radius,
+                  border: Border.all(color: borderColor, width: borderWidth),
+                ),
+              ),
+            ),
+          ),
+          // Unclipped ports strip spanning full outer hit box so both halves of
+          // every edge-straddling socket are fully interactive for wire dragging.
+          if (node.inputPorts.isNotEmpty || node.outputPorts.isNotEmpty)
+            Positioned(
+              top: WorkflowNodeMetrics.headerHeight,
+              left: 0,
+              right: 0,
+              child: Opacity(
+                opacity: isInactive ? 0.65 : 1.0,
+                child: _PortsStrip(
+                  node: node,
+                  connectedInputPortIds: connectedInputPortIds,
+                  connectedOutputPortIds: connectedOutputPortIds,
+                  highlightedInputPortId: highlightedInputPortId,
+                  invalidInputPortId: invalidInputPortId,
+                  onTap: onTap,
+                  onOutputPortPanStart: onOutputPortPanStart,
+                  onOutputPortPanUpdate: onOutputPortPanUpdate,
+                  onOutputPortPanEnd: onOutputPortPanEnd,
+                  onOutputPortPanCancel: onOutputPortPanCancel,
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -390,12 +464,16 @@ class _NodeHeader extends StatelessWidget {
     required this.onPanStart,
     required this.onPanUpdate,
     required this.onPanEnd,
+    this.downstreamSkipped = false,
+    this.onToggleEnabled,
     this.onPanCancel,
   });
 
   final WorkflowNode node;
   final WorkflowNodeRunState runState;
   final bool dirty;
+  final bool downstreamSkipped;
+  final ValueChanged<bool>? onToggleEnabled;
   final GestureDragStartCallback onPanStart;
   final GestureDragUpdateCallback onPanUpdate;
   final GestureDragEndCallback onPanEnd;
@@ -405,51 +483,98 @@ class _NodeHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
+    final isInactive = !node.enabled || downstreamSkipped;
     final roleColors = workflowNodeRoleColors(context, node.type);
+    final iconBg = isInactive ? scheme.surfaceContainerHighest : roleColors.bg;
+    final iconFg = isInactive ? scheme.onSurfaceVariant : roleColors.fg;
     final badge = WorkflowStatusPill.forNodeStatus(
       context,
       status: runState.status,
       dirty: dirty,
       succeeded: runState.succeeded,
+      nodeEnabled: node.enabled,
+      downstreamSkipped: downstreamSkipped,
     );
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onPanStart: onPanStart,
-      onPanUpdate: onPanUpdate,
-      onPanEnd: onPanEnd,
-      onPanCancel: onPanCancel,
-      child: Container(
-        height: WorkflowNodeMetrics.headerHeight,
-        padding: const EdgeInsets.symmetric(horizontal: AppSpace.s10),
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainerLow.withValues(alpha: 0.6),
-          border: Border(bottom: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.75))),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 24,
-              height: 24,
-              decoration: BoxDecoration(
-                color: roleColors.bg,
-                borderRadius: BorderRadius.circular(AppRadius.sm),
+    return Container(
+      height: WorkflowNodeMetrics.headerHeight,
+      padding: const EdgeInsets.symmetric(horizontal: AppSpace.s10),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow.withValues(alpha: 0.6),
+        border: Border(bottom: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.75))),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onPanStart: onPanStart,
+              onPanUpdate: onPanUpdate,
+              onPanEnd: onPanEnd,
+              onPanCancel: onPanCancel,
+              child: Row(
+                children: [
+                  Container(
+                    width: 24,
+                    height: 24,
+                    decoration: BoxDecoration(
+                      color: iconBg,
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                    ),
+                    child: Icon(workflowNodeIcon(node.type), size: AppSize.iconSm, color: iconFg),
+                  ),
+                  const SizedBox(width: AppSpace.s6),
+                  Expanded(
+                    child: Text(
+                      node.title.isEmpty ? workflowNodeTypeLabel(l10n, node.type) : node.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: isInactive ? scheme.onSurfaceVariant : scheme.onSurface,
+                      ),
+                    ),
+                  ),
+                  if (badge != null) ...[
+                    const SizedBox(width: AppSpace.s4),
+                    ConstrainedBox(constraints: const BoxConstraints(maxWidth: 92), child: badge),
+                  ],
+                ],
               ),
-              child: Icon(workflowNodeIcon(node.type), size: AppSize.iconSm, color: roleColors.fg),
             ),
-            const SizedBox(width: AppSpace.s6),
-            Expanded(
-              child: Text(
-                node.title.isEmpty ? workflowNodeTypeLabel(l10n, node.type) : node.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodySmall
-                    ?.copyWith(fontWeight: FontWeight.w600, color: scheme.onSurface),
+          ),
+          if (onToggleEnabled != null) ...[
+            const SizedBox(width: AppSpace.s4),
+            Semantics(
+              button: true,
+              toggled: node.enabled,
+              label: node.enabled ? l10n.workflowDisableNode : l10n.workflowEnableNode,
+              child: Tooltip(
+                message: node.enabled ? l10n.workflowDisableNode : l10n.workflowEnableNode,
+                child: Material(
+                  color: node.enabled ? Colors.transparent : scheme.surfaceContainerHighest,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppRadius.xs),
+                    side: node.enabled ? BorderSide.none : BorderSide(color: scheme.outlineVariant),
+                  ),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(AppRadius.xs),
+                    onTap: () => onToggleEnabled!(!node.enabled),
+                    child: SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: Icon(
+                        Icons.power_settings_new_rounded,
+                        size: AppSize.iconSm,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
-            if (badge != null) ...[const SizedBox(width: AppSpace.s6), badge],
           ],
-        ),
+        ],
       ),
     );
   }
@@ -462,6 +587,7 @@ class _PortsStrip extends StatelessWidget {
     required this.connectedOutputPortIds,
     required this.highlightedInputPortId,
     required this.invalidInputPortId,
+    required this.onTap,
     required this.onOutputPortPanStart,
     required this.onOutputPortPanUpdate,
     required this.onOutputPortPanEnd,
@@ -473,6 +599,7 @@ class _PortsStrip extends StatelessWidget {
   final Set<String> connectedOutputPortIds;
   final String? highlightedInputPortId;
   final String? invalidInputPortId;
+  final VoidCallback onTap;
   final void Function(WorkflowPortSpec port, DragStartDetails details) onOutputPortPanStart;
   final void Function(WorkflowPortSpec port, DragUpdateDetails details) onOutputPortPanUpdate;
   final void Function(WorkflowPortSpec port, DragEndDetails details) onOutputPortPanEnd;
@@ -486,7 +613,12 @@ class _PortsStrip extends StatelessWidget {
     final rows = inputs.length > outputs.length ? inputs.length : outputs.length;
 
     return Padding(
-      padding: const EdgeInsets.only(top: 6, bottom: 4),
+      padding: const EdgeInsets.fromLTRB(
+        WorkflowNodeMetrics.portHitPadding - 9,
+        6,
+        WorkflowNodeMetrics.portHitPadding - 9,
+        4,
+      ),
       child: Column(
         children: [
           for (var i = 0; i < rows; i++)
@@ -496,29 +628,28 @@ class _PortsStrip extends StatelessWidget {
                 children: [
                   if (i < inputs.length)
                     Expanded(
-                      child: Row(
-                        children: [
-                          Transform.translate(
-                            offset: const Offset(-9, 0),
-                            child: WorkflowPortAnchor(
+                      child: IgnorePointer(
+                        child: Row(
+                          children: [
+                            WorkflowPortAnchor(
                               portType: inputs[i].type,
                               connected: connectedInputPortIds.contains(inputs[i].id),
                               highlighted: highlightedInputPortId == inputs[i].id,
                               invalid: invalidInputPortId == inputs[i].id,
                             ),
-                          ),
-                          Flexible(
-                            child: Text(
-                              workflowPortLabel(l10n, inputs[i].type),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                                fontWeight: FontWeight.w500,
+                            Flexible(
+                              child: Text(
+                                workflowPortDisplayLabel(l10n, node.type, inputs[i]),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                  fontWeight: FontWeight.w500,
+                                ),
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     )
                   else
@@ -527,29 +658,29 @@ class _PortsStrip extends StatelessWidget {
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
-                          workflowPortLabel(l10n, outputs[i].type),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
-                            fontWeight: FontWeight.w500,
+                        IgnorePointer(
+                          child: Text(
+                            workflowPortDisplayLabel(l10n, node.type, outputs[i]),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              color: Theme.of(context).colorScheme.onSurfaceVariant,
+                              fontWeight: FontWeight.w500,
+                            ),
                           ),
                         ),
-                        Transform.translate(
-                          offset: const Offset(9, 0),
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onPanStart: (d) => onOutputPortPanStart(outputs[i], d),
-                            onPanUpdate: (d) => onOutputPortPanUpdate(outputs[i], d),
-                            onPanEnd: (d) => onOutputPortPanEnd(outputs[i], d),
-                            onPanCancel: onOutputPortPanCancel == null
-                                ? null
-                                : () => onOutputPortPanCancel!(outputs[i]),
-                            child: WorkflowPortAnchor(
-                              portType: outputs[i].type,
-                              connected: connectedOutputPortIds.contains(outputs[i].id),
-                            ),
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: onTap,
+                          onPanStart: (d) => onOutputPortPanStart(outputs[i], d),
+                          onPanUpdate: (d) => onOutputPortPanUpdate(outputs[i], d),
+                          onPanEnd: (d) => onOutputPortPanEnd(outputs[i], d),
+                          onPanCancel: onOutputPortPanCancel == null
+                              ? null
+                              : () => onOutputPortPanCancel!(outputs[i]),
+                          child: WorkflowPortAnchor(
+                            portType: outputs[i].type,
+                            connected: connectedOutputPortIds.contains(outputs[i].id),
                           ),
                         ),
                       ],
@@ -569,18 +700,26 @@ class _NodeBody extends StatelessWidget {
     required this.runState,
     required this.modelLabel,
     required this.l10n,
+    this.isInactive = false,
+    this.dirty = false,
+    this.connectedInputPortIds = const {},
     this.onApprovePaused,
     this.onRetryNode,
     this.onPickImage,
+    this.pausedReviewDraft,
   });
 
   final WorkflowNode node;
   final WorkflowNodeRunState runState;
   final String? modelLabel;
   final AppLocalizations l10n;
+  final bool isInactive;
+  final bool dirty;
+  final Set<String> connectedInputPortIds;
   final VoidCallback? onApprovePaused;
   final VoidCallback? onRetryNode;
   final VoidCallback? onPickImage;
+  final String? pausedReviewDraft;
 
   Widget _emptyFrame(
     BuildContext context, {
@@ -793,6 +932,71 @@ class _NodeBody extends StatelessWidget {
           ),
         );
 
+      case WorkflowNodeType.promptMerge:
+        final sepMode = node.promptMergeSeparatorMode;
+        final baseSepLabel = workflowPromptMergeSeparatorLabel(l10n, sepMode);
+        final sepLabel = sepMode == WorkflowPromptMergeSeparator.custom
+            ? (node.promptMergeCustomSeparator.isNotEmpty
+                  ? '$baseSepLabel: "${node.promptMergeCustomSeparator}"'
+                  : '$baseSepLabel: ""')
+            : baseSepLabel;
+        final hasA = connectedInputPortIds.contains('promptA');
+        final hasB = connectedInputPortIds.contains('promptB');
+        final fallbackPreview = WorkflowNode.mergePromptTexts(
+          hasA ? '' : node.inlinePromptA,
+          hasB ? '' : node.inlinePromptB,
+          node.promptMergeResolvedSeparator,
+        );
+        final artifactText = runState.artifact?.text ?? '';
+        final previewText = (!hasA && !hasB && (dirty || artifactText.isEmpty))
+            ? fallbackPreview
+            : (artifactText.isNotEmpty ? artifactText : fallbackPreview);
+        final emptyHint = (hasA || hasB) ? l10n.workflowStatusIdle : l10n.workflowPromptMergeHint;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpace.s6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerHigh,
+                  borderRadius: BorderRadius.circular(AppRadius.xs),
+                ),
+                child: Text(
+                  sepLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.labelSmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpace.s6),
+            Expanded(
+              child: Container(
+                padding: const EdgeInsets.all(AppSpace.s6),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(AppRadius.control),
+                  border: Border.all(color: scheme.outlineVariant),
+                ),
+                child: Text(
+                  previewText.isEmpty ? emptyHint : previewText,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.labelSmall?.copyWith(
+                    color: previewText.isEmpty ? scheme.onSurfaceVariant : scheme.onSurface,
+                    height: AppType.tightHeight,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+
       case WorkflowNodeType.imageMux:
         final paths = runState.artifact?.imagePaths ?? const [];
         final roleCount = node.muxRoleNotes.values.where((v) => v.trim().isNotEmpty).length;
@@ -854,8 +1058,11 @@ class _NodeBody extends StatelessWidget {
 
       case WorkflowNodeType.llmPrompt:
         final liveText =
-            runState.pausedPromptDraft ?? runState.artifact?.text ?? runState.streamingText;
-        final isPaused = runState.status == WorkflowNodeStatus.pausedForReview;
+            pausedReviewDraft ??
+            runState.pausedPromptDraft ??
+            runState.artifact?.text ??
+            runState.streamingText;
+        final isPaused = !isInactive && runState.status == WorkflowNodeStatus.pausedForReview;
         final modelText =
             modelLabel ??
             (node.modelIdFallback.isNotEmpty
@@ -915,7 +1122,7 @@ class _NodeBody extends StatelessWidget {
       case WorkflowNodeType.imageGenerate:
         final imgPath = runState.artifact?.imagePaths.firstOrNull;
         final hasResult = imgPath != null && File(imgPath).existsSync();
-        final isFailed = runState.status == WorkflowNodeStatus.failed;
+        final isFailed = !isInactive && runState.status == WorkflowNodeStatus.failed;
         final modelText =
             modelLabel ??
             (node.modelIdFallback.isNotEmpty
@@ -978,7 +1185,7 @@ class _NodeBody extends StatelessWidget {
 
       case WorkflowNodeType.imageProcess:
         final paths = runState.artifact?.imagePaths ?? const [];
-        final isFailed = runState.status == WorkflowNodeStatus.failed;
+        final isFailed = !isInactive && runState.status == WorkflowNodeStatus.failed;
         final opLabel = workflowProcessOpLabel(l10n, node.processOperation);
         final modelText =
             modelLabel ??

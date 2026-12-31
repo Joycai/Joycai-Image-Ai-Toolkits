@@ -21,9 +21,9 @@ class WorkflowViewport {
   Map<String, dynamic> toJson() => {'offsetX': offsetX, 'offsetY': offsetY, 'scale': scale};
 
   factory WorkflowViewport.fromJson(Map<String, dynamic> json) => WorkflowViewport(
-    offsetX: (json['offsetX'] as num?)?.toDouble() ?? 0,
-    offsetY: (json['offsetY'] as num?)?.toDouble() ?? 0,
-    scale: ((json['scale'] as num?)?.toDouble() ?? 1).clamp(0.25, 2.5),
+    offsetX: json['offsetX'] is num ? (json['offsetX'] as num).toDouble() : 0,
+    offsetY: json['offsetY'] is num ? (json['offsetY'] as num).toDouble() : 0,
+    scale: (json['scale'] is num ? (json['scale'] as num).toDouble() : 1.0).clamp(0.25, 2.5),
   );
 }
 
@@ -132,7 +132,9 @@ class WorkflowDocument {
       id: json['id']?.toString() ?? '',
       name: json['name']?.toString() ?? 'Untitled Workflow',
       description: json['description']?.toString() ?? '',
-      schemaVersion: (json['schemaVersion'] as num?)?.toInt() ?? currentSchemaVersion,
+      schemaVersion: json['schemaVersion'] is num
+          ? (json['schemaVersion'] as num).toInt()
+          : currentSchemaVersion,
       nodes: rawNodes is List
           ? [
               for (final item in rawNodes)
@@ -153,7 +155,7 @@ class WorkflowDocument {
           : WorkflowBatchConfig(),
       createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? '') ?? DateTime.now(),
       updatedAt: DateTime.tryParse(json['updatedAt']?.toString() ?? '') ?? DateTime.now(),
-      sortOrder: (json['sortOrder'] as num?)?.toInt() ?? 0,
+      sortOrder: json['sortOrder'] is num ? (json['sortOrder'] as num).toInt() : 0,
     );
   }
 

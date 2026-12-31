@@ -8268,4 +8268,85 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get workflowBatchRowsSection => 'バッチ行';
+
+  @override
+  String get workflowNodeEnabled => 'このノードを有効にする';
+
+  @override
+  String get workflowEnableNode => 'ノードを有効化';
+
+  @override
+  String get workflowDisableNode => 'ノードを無効化';
+
+  @override
+  String get workflowStatusDisabled => '無効';
+
+  @override
+  String get workflowStatusSkipped => 'スキップ';
+
+  @override
+  String get workflowDisabledDownstreamHint => 'このノードは無効です。依存する下流ノードは実行されません。';
+
+  @override
+  String get workflowUpstreamDisabledHint => '上流ノードが無効なためスキップされます。';
+
+  @override
+  String get workflowIssueAllNodesDisabled => 'すべてのノードが無効になっています。';
+
+  @override
+  String get workflowNodePromptMerge => 'プロンプト結合';
+
+  @override
+  String get workflowPortPromptA => 'プロンプト A';
+
+  @override
+  String get workflowPortPromptB => 'プロンプト B';
+
+  @override
+  String get workflowPromptMergeSeparator => '区切り文字';
+
+  @override
+  String get workflowPromptMergeSepDoubleNewline => '空行（\\n\\n）';
+
+  @override
+  String get workflowPromptMergeSepNewline => '改行（\\n）';
+
+  @override
+  String get workflowPromptMergeSepComma => 'カンマ（, ）';
+
+  @override
+  String get workflowPromptMergeSepSpace => 'スペース';
+
+  @override
+  String get workflowPromptMergeSepCustom => 'カスタム';
+
+  @override
+  String get workflowPromptMergeCustomSepLabel => 'カスタム区切り文字';
+
+  @override
+  String get workflowPromptMergeCustomSepHint => '例：\" | \" や \"; \"';
+
+  @override
+  String get workflowPromptMergeFallbackA => '既定プロンプト A';
+
+  @override
+  String get workflowPromptMergeFallbackB => '既定プロンプト B';
+
+  @override
+  String get workflowPromptMergeHint => 'プロンプト A / B を接続して 1 つのテキストに結合します。';
+
+  @override
+  String get workflowPromptMergePreview => '結合結果';
+
+  @override
+  String get workflowNodeGroupInput => '入力';
+
+  @override
+  String get workflowNodeGroupPrompt => 'プロンプト';
+
+  @override
+  String get workflowNodeGroupImage => '画像';
+
+  @override
+  String get workflowNodeGroupOutput => '出力';
 }

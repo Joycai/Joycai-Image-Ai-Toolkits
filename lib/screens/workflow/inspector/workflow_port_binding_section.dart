@@ -13,6 +13,7 @@ import '../../../widgets/ui/app_dropdown.dart';
 import '../../../widgets/ui/app_field_size.dart';
 import '../../../widgets/ui/app_section_label.dart';
 import '../../../widgets/ui/app_snackbar.dart';
+import '../nodes/workflow_node_card.dart';
 import '../nodes/workflow_port_badge.dart';
 
 /// Accessible upstream binding editor so every connection and `imageList`
@@ -103,10 +104,16 @@ class _InputPortBindingCard extends StatelessWidget {
           (e) => e.sourceNodeId == other.id && e.sourcePortId == outPort.id,
         );
         if (exists) continue;
-        final baseTitle = other.title.isEmpty ? other.id : other.title;
+        final baseTitle = other.title.isEmpty
+            ? workflowNodeTypeLabel(l10n, other.type)
+            : other.title;
+        final isInactive = !other.enabled || workflowState.skippedNodeIds.contains(other.id);
+        final statusSuffix = !other.enabled
+            ? ' (${l10n.workflowStatusDisabled})'
+            : (isInactive ? ' (${l10n.workflowStatusSkipped})' : '');
         final label = other.outputPorts.length > 1
-            ? '$baseTitle (${workflowPortLabel(l10n, outPort.type)})'
-            : baseTitle;
+            ? '$baseTitle (${workflowPortLabel(l10n, outPort.type)})$statusSuffix'
+            : '$baseTitle$statusSuffix';
         candidates.add((other.id, outPort.id, label));
       }
     }
@@ -123,7 +130,10 @@ class _InputPortBindingCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              WorkflowPortChip(portType: port.type),
+              WorkflowPortChip(
+                portType: port.type,
+                labelOverride: workflowPortDisplayLabel(l10n, node.type, port),
+              ),
               const Spacer(),
               if (incoming.isNotEmpty)
                 Text(
@@ -170,16 +180,54 @@ class _InputPortBindingCard extends StatelessWidget {
                       Expanded(
                         child: Builder(
                           builder: (_) {
-                            final srcTitle =
-                                workflow.nodeById(edge.sourceNodeId)?.title ?? edge.sourceNodeId;
-                            return Tooltip(
-                              message: srcTitle,
-                              child: Text(
-                                srcTitle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: textTheme.bodySmall,
-                              ),
+                            final srcNode = workflow.nodeById(edge.sourceNodeId);
+                            final srcTitle = srcNode == null
+                                ? edge.sourceNodeId
+                                : (srcNode.title.isEmpty
+                                      ? workflowNodeTypeLabel(l10n, srcNode.type)
+                                      : srcNode.title);
+                            final srcInactive =
+                                srcNode != null &&
+                                (!srcNode.enabled ||
+                                    workflowState.skippedNodeIds.contains(srcNode.id));
+                            return Row(
+                              children: [
+                                Flexible(
+                                  child: Tooltip(
+                                    message: srcTitle,
+                                    child: Text(
+                                      srcTitle,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: textTheme.bodySmall?.copyWith(
+                                        color: srcInactive ? scheme.onSurfaceVariant : null,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                if (srcInactive) ...[
+                                  const SizedBox(width: AppSpace.s4),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: AppSpace.s4,
+                                      vertical: 1,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: scheme.surfaceContainerHighest,
+                                      borderRadius: BorderRadius.circular(AppRadius.xs),
+                                    ),
+                                    child: Text(
+                                      srcNode.enabled
+                                          ? l10n.workflowStatusSkipped
+                                          : l10n.workflowStatusDisabled,
+                                      maxLines: 1,
+                                      style: textTheme.labelSmall?.copyWith(
+                                        color: scheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
                             );
                           },
                         ),

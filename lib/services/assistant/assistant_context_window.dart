@@ -405,6 +405,7 @@ Future<void> _maybeCompact(
   required int? contextWindow,
   required double contextRatio,
   bool Function()? isCancelled,
+  DatabaseService? database,
 }) async {
   final trimmed = _trimForSend(session.history);
   final occupied = PromptOptimizerAgent.occupiedChars(systemPrompt, trimmed);
@@ -466,6 +467,7 @@ Future<void> _maybeCompact(
   try {
     final response = await PromptOptimizerAgent._request(
       modelIdentifier: modelIdentifier,
+      database: database,
       messages: [
         LLMMessage(
           role: LLMRole.system,

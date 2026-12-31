@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/design_tokens.dart';
 import '../../../core/workflow_port_palette.dart';
 import '../../../models/workflow/workflow_edge.dart';
 import '../../../models/workflow/workflow_node.dart';
@@ -56,7 +58,9 @@ class WorkflowEdgesPainter extends CustomPainter {
     required this.errorColor,
     required this.surfaceColor,
     required this.onSurfaceColor,
+    required this.mutedEdgeColor,
     required this.badgeTextStyle,
+    this.skippedNodeIds = const {},
     this.pulsePhase = 0,
   });
 
@@ -75,7 +79,9 @@ class WorkflowEdgesPainter extends CustomPainter {
   final Color errorColor;
   final Color surfaceColor;
   final Color onSurfaceColor;
+  final Color mutedEdgeColor;
   final TextStyle badgeTextStyle;
+  final Set<String> skippedNodeIds;
   final double pulsePhase;
 
   Offset _nodePosition(WorkflowNode node) {
@@ -127,11 +133,16 @@ class WorkflowEdgesPainter extends CustomPainter {
             WorkflowPortDirection.input,
           );
       final srcPort = workflowPortById(src.type, edge.sourcePortId, WorkflowPortDirection.output);
-      final color = selectedEdgeId == edge.id
+      final isSkippedEdge = skippedNodeIds.contains(src.id) || skippedNodeIds.contains(dst.id);
+      final isSelected = selectedEdgeId == edge.id;
+      final color = isSelected
           ? primaryColor
+          : isSkippedEdge
+          ? mutedEdgeColor
           : palette.forKey(srcPort?.type.name ?? 'text').stroke;
-      final dstRunning = run?.stateOf(dst.id).status == WorkflowNodeStatus.running;
-      final strokeW = selectedEdgeId == edge.id ? 3.2 : (dstRunning ? 2.6 : 2.1);
+      final dstRunning =
+          !isSkippedEdge && run?.stateOf(dst.id).status == WorkflowNodeStatus.running;
+      final strokeW = isSelected ? 3.2 : (isSkippedEdge ? 1.6 : (dstRunning ? 2.6 : 2.1));
 
       final path = _buildBezier(from, to);
       final paint = Paint()
@@ -156,6 +167,16 @@ class WorkflowEdgesPainter extends CustomPainter {
             dist += dash + gap;
           }
         }
+      } else if (isSkippedEdge && !isSelected) {
+        for (final metric in path.computeMetrics()) {
+          double dist = 0;
+          const dash = 5.0;
+          const gap = 5.0;
+          while (dist < metric.length) {
+            canvas.drawPath(metric.extractPath(dist, math.min(dist + dash, metric.length)), paint);
+            dist += dash + gap;
+          }
+        }
       } else {
         canvas.drawPath(path, paint);
       }
@@ -172,7 +193,7 @@ class WorkflowEdgesPainter extends CustomPainter {
               tangent?.position ?? Offset(to.dx - 52, (from.dy + to.dy) * 0.25 + to.dy * 0.75);
           final badgeRect = RRect.fromRectAndRadius(
             Rect.fromCenter(center: badgeCenter, width: 18, height: 15),
-            const Radius.circular(4),
+            const Radius.circular(AppRadius.xs),
           );
           canvas.drawRRect(badgeRect.inflate(1.5), Paint()..color = surfaceColor);
           canvas.drawRRect(badgeRect, Paint()..color = surfaceColor);
@@ -186,11 +207,14 @@ class WorkflowEdgesPainter extends CustomPainter {
           final painter = TextPainter(
             text: TextSpan(
               text: '${edge.order + 1}',
-              style: badgeTextStyle.copyWith(color: onSurfaceColor),
+              style: badgeTextStyle.copyWith(
+                color: isSkippedEdge && !isSelected ? mutedEdgeColor : onSurfaceColor,
+              ),
             ),
             textDirection: TextDirection.ltr,
           )..layout();
           painter.paint(canvas, badgeCenter - Offset(painter.width / 2, painter.height / 2));
+          painter.dispose();
         }
       }
     }
@@ -234,5 +258,8 @@ class WorkflowEdgesPainter extends CustomPainter {
       oldDelegate.primaryColor != primaryColor ||
       oldDelegate.errorColor != errorColor ||
       oldDelegate.surfaceColor != surfaceColor ||
-      oldDelegate.onSurfaceColor != onSurfaceColor;
+      oldDelegate.onSurfaceColor != onSurfaceColor ||
+      oldDelegate.mutedEdgeColor != mutedEdgeColor ||
+      oldDelegate.badgeTextStyle != badgeTextStyle ||
+      !setEquals(oldDelegate.skippedNodeIds, skippedNodeIds);
 }

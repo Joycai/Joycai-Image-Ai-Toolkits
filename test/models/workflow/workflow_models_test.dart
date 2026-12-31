@@ -204,4 +204,76 @@ void main() {
     expect(roundTripRun.batchItems, hasLength(2));
     expect(roundTripRun.activeBatchIndex, 1);
   });
+
+  test('WorkflowNode.enabled defaults to true and round-trips JSON backward-compatibly', () {
+    final defaultNode = WorkflowNode(
+      id: 'n_en',
+      type: WorkflowNodeType.textInput,
+      title: 'Text',
+      x: 0,
+      y: 0,
+    );
+    expect(defaultNode.enabled, isTrue);
+
+    final disabled = defaultNode.copyWith(enabled: false);
+    expect(disabled.enabled, isFalse);
+    final decoded = WorkflowNode.fromJson(disabled.toJson());
+    expect(decoded.enabled, isFalse);
+
+    // Legacy JSON without "enabled" key must default to true.
+    final legacy = WorkflowNode.fromJson({
+      'id': 'legacy',
+      'type': 'textInput',
+      'title': 'Legacy',
+      'x': 0,
+      'y': 0,
+      'config': {},
+    });
+    expect(legacy.enabled, isTrue);
+  });
+
+  test('promptMerge ports, separator presets, and mergePromptTexts helper', () {
+    final merge = WorkflowNode(
+      id: 'm1',
+      type: WorkflowNodeType.promptMerge,
+      title: 'Merge',
+      x: 0,
+      y: 0,
+    );
+    expect(merge.inputPorts.map((p) => p.id).toList(), ['promptA', 'promptB']);
+    expect(merge.outputPorts.map((p) => p.id).toList(), ['prompt']);
+    expect(merge.promptMergeSeparatorMode, WorkflowPromptMergeSeparator.doubleNewline);
+    expect(merge.promptMergeResolvedSeparator, '\n\n');
+
+    final custom = merge.withConfigPatch({'separatorMode': 'custom', 'customSeparator': ' | '});
+    expect(custom.promptMergeResolvedSeparator, ' | ');
+
+    expect(WorkflowNode.mergePromptTexts('  A  ', '  B  ', ', '), 'A, B');
+    expect(WorkflowNode.mergePromptTexts('  A  ', '   ', ', '), 'A');
+    expect(WorkflowNode.mergePromptTexts('', '  B  ', ', '), 'B');
+    expect(WorkflowNode.mergePromptTexts('  ', '  ', ', '), '');
+  });
+
+  test('WorkflowRunDocument progress excludes skipped nodes and treats skipped as terminal', () {
+    const skippedState = WorkflowNodeRunState(nodeId: 'c', status: WorkflowNodeStatus.skipped);
+    expect(skippedState.isTerminal, isTrue);
+    expect(skippedState.succeeded, isFalse);
+
+    final run = WorkflowRunDocument(
+      runId: 'r_skip',
+      workflowId: 'wf-1',
+      workflowName: 'Skip',
+      status: WorkflowRunStatus.completed,
+      nodeOrder: const ['a', 'b', 'c'],
+      nodes: const {
+        'a': WorkflowNodeRunState(nodeId: 'a', status: WorkflowNodeStatus.completed),
+        'b': WorkflowNodeRunState(nodeId: 'b', status: WorkflowNodeStatus.completed),
+        'c': skippedState,
+      },
+    );
+    expect(run.skippedCount, 1);
+    expect(run.totalCount, 2);
+    expect(run.completedCount, 2);
+    expect(run.progress, closeTo(1.0, 0.001));
+  });
 }

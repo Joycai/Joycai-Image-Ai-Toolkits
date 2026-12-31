@@ -125,6 +125,7 @@ class WorkflowNodeRunner {
         knowledgeEntry = kb.readEntry(knowledgeRoot!);
       }
 
+      double? agentCost;
       await PromptOptimizerAgent.runTurn(
         session: session,
         modelIdentifier: model.id!,
@@ -136,11 +137,13 @@ class WorkflowNodeRunner {
         knowledgeRoot: knowledgeRoot,
         knowledgeEntryContent: knowledgeEntry,
         referenceImages: [
-          for (final path in imagePaths) {'path': path, 'name': p.basename(path)},
+          for (final path in imagePaths)
+            if (File(path).existsSync()) {'path': path, 'name': p.basename(path)},
         ],
         contextId: contextId,
         contextWindow: model.contextWindow,
         onLog: onLog,
+        onReportedCost: (cost) => agentCost = (agentCost ?? 0) + cost,
         isCancelled: isCancelled,
         database: _db,
         persistSession: false,
@@ -148,28 +151,45 @@ class WorkflowNodeRunner {
       );
       if (isCancelled()) throw const LLMCancelled();
 
-      final output = session.refinedPrompt?.trim().isNotEmpty == true
-          ? session.refinedPrompt!.trim()
-          : _lastAssistantText(session);
+      final refined = session.refinedPrompt?.trim() ?? '';
+      String output = refined;
       if (output.isEmpty) {
         if (session.pendingAskUser != null) {
           throw StateError('LLM prompt node unexpectedly paused waiting for user input.');
         }
-        OptimizerChatEntry? lastError;
         for (var i = session.transcript.length - 1; i >= 0; i--) {
           final entry = session.transcript[i];
           if (entry.kind == OptimizerEntryKind.error && entry.text.trim().isNotEmpty) {
-            lastError = entry;
-            break;
+            final text = entry.text.trim();
+            if (text == PromptOptimizerAgent.truncationStopNoticeToken) {
+              throw StateError('LLM prompt node stopped due to output truncation.');
+            }
+            if (text == PromptOptimizerAgent.roundLimitNoticeToken) {
+              throw StateError('LLM prompt node reached the maximum turn limit.');
+            }
+            throw StateError('LLM prompt node failed: $text');
+          }
+          if (entry.kind == OptimizerEntryKind.notice && entry.text.trim().isNotEmpty) {
+            final text = entry.text.trim();
+            if (text == PromptOptimizerAgent.truncationStopNoticeToken) {
+              throw StateError('LLM prompt node stopped due to output truncation.');
+            }
+            if (text == PromptOptimizerAgent.roundLimitNoticeToken) {
+              throw StateError('LLM prompt node reached the maximum turn limit.');
+            }
           }
         }
-        if (lastError != null) {
-          throw StateError('LLM prompt node failed: ${lastError.text.trim()}');
+        final lastMsg = _lastAssistantMessage(session);
+        if (lastMsg != null && lastMsg.truncated) {
+          throw StateError('LLM prompt node stopped due to output truncation.');
         }
-        throw StateError('LLM prompt node returned empty output.');
+        output = lastMsg?.content.trim() ?? '';
+        if (output.isEmpty) {
+          throw StateError('LLM prompt node returned empty output.');
+        }
       }
       onTextChunk(output);
-      return WorkflowLlmResult(text: output, modelLabel: modelLabel);
+      return WorkflowLlmResult(text: output, modelLabel: modelLabel, reportedCost: agentCost);
     }
 
     // Direct mode: single-shot low-latency request.
@@ -190,6 +210,7 @@ class WorkflowNodeRunner {
     ];
 
     final buffer = StringBuffer();
+    double? reportedCost;
     if (model.supportsStream) {
       final stream = llm.requestStream(
         modelIdentifier: model.id!,
@@ -199,6 +220,9 @@ class WorkflowNodeRunner {
       );
       await for (final chunk in stream) {
         if (isCancelled()) throw const LLMCancelled();
+        if (chunk.metadata != null) {
+          reportedCost ??= reportedCostOf(chunk.metadata!);
+        }
         if (chunk.textPart != null && chunk.textPart!.isNotEmpty) {
           buffer.write(chunk.textPart);
           onTextChunk(chunk.textPart!);
@@ -213,6 +237,9 @@ class WorkflowNodeRunner {
         isCancelled: isCancelled,
       );
       if (isCancelled()) throw const LLMCancelled();
+      if (response.metadata.isNotEmpty) {
+        reportedCost = reportedCostOf(response.metadata);
+      }
       buffer.write(response.text);
       if (response.text.isNotEmpty) onTextChunk(response.text);
     }
@@ -221,7 +248,7 @@ class WorkflowNodeRunner {
     if (result.isEmpty) {
       throw StateError('LLM prompt node returned empty output.');
     }
-    return WorkflowLlmResult(text: result, modelLabel: modelLabel);
+    return WorkflowLlmResult(text: result, modelLabel: modelLabel, reportedCost: reportedCost);
   }
 
   Future<WorkflowImageResult> runImageGenerateNode({
@@ -333,7 +360,7 @@ class WorkflowNodeRunner {
         reportedCost = reportedCostOf(response.metadata);
       }
       for (final bytes in response.generatedImages) {
-        if (isCancelled()) break;
+        if (isCancelled()) throw const LLMCancelled();
         await saveBytes(bytes);
       }
     }
@@ -707,14 +734,14 @@ class WorkflowNodeRunner {
     return (await _media.resultsDirectory()).path;
   }
 
-  String _lastAssistantText(PromptOptimizerSession session) {
+  LLMMessage? _lastAssistantMessage(PromptOptimizerSession session) {
     for (var i = session.history.length - 1; i >= 0; i--) {
       final msg = session.history[i];
-      if (msg.role == LLMRole.assistant && msg.content.trim().isNotEmpty) {
-        return msg.content.trim();
+      if (msg.role == LLMRole.assistant && msg.toolCalls.isEmpty && msg.content.trim().isNotEmpty) {
+        return msg;
       }
     }
-    return '';
+    return null;
   }
 
   String _mimeOf(String path) {

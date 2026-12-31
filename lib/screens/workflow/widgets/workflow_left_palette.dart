@@ -57,7 +57,7 @@ class _WorkflowLeftPaletteState extends State<WorkflowLeftPalette> {
             padding: const EdgeInsets.all(AppSpace.s10),
             child: AppSegmentedControl<int>(
               value: _tab,
-              compact: true,
+              compact: !Responsive.isMobile(context),
               expand: true,
               tightLabels: true,
               segments: [
@@ -87,6 +87,29 @@ class _WorkflowLeftPaletteState extends State<WorkflowLeftPalette> {
   }
 }
 
+/// Categories used to group nodes in the left palette's Nodes tab.
+enum WorkflowNodeCategory { input, prompt, image, output }
+
+/// Canonical grouping of every [WorkflowNodeType] in the left palette.
+const Map<WorkflowNodeCategory, List<WorkflowNodeType>> workflowNodePaletteGroups = {
+  WorkflowNodeCategory.input: [WorkflowNodeType.imageInput, WorkflowNodeType.textInput],
+  WorkflowNodeCategory.prompt: [WorkflowNodeType.promptMerge, WorkflowNodeType.llmPrompt],
+  WorkflowNodeCategory.image: [
+    WorkflowNodeType.imageMux,
+    WorkflowNodeType.imageGenerate,
+    WorkflowNodeType.imageProcess,
+  ],
+  WorkflowNodeCategory.output: [WorkflowNodeType.outputPreview],
+};
+
+String _nodeCategoryLabel(AppLocalizations l10n, WorkflowNodeCategory category) =>
+    switch (category) {
+      WorkflowNodeCategory.input => l10n.workflowNodeGroupInput,
+      WorkflowNodeCategory.prompt => l10n.workflowNodeGroupPrompt,
+      WorkflowNodeCategory.image => l10n.workflowNodeGroupImage,
+      WorkflowNodeCategory.output => l10n.workflowNodeGroupOutput,
+    };
+
 class _NodesTab extends StatelessWidget {
   const _NodesTab({required this.workflowState, required this.l10n});
 
@@ -98,104 +121,115 @@ class _NodesTab extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final appState = context.read<AppState>();
+    final isMobile = Responsive.isMobile(context);
 
     return ListView(
       padding: const EdgeInsets.all(AppSpace.s10),
       children: [
-        for (final type in WorkflowNodeType.values)
-          Padding(
+        for (final (groupIndex, category) in WorkflowNodeCategory.values.indexed) ...[
+          if (groupIndex > 0) const SizedBox(height: AppSpace.s10),
+          AppSectionLabel(
+            _nodeCategoryLabel(l10n, category),
             padding: const EdgeInsets.only(bottom: AppSpace.s6),
-            child: Material(
-              color: scheme.surface,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppRadius.control),
-                side: BorderSide(color: scheme.outlineVariant),
-              ),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(AppRadius.control),
-                onTap: () {
-                  final config = <String, dynamic>{};
-                  if (type == WorkflowNodeType.llmPrompt) {
-                    config['pauseForReview'] = true;
-                    config['mode'] = 'agent';
-                    final chat = appState.chatModels.firstOrNull;
-                    if (chat?.id != null) {
-                      config['modelDbId'] = chat!.id;
-                      config['modelIdFallback'] = chat.modelId;
-                    }
-                  } else if (type == WorkflowNodeType.imageGenerate) {
-                    final img = appState.imageModels.firstOrNull;
-                    if (img?.id != null) {
-                      config['modelDbId'] = img!.id;
-                      config['modelIdFallback'] = img.modelId;
-                    }
-                  } else if (type == WorkflowNodeType.imageProcess) {
-                    config['operation'] = WorkflowImageProcessOperation.cutout.name;
-                    config['imageSize'] = '2K';
-                    for (final model in appState.imageModels) {
-                      final ch = appState.allChannels
-                          .where((c) => c.id == model.channelId)
-                          .firstOrNull;
-                      if (ch == null) continue;
-                      if (WorkflowValidator.supportsImageProcessOperation(
-                        model: model,
-                        channel: ch,
-                        operation: WorkflowImageProcessOperation.cutout,
-                        generationProfile: appState.generationProfileFor(model.id),
-                      )) {
-                        config['modelDbId'] = model.id;
-                        config['modelIdFallback'] = model.modelId;
-                        break;
+          ),
+          for (final type in workflowNodePaletteGroups[category] ?? const <WorkflowNodeType>[])
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpace.s6),
+              child: Material(
+                color: scheme.surface,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppRadius.control),
+                  side: BorderSide(color: scheme.outlineVariant),
+                ),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(AppRadius.control),
+                  onTap: () {
+                    final config = <String, dynamic>{};
+                    if (type == WorkflowNodeType.llmPrompt) {
+                      config['pauseForReview'] = true;
+                      config['mode'] = 'agent';
+                      final chat = appState.chatModels.firstOrNull;
+                      if (chat?.id != null) {
+                        config['modelDbId'] = chat!.id;
+                        config['modelIdFallback'] = chat.modelId;
+                      }
+                    } else if (type == WorkflowNodeType.imageGenerate) {
+                      final img = appState.imageModels.firstOrNull;
+                      if (img?.id != null) {
+                        config['modelDbId'] = img!.id;
+                        config['modelIdFallback'] = img.modelId;
+                      }
+                    } else if (type == WorkflowNodeType.imageProcess) {
+                      config['operation'] = WorkflowImageProcessOperation.cutout.name;
+                      config['imageSize'] = '2K';
+                      for (final model in appState.imageModels) {
+                        final ch = appState.allChannels
+                            .where((c) => c.id == model.channelId)
+                            .firstOrNull;
+                        if (ch == null) continue;
+                        if (WorkflowValidator.supportsImageProcessOperation(
+                          model: model,
+                          channel: ch,
+                          operation: WorkflowImageProcessOperation.cutout,
+                          generationProfile: appState.generationProfileFor(model.id),
+                        )) {
+                          config['modelDbId'] = model.id;
+                          config['modelIdFallback'] = model.modelId;
+                          break;
+                        }
                       }
                     }
-                  }
-                  workflowState.addNode(
-                    type,
-                    title: workflowNodeTypeLabel(l10n, type),
-                    config: config,
-                  );
-                },
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpace.s10,
-                    vertical: AppSpace.s10,
-                  ),
-                  child: Row(
-                    children: [
-                      Builder(
-                        builder: (context) {
-                          final roleColors = workflowNodeRoleColors(context, type);
-                          return Container(
-                            width: 28,
-                            height: 28,
-                            decoration: BoxDecoration(
-                              color: roleColors.bg,
-                              borderRadius: BorderRadius.circular(AppRadius.sm),
-                            ),
-                            child: Icon(
-                              workflowNodeIcon(type),
-                              size: AppSize.iconMd,
-                              color: roleColors.fg,
-                            ),
-                          );
-                        },
+                    workflowState.addNode(
+                      type,
+                      title: workflowNodeTypeLabel(l10n, type),
+                      config: config,
+                    );
+                  },
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: isMobile ? AppSize.touch : 0),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpace.s10,
+                        vertical: AppSpace.s10,
                       ),
-                      const SizedBox(width: AppSpace.s10),
-                      Expanded(
-                        child: Text(
-                          workflowNodeTypeLabel(l10n, type),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w500),
-                        ),
+                      child: Row(
+                        children: [
+                          Builder(
+                            builder: (context) {
+                              final roleColors = workflowNodeRoleColors(context, type);
+                              return Container(
+                                width: 28,
+                                height: 28,
+                                decoration: BoxDecoration(
+                                  color: roleColors.bg,
+                                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                                ),
+                                child: Icon(
+                                  workflowNodeIcon(type),
+                                  size: AppSize.iconMd,
+                                  color: roleColors.fg,
+                                ),
+                              );
+                            },
+                          ),
+                          const SizedBox(width: AppSpace.s10),
+                          Expanded(
+                            child: Text(
+                              workflowNodeTypeLabel(l10n, type),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w500),
+                            ),
+                          ),
+                          Icon(Icons.add, size: AppSize.iconMd, color: scheme.onSurfaceVariant),
+                        ],
                       ),
-                      Icon(Icons.add, size: AppSize.iconMd, color: scheme.onSurfaceVariant),
-                    ],
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
+        ],
       ],
     );
   }
@@ -256,7 +290,7 @@ class _AssetsTabState extends State<_AssetsTab> {
               AppSegmentedControl<int>(
                 value: _sourceTab,
                 style: AppSegmentStyle.raised,
-                compact: true,
+                compact: !Responsive.isMobile(context),
                 expand: true,
                 tightLabels: true,
                 segments: [
@@ -272,6 +306,7 @@ class _AssetsTabState extends State<_AssetsTab> {
                 label: l10n.workflowPickFromGallery,
                 variant: AppButtonVariant.secondary,
                 size: AppButtonSize.compact,
+                minimumHeight: Responsive.isMobile(context) ? AppSize.touch : null,
                 fullWidth: true,
                 onPressed: () async {
                   final capturedWorkflowId = workflowState.activeWorkflow?.id;
@@ -404,6 +439,7 @@ class _TemplatesTab extends StatelessWidget {
                 icon: Icons.add,
                 variant: AppButtonVariant.secondary,
                 size: AppButtonSize.compact,
+                minimumHeight: Responsive.isMobile(context) ? AppSize.touch : null,
                 onPressed: () => showWorkflowNewMenu(
                   btnCtx,
                   workflowState: workflowState,

@@ -8532,4 +8532,87 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get workflowBatchRowsSection => 'Batch Rows';
+
+  @override
+  String get workflowNodeEnabled => 'Enabled';
+
+  @override
+  String get workflowEnableNode => 'Enable Node';
+
+  @override
+  String get workflowDisableNode => 'Disable Node';
+
+  @override
+  String get workflowStatusDisabled => 'Disabled';
+
+  @override
+  String get workflowStatusSkipped => 'Skipped';
+
+  @override
+  String get workflowDisabledDownstreamHint =>
+      'This node is disabled. Downstream nodes that depend on it will be skipped.';
+
+  @override
+  String get workflowUpstreamDisabledHint => 'Skipped because an upstream node is disabled.';
+
+  @override
+  String get workflowIssueAllNodesDisabled => 'All nodes are disabled.';
+
+  @override
+  String get workflowNodePromptMerge => 'Prompt Merge';
+
+  @override
+  String get workflowPortPromptA => 'Prompt A';
+
+  @override
+  String get workflowPortPromptB => 'Prompt B';
+
+  @override
+  String get workflowPromptMergeSeparator => 'Separator';
+
+  @override
+  String get workflowPromptMergeSepDoubleNewline => 'Blank line (\\n\\n)';
+
+  @override
+  String get workflowPromptMergeSepNewline => 'New line (\\n)';
+
+  @override
+  String get workflowPromptMergeSepComma => 'Comma (, )';
+
+  @override
+  String get workflowPromptMergeSepSpace => 'Space';
+
+  @override
+  String get workflowPromptMergeSepCustom => 'Custom';
+
+  @override
+  String get workflowPromptMergeCustomSepLabel => 'Custom Separator';
+
+  @override
+  String get workflowPromptMergeCustomSepHint => 'e.g. \" | \" or \"; \"';
+
+  @override
+  String get workflowPromptMergeFallbackA => 'Fallback Prompt A';
+
+  @override
+  String get workflowPromptMergeFallbackB => 'Fallback Prompt B';
+
+  @override
+  String get workflowPromptMergeHint =>
+      'Connect Prompt A and/or Prompt B to merge them into one text output.';
+
+  @override
+  String get workflowPromptMergePreview => 'Merged Output';
+
+  @override
+  String get workflowNodeGroupInput => 'Input';
+
+  @override
+  String get workflowNodeGroupPrompt => 'Prompt';
+
+  @override
+  String get workflowNodeGroupImage => 'Image';
+
+  @override
+  String get workflowNodeGroupOutput => 'Output';
 }

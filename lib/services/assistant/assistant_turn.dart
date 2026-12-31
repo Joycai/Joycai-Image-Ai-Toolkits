@@ -126,6 +126,7 @@ Future<bool> _prepareTurn(
       contextWindow: contextWindow,
       contextRatio: contextRatio,
       isCancelled: isCancelled,
+      database: db,
     );
   } on LLMCancelled {
     // Ahead of the catch-all so a stop pressed during compaction is not

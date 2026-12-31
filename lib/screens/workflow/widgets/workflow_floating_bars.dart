@@ -115,7 +115,7 @@ class _WorkflowGlassToolbarState extends State<WorkflowGlassToolbar> {
   @override
   void didUpdateWidget(WorkflowGlassToolbar oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_editingName && _editingWorkflowId != _workflow?.id) {
+    if (_editingName && (_editingWorkflowId != _workflow?.id || widget.phone)) {
       _editingName = false;
       _editingWorkflowId = null;
     }
@@ -215,8 +215,12 @@ class _WorkflowGlassToolbarState extends State<WorkflowGlassToolbar> {
     required bool foldedUndoRedo,
     required bool foldedBatch,
     required int issueCount,
+    bool foldedValidation = false,
   }) async {
     if (_moreMenuOpen) return;
+    if (_editingName) {
+      _commitInlineRename();
+    }
     final l10n = AppLocalizations.of(context)!;
     final ws = widget.workflowState;
     final doc = ws.activeWorkflow;
@@ -226,7 +230,9 @@ class _WorkflowGlassToolbarState extends State<WorkflowGlassToolbar> {
 
     final hostCtx = context;
     final entries = <AppGlassMenuEntry>[
-      if (widget.phone && issueCount > 0 && widget.onValidationTap != null) ...[
+      if ((widget.phone || foldedValidation) &&
+          issueCount > 0 &&
+          widget.onValidationTap != null) ...[
         AppGlassMenuItem(
           icon: Icons.error_outline,
           label: l10n.workflowValidationCount(issueCount),
@@ -270,7 +276,7 @@ class _WorkflowGlassToolbarState extends State<WorkflowGlassToolbar> {
             onSwitched: widget.onWorkflowSwitched,
           ),
         ),
-      if (foldedUndoRedo || (widget.phone && widget.mobileCanvasMode)) ...[
+      if (foldedUndoRedo || widget.phone) ...[
         AppGlassMenuItem(
           icon: Icons.undo_rounded,
           label: l10n.workflowUndo,
@@ -350,12 +356,16 @@ class _WorkflowGlassToolbarState extends State<WorkflowGlassToolbar> {
     required double maxWidth,
     bool compact = false,
   }) {
+    if (maxWidth < 24) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
     final glass = GlassInk.maybeOf(context);
     final ink = glass?.ink ?? scheme.onSurface;
     final ink2 = glass?.ink2 ?? scheme.onSurfaceVariant;
     final radius = BorderRadius.circular(AppRadius.control);
+    final showLeadingIcon = maxWidth >= 72;
+    final showLabel = maxWidth >= 48;
+    final hPad = maxWidth >= 60 ? AppSpace.s10 : (maxWidth >= 32 ? AppSpace.s6 : 0.0);
 
     return Builder(
       builder: (btnCtx) => AppActionTarget(
@@ -373,7 +383,7 @@ class _WorkflowGlassToolbarState extends State<WorkflowGlassToolbar> {
               duration: AppMotion.durationOf(context, AppMotion.hover),
               curve: AppMotion.quick,
               height: compact ? AppSize.touch : AppSize.control,
-              padding: const EdgeInsets.symmetric(horizontal: AppSpace.s10),
+              padding: EdgeInsets.symmetric(horizontal: hPad),
               decoration: BoxDecoration(
                 color: _switcherOpen
                     ? scheme.accentTint
@@ -383,24 +393,28 @@ class _WorkflowGlassToolbarState extends State<WorkflowGlassToolbar> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    Icons.account_tree_outlined,
-                    size: AppSize.iconMd,
-                    color: _switcherOpen ? scheme.onAccentTint : ink2,
-                  ),
-                  const SizedBox(width: AppSpace.s6),
-                  Flexible(
-                    child: Text(
-                      name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall?.metricsOnly.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: _switcherOpen ? scheme.onAccentTint : ink,
+                  if (showLeadingIcon) ...[
+                    Icon(
+                      Icons.account_tree_outlined,
+                      size: AppSize.iconMd,
+                      color: _switcherOpen ? scheme.onAccentTint : ink2,
+                    ),
+                    const SizedBox(width: AppSpace.s6),
+                  ],
+                  if (showLabel) ...[
+                    Flexible(
+                      child: Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall?.metricsOnly.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: _switcherOpen ? scheme.onAccentTint : ink,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 2),
+                    const SizedBox(width: 2),
+                  ],
                   Icon(
                     Icons.expand_more,
                     size: AppSize.iconMd,
@@ -639,6 +653,7 @@ class _WorkflowGlassToolbarState extends State<WorkflowGlassToolbar> {
     bool showUndoRedo = true;
     bool showInlineRenameBtn = true;
     bool showNewBtn = true;
+    bool showValidationBadge = issueCount > 0;
     double switcherMax = 210;
 
     double othersWidth() => _sumWithGaps([
@@ -649,7 +664,7 @@ class _WorkflowGlassToolbarState extends State<WorkflowGlassToolbar> {
       GlassDivider.extent,
       GlassIconButton.widthFor(context, label: showSaveLabel ? saveLabel : null),
       0, // Expanded spacer slot accounted for in _buildBarRow gaps
-      if (issueCount > 0) validationWidth,
+      if (showValidationBadge) validationWidth,
       if (showUndoRedo) ...[AppSize.control, AppSize.control],
       if (showUndoRedo || showBatch) GlassDivider.extent,
       if (showBatch) batchWidth,
@@ -674,10 +689,29 @@ class _WorkflowGlassToolbarState extends State<WorkflowGlassToolbar> {
       showNewBtn = false;
       switcherMax = 110;
     }
+    if (measure() > availableWidth && showValidationBadge) {
+      showValidationBadge = false;
+    }
     final effectiveSwitcherMax = math.max(
-      72.0,
+      0.0,
       math.min(switcherMax, availableWidth - othersWidth() - WorkflowGlassToolbar._gap),
     );
+    if (_editingName && effectiveSwitcherMax < 64) {
+      _finishingRename = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) {
+          _finishingRename = false;
+          return;
+        }
+        if (_editingName) {
+          setState(() {
+            _editingName = false;
+            _editingWorkflowId = null;
+          });
+        }
+        _finishingRename = false;
+      });
+    }
 
     return _buildBarRow([
       GlassIconButton(
@@ -686,7 +720,7 @@ class _WorkflowGlassToolbarState extends State<WorkflowGlassToolbar> {
         onPressed: widget.onToggleLeft,
       ),
       const GlassDivider(),
-      if (_editingName)
+      if (_editingName && effectiveSwitcherMax >= 64)
         _buildInlineRenameField(context, math.min(190, effectiveSwitcherMax))
       else
         _buildSwitcherPill(context, name: name, maxWidth: effectiveSwitcherMax),
@@ -716,7 +750,7 @@ class _WorkflowGlassToolbarState extends State<WorkflowGlassToolbar> {
         onPressed: doc == null || !dirty ? null : widget.onSave,
       ),
       const Expanded(child: SizedBox()),
-      if (issueCount > 0)
+      if (showValidationBadge)
         AppActionTarget(
           label: validationText,
           borderRadius: BorderRadius.circular(AppRadius.xs),
@@ -730,7 +764,7 @@ class _WorkflowGlassToolbarState extends State<WorkflowGlassToolbar> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.error_outline, size: 14, color: scheme.onErrorContainer),
+                Icon(Icons.error_outline, size: AppSize.iconSm, color: scheme.onErrorContainer),
                 const SizedBox(width: AppSpace.s4),
                 Text(
                   validationText,
@@ -792,6 +826,7 @@ class _WorkflowGlassToolbarState extends State<WorkflowGlassToolbar> {
             foldedUndoRedo: !showUndoRedo,
             foldedBatch: !showBatch && widget.onOpenBatch != null,
             issueCount: issueCount,
+            foldedValidation: issueCount > 0 && !showValidationBadge,
           ),
         ),
       ),

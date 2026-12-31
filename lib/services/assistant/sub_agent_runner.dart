@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import '../db/database_service.dart';
 import '../llm/llm_dispatcher.dart';
 import '../llm/llm_service.dart';
 import '../llm/llm_types.dart';
@@ -149,11 +150,12 @@ class SubAgentRunner {
     /// How the occupancy handed to [executeTool] is measured. Defaults to
     /// [defaultOccupiedChars].
     int Function(List<LLMMessage> messages)? measureOccupancy,
+    DatabaseService? database,
     @visibleForTesting SubAgentRequestFn? request,
   }) async {
     final requestFn =
         request ??
-        (messages, tools) => LLMService().request(
+        (messages, tools) => LLMService(database: database).request(
           modelIdentifier: modelIdentifier,
           messages: messages,
           options: {
