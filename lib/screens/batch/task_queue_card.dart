@@ -320,6 +320,10 @@ class TaskQueueCard extends StatelessWidget {
               ),
             ),
           ),
+          if (task.type == TaskType.workflowRun &&
+              !task.isTerminal &&
+              context.read<TaskQueueService>().workflowHeld(task.id))
+            _WorkflowRecoveryPrompt(taskId: task.id),
           if (task.status == TaskStatus.processing && task.imagePreview != null)
             Padding(
               padding: const EdgeInsets.all(AppSpace.s10),
@@ -347,6 +351,54 @@ class TaskQueueCard extends StatelessWidget {
               ),
             ),
           if (expanded) TaskExpandedDetails(task: task),
+        ],
+      ),
+    );
+  }
+}
+
+class _WorkflowRecoveryPrompt extends StatelessWidget {
+  const _WorkflowRecoveryPrompt({required this.taskId});
+
+  final String taskId;
+
+  @override
+  Widget build(BuildContext context) {
+    final queue = context.read<TaskQueueService>();
+    final l10n = AppLocalizations.of(context)!;
+    final blocked = queue.workflowCancellationPending(taskId);
+    return Padding(
+      padding: const EdgeInsets.all(AppSpace.s10),
+      child: Wrap(
+        spacing: AppSpace.s10,
+        runSpacing: AppSpace.s6,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(
+            blocked ? l10n.workflowRecoveryBlocked : l10n.workflowRestartHold,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          AppButton(
+            icon: blocked ? Icons.cancel_outlined : Icons.play_arrow_rounded,
+            label: blocked ? l10n.cancelTask : l10n.workflowConfirmResume,
+            variant: AppButtonVariant.secondary,
+            onPressed: () async {
+              try {
+                if (blocked) {
+                  await queue.cancelTask(taskId);
+                } else {
+                  await queue.confirmRestoredWorkflow(taskId);
+                }
+              } catch (_) {
+                if (context.mounted) {
+                  AppSnackBar.error(
+                    context,
+                    blocked ? l10n.taskCancellationSaveFailed : l10n.workflowResumeFailed,
+                  );
+                }
+              }
+            },
+          ),
         ],
       ),
     );

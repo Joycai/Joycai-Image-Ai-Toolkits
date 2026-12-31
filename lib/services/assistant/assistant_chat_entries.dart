@@ -1,4 +1,5 @@
-part of 'prompt_optimizer_agent.dart';
+import '../../models/result_feedback.dart';
+import '../llm/llm_types.dart';
 
 /// Which part of a file a staged knowledge-base edit targeted — what the
 /// preview card names above its diff, so a hunk in a long file says where

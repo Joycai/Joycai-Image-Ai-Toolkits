@@ -9,7 +9,7 @@ import '../../../core/image_magic.dart';
 import '../../../models/assistant_mode.dart';
 import '../../files/persistent_media_service.dart';
 import '../../llm/llm_types.dart';
-import '../database_service.dart';
+import '../database_connection.dart' show RepositoryContext;
 
 /// Metadata row of a persisted assistant conversation.
 class AssistantSessionMeta {
@@ -70,10 +70,10 @@ class StoredAssistantMessage {
 /// compaction summary keep `compacted = 1` so the full history stays
 /// inspectable while replay skips them.
 class AssistantSessionRepository {
-  AssistantSessionRepository({DatabaseService? db, this._media})
-    : _dbService = db ?? DatabaseService();
+  AssistantSessionRepository({RepositoryContext? db, this._media})
+    : _dbService = db ?? RepositoryContext();
 
-  final DatabaseService _dbService;
+  final RepositoryContext _dbService;
   final PersistentMediaService? _media;
 
   Future<Database> _getDb() async => _dbService.database;

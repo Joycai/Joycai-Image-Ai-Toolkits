@@ -5,7 +5,8 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../../../models/image_layer.dart';
-import '../database_service.dart';
+import '../database_connection.dart' show RepositoryContext;
+import '../image_layer_index.dart';
 
 /// Saved layer decompositions (`image_layers`, v46): which files came out of
 /// one decomposition, in what order, and where each layer sits on the base.
@@ -14,9 +15,9 @@ import '../database_service.dart';
 /// them along ([move]); a file changed behind the app's back leaves an
 /// orphan row, which [setFor] filters out by existence.
 class ImageLayerRepository {
-  ImageLayerRepository({DatabaseService? db}) : _dbService = db ?? DatabaseService();
+  ImageLayerRepository({RepositoryContext? db}) : _dbService = db ?? RepositoryContext();
 
-  final DatabaseService _dbService;
+  final RepositoryContext _dbService;
 
   Future<Database> get _db async => _dbService.database;
 
@@ -24,14 +25,10 @@ class ImageLayerRepository {
   /// layer badge. A new map on every change — never mutated — so a listener
   /// can compare by identity. Filled by [loadPaths] when the database opens;
   /// the table holds a few rows per decomposition, so all of it fits.
-  static final ValueNotifier<Map<String, int>> layeredPaths = ValueNotifier(const <String, int>{});
+  static ValueNotifier<Map<String, int>> get layeredPaths => ImageLayerIndex.paths;
 
   /// Fills [layeredPaths] from the table.
-  Future<void> loadPaths() async {
-    final db = await _db;
-    final rows = await db.query('image_layers', columns: ['path', 'z_index']);
-    layeredPaths.value = {for (final r in rows) r['path'] as String: r['z_index'] as int};
-  }
+  Future<void> loadPaths() async => ImageLayerIndex.load(await _db);
 
   Future<void> save(ImageLayer layer, {DateTime? now}) async {
     final db = await _db;

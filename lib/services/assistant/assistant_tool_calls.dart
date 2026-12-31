@@ -1,385 +1,139 @@
-part of 'prompt_optimizer_agent.dart';
+import 'dart:convert';
+import 'dart:io';
 
-/// Digest cap for what a delegate run reports back into the main context —
-/// enough to judge the findings, deliberately not enough to substitute for
-/// reading the note (the playbook's 800-char rule: a digest that could
-/// stand in for the note would just move the flooding one level up).
-const int _delegateSummaryChars = 800;
+import '../db/database_service.dart';
+import '../llm/llm_types.dart';
+import 'assistant_context_window.dart';
+import 'assistant_messages.dart';
+import 'assistant_toolset.dart';
+import 'execution/assistant_turn_policy.dart';
+import 'knowledge_base_service.dart';
+import 'prompt_optimizer_session.dart';
+import 'tools/assistant_delegate.dart';
 
-/// Runs one `delegate` call: validates with zero side effects, then runs a
-/// [SubAgentRunner] over the knowledge base and returns a digest result.
-///
-/// [modelIdentifier] and [contextWindow] describe the model the sub-agent
-/// actually runs on — the session's own by default, or the dedicated
-/// binding from Settings when one is configured (resolved by the task
-/// executor; a broken binding disables delegation there rather than
-/// silently falling back here).
-Future<Map<String, dynamic>> _executeDelegate(
+/// Runs one tool call of a batch and returns its result, or null when it
+/// staged an ask_user card — that call stays unpaired and the caller ends
+/// the turn. A throwing executor becomes an error result. The caller
+/// handles cancellation, which is sticky across the batch.
+Future<Map<String, dynamic>?> dispatchToolCall(
   LLMToolCall call,
-  PromptOptimizerSession session,
-  dynamic modelIdentifier,
-  String? knowledgeRoot, {
-  required DatabaseService db,
-  required Set<String> availableKinds,
-  required List<Map<String, String>> referenceImages,
-  int? contextWindow,
-  String? contextId,
-  void Function(String message)? onLog,
-  bool Function()? isCancelled,
-}) async {
-  // Precondition checks first, with zero side effects: a refused delegate
-  // must not have sent a request or produced a transcript entry. The model
-  // can hallucinate a kind it was never offered; what decides is each
-  // kind's precondition, not the schema it happened to see (same rule as
-  // write_knowledge_file).
-  final kind = call.arguments['kind']?.toString() ?? '';
-  if (!availableKinds.contains(kind)) {
-    return {
-      'status': 'error',
-      'message':
-          'Delegate kind "$kind" is not available here'
-          '${availableKinds.isEmpty ? '' : ' (available: ${availableKinds.join(', ')})'}. '
-          '"knowledge" needs a knowledge-base session; "draft" needs '
-          'reference images and an image-capable sub-agent model.',
-    };
-  }
-  final task = call.arguments['task']?.toString().trim() ?? '';
-  if (task.isEmpty) {
-    return {
-      'status': 'error',
-      'message':
-          'The task argument must not be empty. Write a '
-          'self-contained brief — the sub-agent sees nothing of this '
-          'conversation.',
-    };
-  }
-
-  if (kind == 'draft') {
-    return _runDraftDelegate(
-      call,
-      session,
-      modelIdentifier,
-      task,
-      referenceImages,
-      db: db,
-      contextId: contextId,
-      onLog: onLog,
-      isCancelled: isCancelled,
-    );
-  }
-
-  // kind == 'knowledge'
-  if (knowledgeRoot == null) return _kbUnavailable();
-  final rawPaths = call.arguments['paths'];
-  final paths = [
-    if (rawPaths is List)
-      for (final p in rawPaths)
-        if (p.toString().trim().isNotEmpty) p.toString().trim(),
-  ];
-
-  onLog?.call('Tool call: delegate (knowledge) — ${_clipPreview(task)}');
-  session._addEntry(
-    OptimizerChatEntry(
-      kind: OptimizerEntryKind.tool,
-      text: _clipPreview(task),
-      toolName: 'delegate',
-    ),
-  );
-
-  final result = await SubAgentRunner.run(
-    modelIdentifier: modelIdentifier,
-    systemPrompt: _kbSubAgentSystemPrompt,
-    task: PromptOptimizerAgent.buildDelegateTask(task, paths),
-    tools: _knowledgeTools,
-    executeTool: (c, occupied) =>
-        _executeSubAgentKbTool(c, knowledgeRoot, contextWindow, occupied, onLog),
-    isCancelled: isCancelled,
-    onLog: (m) => onLog?.call('[KB sub-agent] $m'),
-    contextId: contextId,
-    usageTag: 'subagent:knowledge',
-    database: db,
-    // The same tally the main loop budgets with — tool-call arguments
-    // included — so the sub-agent's read cap is not over-granted.
-    measureOccupancy: (messages) => PromptOptimizerAgent.occupiedChars('', messages),
-  );
-  return _finishDelegateRun(session, db, task, result, onLog);
-}
-
-String _clipPreview(String task) => task.length > 120 ? '${task.substring(0, 120)}…' : task;
-
-/// One `draft` run: a single-shot sub-agent over exactly one reference
-/// image. No tools and one turn — the whole point is that the image and
-/// its description live in the sub-agent's context, not the main one.
-Future<Map<String, dynamic>> _runDraftDelegate(
-  LLMToolCall call,
-  PromptOptimizerSession session,
-  dynamic modelIdentifier,
-  String task,
-  List<Map<String, String>> referenceImages, {
-  required DatabaseService db,
-  String? contextId,
-  void Function(String message)? onLog,
-  bool Function()? isCancelled,
-}) async {
-  final rawImageId = call.arguments['image_id'];
-  final imageId = rawImageId is int ? rawImageId : int.tryParse(rawImageId?.toString() ?? '');
-  if (imageId == null || imageId < 1 || imageId > referenceImages.length) {
-    return {
-      'status': 'error',
-      'message':
-          'Pass image_id between 1 and ${referenceImages.length} — '
-          'the ids list_reference_images shows. One image per draft run.',
-    };
-  }
-  final ref = referenceImages[imageId - 1];
-  final path = ref['path'];
-  if (path == null || !File(path).existsSync()) {
-    return {
-      'status': 'error',
-      'message': 'Reference image #$imageId is no longer available on disk.',
-    };
-  }
-
-  onLog?.call('Tool call: delegate (draft, image #$imageId) — ${_clipPreview(task)}');
-  session._addEntry(
-    OptimizerChatEntry(
-      kind: OptimizerEntryKind.tool,
-      text: '[draft #$imageId] ${_clipPreview(task)}',
-      toolName: 'delegate',
-    ),
-  );
-
-  final result = await SubAgentRunner.run(
-    modelIdentifier: modelIdentifier,
-    systemPrompt: _draftSubAgentSystemPrompt,
-    task: task,
-    attachments: [
-      LLMAttachment.fromFile(
-        File(path),
-        _mimeTypeFor(path),
-        // viewOnly: eligible for lossy recompression when oversized — the
-        // sub-agent only describes it, nothing feeds back into generation.
-        referenceType: LLMReferenceType.viewOnly,
-      ),
-    ],
-    tools: const [],
-    executeTool: (_, _) => const {
-      'status': 'error',
-      'message': 'A draft run has no tools — answer in plain text.',
-    },
-    maxTurns: 1,
-    isCancelled: isCancelled,
-    onLog: (m) => onLog?.call('[draft sub-agent] $m'),
-    contextId: contextId,
-    usageTag: 'subagent:draft',
-    database: db,
-  );
-  return _finishDelegateRun(session, db, task, result, onLog);
-}
-
-/// Shared tail of every delegate run: cancellation, the empty-output rule
-/// (no note, no digest — an empty note would just relocate the nothing),
-/// then note storage + digest.
-Future<Map<String, dynamic>> _finishDelegateRun(
-  PromptOptimizerSession session,
-  DatabaseService db,
-  String task,
-  SubAgentResult result,
-  void Function(String message)? onLog,
-) async {
-  if (result.cancelled) {
-    return {
-      'status': 'cancelled',
-      'message':
-          'The user cancelled the task while the sub-agent was '
-          'running.',
-    };
-  }
-  final output = result.output.trim();
-  if (output.isEmpty) {
-    return {
-      'status': 'error',
-      'message':
-          'The sub-agent returned nothing. Try a narrower or more '
-          'specific task, or do the work yourself with your own tools.',
-    };
-  }
-  onLog?.call(
-    'Sub-agent finished in ${result.turnsUsed} turn(s), '
-    '${output.length} chars of findings.',
-  );
-
-  // Full findings go to the session's note store; the main context gets a
-  // digest and the note id. Best-effort: a storage failure downgrades to
-  // digest-only rather than failing a research run that already succeeded.
-  AssistantNote? note;
-  try {
-    note = await AssistantNoteRepository(db: db).insert(
-      sessionId: session.id,
-      title: task.length > 80 ? task.substring(0, 80) : task,
-      content: output,
-    );
-  } catch (e) {
-    onLog?.call('Note storage failed (returning digest only): $e');
-  }
-
-  final truncated = output.length > _delegateSummaryChars;
-  return {
-    'status': 'ok',
-    if (note != null) 'note_id': note.id,
-    'summary': truncated ? '${output.substring(0, _delegateSummaryChars)}…' : output,
-    if (note != null && truncated)
-      'hint':
-          'Full findings (${output.length} chars) are saved as note '
-          '${note.id} — call read_note with that note_id when you need the '
-          'detail.',
-  };
-}
-
-/// Runs one `read_note` call: pages a stored sub-agent note back into the
-/// conversation. Session-scoped (a foreign note id reads as not-found) and
-/// behind the same read-cap gate as knowledge reads — its results are
-/// elided by [_elide] later, exactly like a knowledge read, and can simply
-/// be re-read then (notes have no staleness: nothing rewrites them).
-Future<Map<String, dynamic>> _executeReadNote(
-  LLMToolCall call,
+  List<LLMToolCall> batch,
   PromptOptimizerSession session, {
   required DatabaseService db,
-  required String systemPrompt,
+  required Set<String> offered,
+  required dynamic modelIdentifier,
+  required dynamic kbSubAgentModelIdentifier,
+  required int? kbSubAgentContextWindow,
+  required String? knowledgeRoot,
+  required AssistantTurnPolicy policy,
+  required List<Map<String, String>> pendingViews,
+  required String systemPromptText,
   required int? contextWindow,
-  void Function(String message)? onLog,
+  required String? contextId,
+  required void Function(String message)? onLog,
+  required bool Function()? isCancelled,
+  required void Function() onContextExhausted,
 }) async {
-  final rawId = call.arguments['note_id'];
-  final noteId = rawId is int ? rawId : int.tryParse(rawId?.toString() ?? '');
-  if (noteId == null) {
-    return {
-      'status': 'error',
-      'message': 'Pass note_id — the integer id a delegate result returned.',
-    };
-  }
-  final rawPage = call.arguments['page'];
-  final page = rawPage is int ? rawPage : int.tryParse(rawPage?.toString() ?? '') ?? 1;
-  onLog?.call('Tool call: read_note #$noteId (page $page)');
-
-  final cap = _readCapNow(session, systemPrompt, contextWindow);
-  if (cap < _minReadChars) {
+  if (!offered.contains(call.name)) {
+    // Standard 07 §4.6 rule 3: only a tool offered in this request
+    // may run. A model can name any tool it has ever seen — a
+    // delegate it was never given, a write tool in a read-only
+    // session, a tool withdrawn when the window filled — and every
+    // executor below would otherwise act on it. The executors keep
+    // their own precondition checks as defence in depth.
+    onLog?.call('Tool call rejected: "${call.name}" was not offered in this request.');
     return {
       'status': 'error',
       'message':
-          'Not enough context left to read the note — work with the '
-          'summary you already have.',
+          'Tool "${call.name}" was not offered in this request, so it '
+          'did not run. '
+          '${offered.isEmpty ? 'No tools are available right now — answer in plain text.' : 'Available tools: ${offered.join(', ')}.'}',
     };
-  }
-
-  final note = await AssistantNoteRepository(db: db).get(noteId, sessionId: session.id);
-  if (note == null) {
+  } else if (call.name == requestImageGenerationTool.name) {
     return {
-      'status': 'error',
-      'message':
-          'No note $noteId in this conversation. Use the note_id a '
-          'delegate result returned.',
+      'status': 'ready',
+      'message': 'The next request can use image_generation to produce the requested image.',
     };
-  }
-  session._addEntry(
-    OptimizerChatEntry(
-      kind: OptimizerEntryKind.tool,
-      text: '#$noteId ${note.title}',
-      toolName: 'read_note',
-    ),
-  );
-
-  // Paged like knowledge reads: a fixed page size keeps page numbers
-  // stable across reads; only a window tighter than one page shrinks it.
-  final pageSize = cap < KnowledgeBaseService.pageSize ? cap : KnowledgeBaseService.pageSize;
-  final content = note.content;
-  final bounds = KnowledgeBaseService.pageBoundaries(content, pageSize);
-  final total = bounds.length;
-  final idx = page < 1 ? 1 : (page > total ? total : page);
-  final start = bounds[idx - 1];
-  final end = idx < total ? bounds[idx] : content.length;
-  return {
-    'note_id': noteId,
-    'page': idx,
-    'total_pages': total,
-    'content': content.substring(start, end),
-    if (total > idx)
-      'note':
-          'Note continues — request the next page only if this part '
-          'is not enough.',
-  };
-}
-
-/// The sub-agent's view of the knowledge tools: same wire definitions
-/// ([_knowledgeTools]), lean execution — no session, no transcript entries,
-/// no live-read cache (its context is fresh). Reads are budgeted against
-/// the **sub-agent's own** model window ([contextWindow], tri-state) and
-/// its run's occupancy — the whole point of delegation is that this budget
-/// is independent of how full the main conversation is.
-Map<String, dynamic> _executeSubAgentKbTool(
-  LLMToolCall call,
-  String knowledgeRoot,
-  int? contextWindow,
-  int occupiedChars,
-  void Function(String message)? onLog,
-) {
-  switch (call.name) {
-    case 'list_knowledge_files':
-      final dir = call.arguments['dir']?.toString();
-      onLog?.call('[KB sub-agent] list_knowledge_files (${dir ?? '.'})');
-      try {
-        final files = KnowledgeBaseService().listFiles(knowledgeRoot, dir: dir);
-        return {
-          'files': [for (final f in files) f.toJson()],
-        };
-      } on KbPathException catch (e) {
-        return {'status': 'error', 'message': e.message};
-      } catch (e) {
-        return {'status': 'error', 'message': 'Failed to list knowledge files: $e'};
-      }
-    case 'read_knowledge_file':
-      final relPath = call.arguments['path']?.toString() ?? '';
-      final rawPage = call.arguments['page'];
-      final page = rawPage is int ? rawPage : int.tryParse(rawPage?.toString() ?? '') ?? 1;
-      onLog?.call('[KB sub-agent] read_knowledge_file $relPath (page $page)');
-      final cap = ContextBudget.readCapChars(contextWindow, occupiedChars);
-      if (cap < _minReadChars) {
-        return {
-          'status': 'error',
-          'message':
-              'Not enough context left in this research run to read '
-              'more. Write your findings now from what you have already '
-              'read.',
-        };
-      }
-      try {
-        final result = KnowledgeBaseService().readFile(
-          knowledgeRoot,
-          relPath,
-          page: page,
-          maxChars: cap,
-        );
-        return {
-          'path': relPath,
-          'page': result.page,
-          'total_pages': result.totalPages,
-          'content': result.content,
-          if (result.totalPages > result.page)
-            'note':
-                'File continues — request the next page only if this '
-                'part is not enough.',
-        };
-      } on KbPathException catch (e) {
-        return {'status': 'error', 'message': e.message};
-      } catch (e) {
-        return {'status': 'error', 'message': 'Failed to read $relPath: $e'};
-      }
-    default:
+  } else if (call.name == 'ask_user') {
+    if (!SessionActions.canStageAskUser(batch)) {
       return {
         'status': 'error',
         'message':
-            'Unknown tool "${call.name}". Available tools: '
-            'list_knowledge_files, read_knowledge_file.',
+            'ask_user must be the only tool call in a message, '
+            'so this question was NOT shown to the user. The other '
+            'calls in this message ran normally — ask again on its own '
+            'in your next message.',
       };
+    } else {
+      final questions = AskUserQuestion.tryParse(call.arguments['questions']);
+      if (questions == null) {
+        return {
+          'status': 'error',
+          'message':
+              'Invalid questions payload. Pass 1-4 questions, '
+              'each with a non-empty header, a non-empty question, and '
+              '2-4 options with non-empty labels.',
+        };
+      } else {
+        onLog?.call(
+          'Tool call: ask_user (${questions.length} question(s)) '
+          '— waiting for the user.',
+        );
+        session.stageAskUser(call.id, questions);
+        return null; // Deliberately NO paired result — the caller skips pairing.
+      }
+    }
+  }
+
+  // A failed executor still owes the provider a result for this call.
+  try {
+    switch (call.name) {
+      case 'delegate':
+        // The delegate uses its own model and window as a pair when configured.
+        return await executeDelegate(
+          call,
+          session,
+          kbSubAgentModelIdentifier ?? modelIdentifier,
+          knowledgeRoot,
+          db: db,
+          availableKinds: policy.delegateKinds,
+          referenceImages: policy.effectiveRefs,
+          contextWindow: kbSubAgentModelIdentifier != null
+              ? kbSubAgentContextWindow
+              : contextWindow,
+          contextId: contextId,
+          onLog: onLog,
+          isCancelled: isCancelled,
+        );
+      case 'write_knowledge_file':
+        return await _executeWriteKnowledge(call, session, knowledgeRoot, onLog);
+      case 'read_note':
+        return await executeReadNote(
+          call,
+          session,
+          db: db,
+          systemPrompt: systemPromptText,
+          contextWindow: contextWindow,
+          onLog: onLog,
+        );
+      default:
+        return _executeTool(
+          call,
+          policy.effectiveRefs,
+          session,
+          pendingViews,
+          policy.effectiveForceView,
+          knowledgeRoot,
+          onLog,
+          systemPrompt: systemPromptText,
+          contextWindow: contextWindow,
+          onContextExhausted: onContextExhausted,
+        );
+    }
+  } catch (e) {
+    final message = 'Tool ${call.name} failed: $e';
+    onLog?.call(message);
+    return {'status': 'error', 'message': message};
   }
 }
 
@@ -418,8 +172,8 @@ int? _sectionOnUnreadPage(
 /// Whether any live read of [relPath] returned the whole file.
 bool _liveWholeReads(PromptOptimizerSession session, String relPath) {
   final history = session.history;
-  final boundary = _recentBoundary(history);
-  final staleAt = _staleFrom(session, relPath);
+  final boundary = recentBoundary(history);
+  final staleAt = staleFrom(session, relPath);
   final from = boundary > staleAt ? boundary : staleAt;
   for (int i = from; i < history.length; i++) {
     final m = history[i];
@@ -448,7 +202,7 @@ Future<Map<String, dynamic>> _executeWriteKnowledge(
   String? knowledgeRoot,
   void Function(String message)? onLog,
 ) async {
-  if (knowledgeRoot == null) return _kbUnavailable();
+  if (knowledgeRoot == null) return knowledgeUnavailable();
   // The tool is only registered when both halves of `canWriteKnowledge`
   // hold, but a model can hallucinate a tool name it was never offered —
   // the session, not the tool list, is what decides whether edits may be
@@ -530,7 +284,7 @@ Future<Map<String, dynamic>> _executeWriteKnowledge(
     // a *live* read, so a read that has since been elided or compacted
     // away no longer licenses a write — the model must fetch the file
     // again and diff against what it can actually see.
-    final livePages = existing == null ? const <int>{} : _liveReadPages(session, writePath);
+    final livePages = existing == null ? const <int>{} : liveReadPages(session, writePath);
     if (existing != null && livePages.isEmpty) {
       return {
         'status': 'error',
@@ -544,7 +298,7 @@ Future<Map<String, dynamic>> _executeWriteKnowledge(
     // result, so applying them in order applies both, and applying the
     // second alone conflicts audibly instead of silently dropping the first.
     // The whole-file mode replaces whatever is pending, as it always did.
-    final pendingBase = mode == 'replace_file' ? null : session._pendingKbEditContent(writePath);
+    final pendingBase = mode == 'replace_file' ? null : session.pendingKbEditContent(writePath);
     final base = pendingBase ?? existing;
     // The targeted modes send one section over the wire; what is staged is
     // still the whole file, spliced here, so the diff card, the suspicious-
@@ -582,7 +336,7 @@ Future<Map<String, dynamic>> _executeWriteKnowledge(
         append: mode == 'append',
       );
     }
-    final editId = session._stageKbEdit(
+    final editId = session.stageKbEdit(
       relPath: writePath,
       newContent: newContent,
       oldContent: base,
@@ -603,8 +357,8 @@ Future<Map<String, dynamic>> _executeWriteKnowledge(
     if (!session.writePolicy.confirmEachWrite) {
       // The tool result below (or the error the outer catch returns) already
       // tells the model what happened — no outcomes record for this one.
-      session._reportedKbEditIds.add(editId);
-      await PromptOptimizerAgent.applyStagedKbEdit(session: session, editId: editId);
+      session.markEditReported(editId);
+      await SessionActions.applyStagedKbEdit(session: session, editId: editId);
       return {
         'status': 'ok',
         'message':
@@ -640,10 +394,10 @@ Map<String, dynamic> _executeTool(
 }) {
   switch (call.name) {
     case 'list_knowledge_files':
-      if (knowledgeRoot == null) return _kbUnavailable();
+      if (knowledgeRoot == null) return knowledgeUnavailable();
       final dir = call.arguments['dir']?.toString();
       onLog?.call('Tool call: list_knowledge_files (${dir ?? '.'})');
-      session._addEntry(
+      session.addEntry(
         OptimizerChatEntry(
           kind: OptimizerEntryKind.tool,
           text: dir ?? '',
@@ -665,31 +419,31 @@ Map<String, dynamic> _executeTool(
       }
 
     case 'read_knowledge_file':
-      if (knowledgeRoot == null) return _kbUnavailable();
+      if (knowledgeRoot == null) return knowledgeUnavailable();
       final relPath = call.arguments['path']?.toString() ?? '';
       final rawPage = call.arguments['page'];
       final page = rawPage is int ? rawPage : int.tryParse(rawPage?.toString() ?? '') ?? 1;
       onLog?.call('Tool call: read_knowledge_file $relPath (page $page)');
-      if (_liveReadPages(session, relPath).contains(page)) {
+      if (liveReadPages(session, relPath).contains(page)) {
         return {
           'status': 'ok',
           // Named even though the content is not repeated, so the UI can
           // still credit the file as something this answer rests on. A
           // cache hit means the model is *using* it, not ignoring it, and a
           // citation list that dropped it would shrink as a conversation
-          // went on. `_liveReadPages` is unaffected: it requires a non-null
+          // went on. `liveReadPages` is unaffected: it requires a non-null
           // `content` (see the invariant it documents), which this lacks.
           'path': relPath,
           'note': 'This page is already in the conversation — refer to the earlier result instead of re-reading it.',
         };
       }
-      final cap = _readCapNow(
+      final cap = readCapNow(
         session,
         systemPrompt,
         contextWindow,
         keepCurrentTurnImages: forceViewAllImages,
       );
-      if (cap < _minReadChars) {
+      if (cap < minReadChars) {
         // Returning a sliver instead would be worse than refusing: the model
         // would keep asking for more, and every retry is another full-window
         // request. Nothing reclaims context mid-turn, so say so and take the
@@ -715,7 +469,7 @@ Map<String, dynamic> _executeTool(
           page: page,
           maxChars: cap,
         );
-        session._addEntry(
+        session.addEntry(
           OptimizerChatEntry(
             kind: OptimizerEntryKind.tool,
             text: result.totalPages > 1
@@ -739,7 +493,7 @@ Map<String, dynamic> _executeTool(
       }
     case 'list_reference_images':
       onLog?.call('Tool call: list_reference_images (${referenceImages.length} images)');
-      session._addEntry(
+      session.addEntry(
         OptimizerChatEntry(
           kind: OptimizerEntryKind.tool,
           text: '',
@@ -752,7 +506,7 @@ Map<String, dynamic> _executeTool(
       // Result images (fed back from generation) are the same list entries
       // as references — the distinction is derived from the feedback
       // messages in history, so it needs no extra plumbing or persistence.
-      final resultInfo = PromptOptimizerAgent.resultImageInfoByName(session.history);
+      final resultInfo = AssistantMessages.resultImageInfoByName(session.history);
       return {
         'images': [
           for (int i = 0; i < referenceImages.length; i++)
@@ -794,9 +548,9 @@ Map<String, dynamic> _executeTool(
       final alreadyAttached = pendingViews.any((v) => v['path'] == path);
       // Derived, not tracked: only refuse when the earlier attachment is
       // still inside the recent window and therefore actually part of the
-      // next request. Once _trimForSend has elided it (or compaction folded
+      // next request. Once trimForSend has elided it (or compaction folded
       // it), the model may legitimately ask to see the image again.
-      if (_liveViewedPaths(session, keepCurrentTurnImages: forceViewAllImages).contains(path) ||
+      if (liveViewedPaths(session, keepCurrentTurnImages: forceViewAllImages).contains(path) ||
           alreadyAttached) {
         return {
           'status': 'ok',
@@ -809,8 +563,8 @@ Map<String, dynamic> _executeTool(
         return {'status': 'error', 'message': 'Image #$id no longer exists on disk.'};
       }
       pendingViews.add({'id': '$id', 'name': image['name'] ?? '', 'path': path});
-      session._markViewed(path);
-      session._addEntry(
+      session.markViewed(path);
+      session.addEntry(
         OptimizerChatEntry(
           kind: OptimizerEntryKind.tool,
           text: image['name'] ?? '',
@@ -838,7 +592,7 @@ Map<String, dynamic> _executeTool(
       onLog?.call(
         'Tool call: submit_prompt (v${session.promptVersions + 1}, ${prompt.length} chars)',
       );
-      session._stagePrompt(prompt, call.arguments['note']?.toString());
+      session.stagePrompt(prompt, call.arguments['note']?.toString());
       return {
         'status': 'ok',
         'message': 'Prompt v${session.promptVersions} staged and shown to the user.',
@@ -856,11 +610,6 @@ Map<String, dynamic> _executeTool(
   }
 }
 
-Map<String, dynamic> _kbUnavailable() => {
-  'status': 'error',
-  'message': 'The knowledge base is not available in this session.',
-};
-
 int _fileSizeKb(String? path) {
   if (path == null) return 0;
   try {
@@ -868,12 +617,4 @@ int _fileSizeKb(String? path) {
   } catch (_) {
     return 0;
   }
-}
-
-String _mimeTypeFor(String path) {
-  final ext = p.extension(path).toLowerCase();
-  if (ext == '.png') return 'image/png';
-  if (ext == '.webp') return 'image/webp';
-  if (ext == '.gif') return 'image/gif';
-  return 'image/jpeg';
 }

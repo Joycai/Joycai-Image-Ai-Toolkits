@@ -26,7 +26,7 @@
 // below turns a violation into a failure on every machine, every run, with
 // the stack of the call that made it.
 //
-// What it sees is a read of `DatabaseService.database`, which is how every
+// What it sees is a read of `DatabaseConnection.database`, which is how every
 // repository and state class here gets to the database. A `Database` fetched
 // out in real async and then *used* under the fake clock goes past it.
 
@@ -35,7 +35,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:joycai_image_ai_toolkits/services/db/database_service.dart';
 
-/// Every read of `DatabaseService.database` so far, on either clock — what
+/// Every read of `DatabaseConnection.database` so far, on either clock — what
 /// `databaseIdle` (`real_async.dart`) watches to learn whether a reply went on
 /// to start another query.
 int get databaseAccesses => _databaseAccesses;
@@ -54,7 +54,8 @@ void installFakeAsyncDatabaseRule() {
         .where(
           (String l) =>
               l.contains('package:joycai_image_ai_toolkits/') &&
-              !l.contains('database_service.dart'),
+              !l.contains('database_service.dart') &&
+              !l.contains('database_connection.dart'),
         )
         .take(4)
         .map((String l) => l.replaceFirst(RegExp(r'^#\d+\s+'), ''))

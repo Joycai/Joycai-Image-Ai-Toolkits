@@ -6,15 +6,15 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../../../models/prompt.dart';
 import '../../../models/prompt_history_entry.dart';
 import '../../../models/tag.dart';
-import '../database_service.dart';
+import '../database_connection.dart' show RepositoryContext;
 
 class PromptRepository {
-  PromptRepository({DatabaseService? db}) : _dbService = db ?? DatabaseService();
+  PromptRepository({RepositoryContext? db}) : _dbService = db ?? RepositoryContext();
 
   /// How many recent prompts are kept per [PromptHistoryType].
   static const int promptHistoryLimit = 10;
 
-  final DatabaseService _dbService;
+  final RepositoryContext _dbService;
 
   Future<Database> get _db async => _dbService.database;
 

@@ -62,18 +62,19 @@ void action() {
     }
   });
 
-  test('the remaining database cycle cannot draw in unrelated features', () {
-    final groups = metrics.cyclicComponents(graph);
-    for (final group in groups) {
-      expect(group.length, lessThanOrEqualTo(15), reason: group.join('\n'));
-      for (final path in group) {
-        expect(
-          path,
-          anyOf(startsWith('lib/services/db/'), startsWith('lib/services/llm/')),
-          reason: group.join('\n'),
-        );
-      }
+  test('repositories never import the database facade', () {
+    for (final entry in graph.entries) {
+      if (!entry.key.startsWith('lib/services/db/repositories/')) continue;
+      expect(
+        entry.value,
+        isNot(contains('lib/services/db/database_service.dart')),
+        reason: 'Inject a RepositoryContext in ${entry.key}',
+      );
     }
-    expect(groups.length, lessThanOrEqualTo(2), reason: groups.toString());
+  });
+
+  test('library import and export graph is acyclic', () {
+    final groups = metrics.cyclicComponents(graph);
+    expect(groups, isEmpty, reason: groups.map((group) => group.join('\n')).join('\n\n'));
   });
 }

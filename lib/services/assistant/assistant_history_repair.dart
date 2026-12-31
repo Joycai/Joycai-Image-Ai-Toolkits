@@ -1,8 +1,8 @@
-part of 'prompt_optimizer_agent.dart';
+part of 'prompt_optimizer_session.dart';
 
 /// Calls postponed by a question were never executed. History consumers must
 /// not reconstruct deliveries or edits from their arguments.
-Set<String> _deferredToolCallIds(List<LLMMessage> history) {
+Set<String> deferredToolCallIds(List<LLMMessage> history) {
   final ids = <String>{};
   for (final message in history) {
     if (message.role != LLMRole.tool || message.toolCallId == null) continue;
@@ -16,7 +16,7 @@ Set<String> _deferredToolCallIds(List<LLMMessage> history) {
   return ids;
 }
 
-/// [PromptOptimizerAgent.repairToolCallPairing], with each output's index in the input (null for
+/// [SessionActions.repairToolCallPairing], with each output's index in the input (null for
 /// a stub) so a caller can rebase indices it holds.
 List<({LLMMessage message, int? origin})> _repairPairingWithOrigins(List<LLMMessage> history) {
   final out = <({LLMMessage message, int? origin})>[];
@@ -92,10 +92,7 @@ List<({LLMMessage message, int? origin})> _repairPairingWithOrigins(List<LLMMess
       out.add((
         message: LLMMessage(
           role: LLMRole.tool,
-          content: jsonEncode({
-            'status': 'not_run',
-            'message': PromptOptimizerAgent.notRunStubMessage,
-          }),
+          content: jsonEncode({'status': 'not_run', 'message': SessionActions.notRunStubMessage}),
           toolCallId: c.id,
           toolName: c.name,
         ),
@@ -109,7 +106,7 @@ List<({LLMMessage message, int? origin})> _repairPairingWithOrigins(List<LLMMess
 /// Pairs the dangling `ask_user` call [callId] with [result].
 ///
 /// Appends a tool message when that still lands inside the call's own batch
-/// — the normal case, which [PromptOptimizerAgent.canStageAskUser] guarantees. It does not hold
+/// — the normal case, which [SessionActions.canStageAskUser] guarantees. It does not hold
 /// for a history written by a build that predates that rail, where a
 /// `view_image` attachment could sit between the call and here; appending
 /// there would produce the exact ordering providers reject. In that case the
@@ -189,11 +186,11 @@ void _pairDanglingAskUser(
 /// Self-healing guard, run at the top of every turn: a dangling ask_user
 /// call must never reach a provider (both endpoints reject an unpaired tool
 /// call). The normal paths pair it before enqueueing a turn — the answer
-/// card via [PromptOptimizerAgent.answerAskUser], or free text via
-/// [PromptOptimizerAgent.resolvePendingAskUserAsFreeText] — so a turn starting while one is still
+/// card via [SessionActions.answerAskUser], or free text via
+/// [SessionActions.resolvePendingAskUserAsFreeText] — so a turn starting while one is still
 /// pending means some other path got here (e.g. Retry on an old error).
 /// Cancel the question so the history is valid again.
-void _cancelDanglingAskUser(PromptOptimizerSession session) {
+void cancelDanglingAskUser(PromptOptimizerSession session) {
   final dangling = session.pendingAskUser;
   if (dangling == null) return;
   _pairDanglingAskUser(session, dangling.callId, {

@@ -4,13 +4,13 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../../../models/task_item.dart';
 import '../../../models/workflow/workflow_run.dart';
-import '../database_service.dart';
-import 'cookie_repository.dart';
+import '../database_connection.dart' show RepositoryContext;
+import '../task_cookie_storage.dart';
 
 class TaskRepository {
-  TaskRepository({DatabaseService? db}) : _dbService = db ?? DatabaseService();
+  TaskRepository({RepositoryContext? db}) : _dbService = db ?? RepositoryContext();
 
-  final DatabaseService _dbService;
+  final RepositoryContext _dbService;
 
   Future<Database> get _db async => _dbService.database;
 
@@ -30,7 +30,7 @@ class TaskRepository {
   /// where it always has, rather than into a future nobody awaits.
   Future<void> saveTask(TaskItem task) {
     final row = task.toMap();
-    row['parameters'] = CookieRepository.withoutCookies(row['parameters'] as String);
+    row['parameters'] = withoutTaskCookies(row['parameters'] as String);
     // Both snapshots must be taken before awaiting the database. The queue
     // publishes a workflow checkpoint only once this transaction commits.
     final run = task.workflowRun;
@@ -50,25 +50,7 @@ class TaskRepository {
     await db.insert('tasks', row, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
-  /// Strips cookies from task rows written before [saveTask] stopped storing
-  /// them. The LIKE is a cheap prefilter; [CookieRepository.withoutCookies]
-  /// decides. Runs once per launch and finds nothing after the first.
-  Future<void> scrubStoredCookies() async {
-    final db = await _db;
-    final rows = await db.query(
-      'tasks',
-      columns: ['id', 'parameters'],
-      where: 'parameters LIKE ?',
-      whereArgs: ['%"cookies"%'],
-    );
-    for (final row in rows) {
-      final params = row['parameters'];
-      if (params is! String) continue;
-      final cleaned = CookieRepository.withoutCookies(params);
-      if (cleaned == params) continue;
-      await db.update('tasks', {'parameters': cleaned}, where: 'id = ?', whereArgs: [row['id']]);
-    }
-  }
+  Future<void> scrubStoredCookies() async => scrubTaskCookies(await _db);
 
   Future<TaskItem?> getTask(String id) async {
     final rows = await (await _db).query('tasks', where: 'id = ?', whereArgs: [id]);
@@ -275,7 +257,7 @@ class TaskRepository {
         'status': task.status.name,
         'end_time': task.endTime!.toIso8601String(),
         'task_error': task.error == null ? null : jsonEncode(task.error),
-        'parameters': CookieRepository.withoutCookies(jsonEncode(task.parameters)),
+        'parameters': withoutTaskCookies(jsonEncode(task.parameters)),
       };
       await db.update('tasks', updated, where: 'id = ?', whereArgs: [task.id]);
     }

@@ -4888,6 +4888,21 @@ class AppLocalizationsJa extends AppLocalizations {
   String get nativeMenuHelp => 'ヘルプ';
 
   @override
+  String get workflowRestartHold => '前回の終了時に待機中だったワークフローです。続行すると料金が発生する場合があります。';
+
+  @override
+  String get workflowConfirmResume => '確認して続行';
+
+  @override
+  String get taskCancellationSaveFailed => 'キャンセル状態を保存できませんでした。タスク一覧と空き容量を確認してください。';
+
+  @override
+  String get workflowRecoveryBlocked => 'キャンセル状態は未保存です。空き容量を確認してから再度キャンセルしてください。';
+
+  @override
+  String get workflowResumeFailed => 'ワークフローを再開できませんでした。空き容量を確認してから再試行してください。';
+
+  @override
   String get videoJobOriginMissing => 'この動画タスクには送信先が保存されていません。タスク ID は保持されていますが、元のサービスを確認できません。';
 
   @override

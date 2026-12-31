@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import '../database_service.dart';
+import '../database_connection.dart' show RepositoryContext;
 
 /// One stored sub-agent research note.
 class AssistantNote {
@@ -40,9 +40,9 @@ class AssistantNote {
 /// workspace because there is no pause/resume to survive yet; the two designs
 /// are compatible if that ever changes.
 class AssistantNoteRepository {
-  AssistantNoteRepository({DatabaseService? db}) : _dbService = db ?? DatabaseService();
+  AssistantNoteRepository({RepositoryContext? db}) : _dbService = db ?? RepositoryContext();
 
-  final DatabaseService _dbService;
+  final RepositoryContext _dbService;
 
   Future<Database> _getDb() async => _dbService.database;
 

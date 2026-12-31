@@ -10,12 +10,12 @@ import '../../llm/channel_upload_config.dart';
 import '../../llm/endpoint.dart';
 import '../../llm/model_routes.dart';
 import '../../llm/vendors/platforms.dart';
-import '../database_service.dart';
+import '../database_connection.dart' show RepositoryContext;
 
 class ModelRepository {
-  ModelRepository({DatabaseService? db}) : _dbService = db ?? DatabaseService();
+  ModelRepository({RepositoryContext? db}) : _dbService = db ?? RepositoryContext();
 
-  final DatabaseService _dbService;
+  final RepositoryContext _dbService;
 
   Future<Database> get _db async => _dbService.database;
 

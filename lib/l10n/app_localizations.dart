@@ -8896,6 +8896,36 @@ abstract class AppLocalizations {
   /// **'Help'**
   String get nativeMenuHelp;
 
+  /// No description provided for @workflowRestartHold.
+  ///
+  /// In en, this message translates to:
+  /// **'This workflow was pending when the app closed. Continuing may incur charges.'**
+  String get workflowRestartHold;
+
+  /// No description provided for @workflowConfirmResume.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm and continue'**
+  String get workflowConfirmResume;
+
+  /// No description provided for @taskCancellationSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save cancellation. Check the task list and available storage.'**
+  String get taskCancellationSaveFailed;
+
+  /// No description provided for @workflowRecoveryBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancellation is waiting to be saved. Check your storage and try cancelling again.'**
+  String get workflowRecoveryBlocked;
+
+  /// No description provided for @workflowResumeFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not resume this workflow. Check your storage and try again.'**
+  String get workflowResumeFailed;
+
   /// No description provided for @videoJobOriginMissing.
   ///
   /// In en, this message translates to:

@@ -1,4 +1,19 @@
-part of 'prompt_optimizer_agent.dart';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+
+import '../../models/assistant_mode.dart';
+import '../../models/result_feedback.dart';
+import '../llm/llm_types.dart';
+import 'assistant_chat_entries.dart';
+import 'assistant_messages.dart';
+import 'knowledge_base_service.dart';
+
+export 'assistant_chat_entries.dart';
+
+part 'assistant_history_repair.dart';
+part 'assistant_session_actions.dart';
 
 /// Conversation state for one prompt-assistant session.
 ///
@@ -59,8 +74,8 @@ class PromptOptimizerSession extends ChangeNotifier {
     final notice = OptimizerChatEntry(
       kind: OptimizerEntryKind.notice,
       text: next == AssistantMode.knowledgeEdit
-          ? PromptOptimizerAgent.kbUseMaintainNoticeToken
-          : PromptOptimizerAgent.kbUseWriteNoticeToken,
+          ? AssistantMessages.kbUseMaintainNoticeToken
+          : AssistantMessages.kbUseWriteNoticeToken,
     );
     if (_transcript.isEmpty) {
       // Nothing to divide yet; the panel and the empty state already say it.
@@ -79,8 +94,8 @@ class PromptOptimizerSession extends ChangeNotifier {
 
   static bool _isKbUseNotice(OptimizerChatEntry e) =>
       e.kind == OptimizerEntryKind.notice &&
-      (e.text == PromptOptimizerAgent.kbUseMaintainNoticeToken ||
-          e.text == PromptOptimizerAgent.kbUseWriteNoticeToken);
+      (e.text == AssistantMessages.kbUseMaintainNoticeToken ||
+          e.text == AssistantMessages.kbUseWriteNoticeToken);
 
   /// True when the session needs a validated knowledge base to run at all.
   /// Prefer this over comparing [mode] directly — the checks live in several
@@ -126,7 +141,7 @@ class PromptOptimizerSession extends ChangeNotifier {
   bool get hasPendingKbDistill {
     for (int i = history.length - 1; i >= 0; i--) {
       final m = history[i];
-      if (!_isRealUserTurn(m)) continue;
+      if (!isRealUserTurn(m)) continue;
       // A free-text answer to a pending ask_user is a *continuation* of the
       // turn that asked, not a new request, and must not clear the
       // escalation — otherwise a distill turn that paused on an ask_user
@@ -163,7 +178,7 @@ class PromptOptimizerSession extends ChangeNotifier {
   /// session: the system prompt is assembled per turn from a mode, a preset and
   /// (in knowledge mode) a file read off disk, and the tool list shrinks
   /// mid-turn when the window runs out. Both are zero until the first request —
-  /// [PromptOptimizerAgent.measureContext] reports that as "nothing measured
+  /// `PromptOptimizerAgent.measureContext` reports that as "nothing measured
   /// yet" rather than as a free system prompt.
   int systemPromptChars = 0;
   int toolSchemaChars = 0;
@@ -300,7 +315,7 @@ class PromptOptimizerSession extends ChangeNotifier {
       LLMMessage(
         role: LLMRole.user,
         userOrigin: UserMessageOrigin.resultFeedback,
-        content: '${PromptOptimizerAgent.resultFeedbackMarker} $header\n${feedback.trim()}',
+        content: '${AssistantMessages.resultFeedbackMarker} $header\n${feedback.trim()}',
       ),
     );
     _addEntry(
@@ -316,11 +331,11 @@ class PromptOptimizerSession extends ChangeNotifier {
   }
 
   /// Appends a distill-request turn. [content] must already carry
-  /// [PromptOptimizerAgent.kbDistillMarker] — composed by
+  /// [AssistantMessages.kbDistillMarker] — composed by
   /// `stageKbDistillRequest`, which owns the instruction wording and the
   /// iteration ledger it embeds. Only meaningful in knowledge sessions.
   void addKbDistillTurn(String content) {
-    assert(content.startsWith(PromptOptimizerAgent.kbDistillMarker));
+    assert(content.startsWith(AssistantMessages.kbDistillMarker));
     assert(usesKnowledgeBase);
     history.add(
       LLMMessage(role: LLMRole.user, userOrigin: UserMessageOrigin.kbDistill, content: content),
@@ -328,7 +343,7 @@ class PromptOptimizerSession extends ChangeNotifier {
     _addEntry(
       OptimizerChatEntry(
         kind: OptimizerEntryKind.kbDistill,
-        text: PromptOptimizerAgent.kbDistillNoticeToken,
+        text: AssistantMessages.kbDistillNoticeToken,
       ),
     );
   }
@@ -421,7 +436,7 @@ class PromptOptimizerSession extends ChangeNotifier {
   void setRunningForTest(bool running) => _setRunning(running);
 
   /// Flips a staged edit's state without touching disk — the real
-  /// [PromptOptimizerAgent.applyStagedKbEdit] writes through
+  /// [SessionActions.applyStagedKbEdit] writes through
   /// [KnowledgeBaseService], which a widget test has no folder for.
   @visibleForTesting
   void resolveKbEditForTest(String editId, KbEditState state) => _resolveKbEdit(editId, state);
@@ -531,7 +546,7 @@ class PromptOptimizerSession extends ChangeNotifier {
     return null;
   }
 
-  /// Applies [PromptOptimizerAgent.repairToolCallPairing] to the live history.
+  /// Applies [SessionActions.repairToolCallPairing] to the live history.
   ///
   /// [persistedCount] is rebased rather than reset: everything before the
   /// first message that was not yet persisted stays "persisted" — stubs placed
@@ -620,8 +635,8 @@ class PromptOptimizerSession extends ChangeNotifier {
     // repair is deterministic, so the stored rows keep their old shape and
     // every restore derives the same repaired list — which is why all of it
     // counts as persisted.
-    final restored = PromptOptimizerAgent.repairToolCallPairing(history);
-    final deferredCalls = _deferredToolCallIds(restored);
+    final restored = SessionActions.repairToolCallPairing(history);
+    final deferredCalls = deferredToolCallIds(restored);
     session.history.addAll(restored);
     session.persistedCount = restored.length;
 
@@ -650,7 +665,7 @@ class PromptOptimizerSession extends ChangeNotifier {
             // later in the history re-seeds it. The version label keeps the
             // counter where it was, so the next delivery is not numbered
             // below the ones the summary talks about.
-            final carried = _appendedPromptOf(msg.content);
+            final carried = appendedPromptOf(msg.content);
             if (carried != null) {
               session.refinedPrompt = carried.prompt;
               final version = carried.version ?? (session.promptVersions + 1);
@@ -659,7 +674,7 @@ class PromptOptimizerSession extends ChangeNotifier {
           } else if (msg.assistantOrigin == UserMessageOrigin.kbEditOutcomes) {
             // Edit-outcome records are context for the model, not chat lines.
           } else if (msg.assistantOrigin == UserMessageOrigin.resultFeedback) {
-            final parsed = PromptOptimizerAgent.tryParseResultFeedback(msg.content);
+            final parsed = AssistantMessages.tryParseResultFeedback(msg.content);
             // A header that fails to parse degrades to a plain user bubble —
             // the text is still the user's words, only the card dressing is lost.
             entries.add(
@@ -678,7 +693,7 @@ class PromptOptimizerSession extends ChangeNotifier {
             entries.add(
               OptimizerChatEntry(
                 kind: OptimizerEntryKind.kbDistill,
-                text: PromptOptimizerAgent.kbDistillNoticeToken,
+                text: AssistantMessages.kbDistillNoticeToken,
               ),
             );
           } else {
@@ -728,7 +743,7 @@ class PromptOptimizerSession extends ChangeNotifier {
                 );
               case 'read_knowledge_file':
                 // No cache to rebuild: whether a read is still readable is
-                // derived from the restored history by _liveReadPages.
+                // derived from the restored history by liveReadPages.
                 entries.add(
                   OptimizerChatEntry(
                     kind: OptimizerEntryKind.tool,
@@ -877,10 +892,79 @@ class PromptOptimizerSession extends ChangeNotifier {
   }
 }
 
-/// The request [PromptOptimizerAgent] makes, as tests replace it — see
-/// [PromptOptimizerAgent.debugRequestOverride].
-typedef AgentRequestFn = Future<LLMResponse> Function(
-  List<LLMMessage> messages,
-  List<LLMTool>? tools,
-  Map<String, dynamic> options,
-);
+/// Whether [m] is the result [SessionActions.resolvePendingAskUserAsFreeText] pairs a
+/// question with: an `ask_user` result with status ok and no structured
+/// answers. The user message right after it continues the asking turn.
+///
+/// A structured answer (`answers` present) is excluded on purpose — that
+/// path resumes with no user message at all, so a user turn after it is a
+/// new request.
+bool _isFreeTextAskUserReply(LLMMessage m) {
+  if (m.role != LLMRole.tool || m.toolName != 'ask_user') return false;
+  try {
+    final decoded = jsonDecode(m.content);
+    return decoded is Map && decoded['status'] == 'ok' && decoded['answers'] == null;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// The outcomes record that opens a turn (invariant 11, standard 08 §3.6):
+/// every staged edit decided since the last report, or null when there is
+/// nothing new. Marks each listed edit reported, so it is said once.
+///
+/// Facts only, no instruction — it is persisted, and a persisted "do X"
+/// would keep steering every later turn (11 §21).
+String? drainKbEditOutcomes(PromptOptimizerSession session) {
+  final lines = <String>[];
+  for (final e in session.transcript) {
+    if (e.kind != OptimizerEntryKind.kbEdit || e.editId == null) continue;
+    final state = e.editState;
+    if (state == null || state == KbEditState.pending) continue;
+    if (!session._reportedKbEditIds.add(e.editId!)) continue;
+    final path = e.targetPath ?? e.text;
+    final error = e.editError;
+    lines.add(switch (state) {
+      KbEditState.applied => '- $path: applied by the user — it is now on disk.',
+      KbEditState.rejected => '- $path: rejected by the user — it was not written.',
+      KbEditState.failed =>
+        '- $path: failed to apply — it was not written${error == null ? '' : ' ($error)'}.',
+      KbEditState.pending => '',
+    });
+  }
+  if (lines.isEmpty) return null;
+  return '${AssistantMessages.kbEditOutcomesMarker} Since your last turn, the user decided on '
+      'these staged knowledge-base edits:\n${lines.join('\n')}';
+}
+
+/// Mutation commands used by the turn and tool executors. The public agent
+/// facade exports the session but deliberately omits this extension.
+extension AssistantSessionUpdates on PromptOptimizerSession {
+  void setRunning(bool value) => _setRunning(value);
+  void addEntry(OptimizerChatEntry entry) => _addEntry(entry);
+  void markViewed(String path) => _markViewed(path);
+  void stagePrompt(String prompt, String? note) => _stagePrompt(prompt, note);
+  void stageAskUser(String id, List<AskUserQuestion> questions) => _stageAskUser(id, questions);
+  String? pendingKbEditContent(String path) => _pendingKbEditContent(path);
+  bool repairToolCallPairing() => _repairToolCallPairing();
+  void markEditReported(String id) => _reportedKbEditIds.add(id);
+  String stageKbEdit({
+    required String relPath,
+    required String newContent,
+    required String? oldContent,
+    String? knowledgeRoot,
+    String? note,
+    KbEditScope scope = KbEditScope.file,
+    String? section,
+  }) {
+    return _stageKbEdit(
+      relPath: relPath,
+      newContent: newContent,
+      oldContent: oldContent,
+      knowledgeRoot: knowledgeRoot,
+      note: note,
+      scope: scope,
+      section: section,
+    );
+  }
+}

@@ -62,6 +62,8 @@ import '../workflow/workflow_validator.dart';
 import 'ai_rename_agent.dart';
 import 'generation_result_text.dart';
 import 'generation_task_data.dart';
+import 'recovery/cancellation_journal.dart';
+import 'recovery/task_recovery_policy.dart';
 import 'task_failure.dart';
 import 'task_media_snapshot.dart';
 
@@ -159,7 +161,8 @@ class TaskQueueService extends ChangeNotifier {
   /// Puts [tasks] in the queue as they are: nothing is persisted, nothing is
   /// started. [addTask] would try to run them.
   @visibleForTesting
-  void setQueueForTest(Iterable<TaskItem> tasks) {
+  void setQueueForTest(Iterable<TaskItem> tasks, {bool restored = false}) {
+    if (restored) tasks.forEach(_recovery.holdPending);
     _setQueue(tasks);
     _notify();
   }
@@ -185,6 +188,7 @@ class TaskQueueService extends ChangeNotifier {
     bool? preserveTaskInputs,
     ImageProcessingService? imageProcessing,
     WorkflowNodeRunner? workflowRunner,
+    CancellationJournal? cancellationJournal,
   }) : _db = database ?? DatabaseService(),
        _media = mediaStorage ?? PersistentMediaService.instance,
        _preserveTaskInputs = preserveTaskInputs ?? (defaultTargetPlatform == TargetPlatform.macOS),
@@ -197,6 +201,10 @@ class TaskQueueService extends ChangeNotifier {
              imageProcessing: imageProcessing,
            ),
        _llm = LLMService(database: database) {
+    _recovery = TaskRecoveryPolicy(
+      cancellationJournal ??
+          CancellationJournal.alongsideDatabase(() async => (await _db.database).path),
+    );
     _loadFuture = _loadRecentTasks();
   }
 
@@ -209,6 +217,10 @@ class TaskQueueService extends ChangeNotifier {
   final bool _preserveTaskInputs;
   final ImageProcessingService _imageProcessing;
   final WorkflowNodeRunner _workflowRunner;
+  late final TaskRecoveryPolicy _recovery;
+
+  bool workflowHeld(String taskId) => _recovery.held(taskId);
+  bool workflowCancellationPending(String taskId) => _recovery.cancellationPending(taskId);
   TaskRepository get _tasks => TaskRepository(db: _db);
 
   /// How many tasks come back from the database on launch.
@@ -227,6 +239,9 @@ class TaskQueueService extends ChangeNotifier {
     }
     await _db.cleanupStuckTasks();
     final tasks = await _relabelled(await _db.getRecentTasks(reloadLimit));
+    for (final task in tasks) {
+      await _recovery.restore(task, _restoreCancelledWorkflow);
+    }
     if (tasks.any((task) => task.type == TaskType.imageDecomposition)) {
       await _cleanOrphanedDecompositionFiles();
     }
@@ -424,7 +439,11 @@ class TaskQueueService extends ChangeNotifier {
   Future<void> enqueuePersistedTask(TaskItem task) async {
     await _loadFuture;
     if (_disposed) throw StateError('Task queue is closed');
-    if (!_queue.any((item) => item.id == task.id)) _setQueue([..._queue, task]);
+    if (task.type == TaskType.workflowRun && _queuedTask(task.id) == null) {
+      await _recovery.restore(task, _restoreCancelledWorkflow);
+      if (_disposed) throw StateError('Task queue is closed');
+    }
+    if (_queuedTask(task.id) == null) _setQueue([..._queue, task]);
     _notify();
     _attemptNextExecution();
   }
@@ -454,6 +473,22 @@ class TaskQueueService extends ChangeNotifier {
     return () => run.cancelled || run.finishing || _disposed;
   }
 
+  /// Install every cancellation before waiting on I/O. One rejected save
+  /// must not abort the other requests or allow them to start in the meantime.
+  Future<List<String>> cancelTasks(Iterable<String> ids) async {
+    final results = await Future.wait(
+      ids.map((id) async {
+        try {
+          await cancelTask(id);
+          return null;
+        } catch (_) {
+          return id;
+        }
+      }),
+    );
+    return results.whereType<String>().toList();
+  }
+
   Future<void> cancelTask(String taskId) => _serializeTaskAction(taskId, () async {
     final task = _queuedTask(taskId);
     if (task == null) return;
@@ -462,20 +497,7 @@ class TaskQueueService extends ChangeNotifier {
       return;
     }
     if (task.type == TaskType.workflowRun && !task.isTerminal) {
-      final activeRun = _taskRuns[taskId];
-      if (activeRun != null) {
-        if (!activeRun.finishing) activeRun.cancelled = true;
-        await activeRun.done.future;
-        if (activeRun.cancellationError case final error?) throw error;
-      }
-      if (!task.isTerminal) {
-        _cancellingWorkflows.add(task.id);
-        try {
-          await _cancelWorkflowTask(task);
-        } finally {
-          _cancellingWorkflows.remove(task.id);
-        }
-      }
+      await _requestWorkflowCancellation(task);
       return;
     }
     final run = _taskRuns[taskId];
@@ -578,10 +600,13 @@ class TaskQueueService extends ChangeNotifier {
   }
 
   Future<void> _requeue(TaskItem task, void Function(TaskItem) prepare) async {
+    final previousAttempt = task.workflowRun == null ? null : CancellationIntent.fromTask(task);
     final pending = TaskItem.fromMap(task.toMap());
+    if (previousAttempt != null) pending.parameters[CancellationIntent.attemptKey] = _uuid.v4();
     prepare(pending);
     _prepareRequeue(pending);
     await _db.saveTask(pending);
+    if (previousAttempt != null) await _recovery.clear(previousAttempt);
     task
       ..status = pending.status
       ..logs = pending.logs
@@ -595,6 +620,7 @@ class TaskQueueService extends ChangeNotifier {
     task.parameters
       ..clear()
       ..addAll(pending.parameters);
+    if (previousAttempt != null) _recovery.release(task.id);
     if (task.type == TaskType.workflowRun && task.workflowRun != null) {
       _emit(task.id, TaskEventType.workflowNodeUpdated, task.workflowRun!.toJson());
     }
@@ -658,7 +684,8 @@ class TaskQueueService extends ChangeNotifier {
             (task) =>
                 task.status == TaskStatus.pending &&
                 !_taskRuns.containsKey(task.id) &&
-                !_cancellingWorkflows.contains(task.id),
+                !_cancellingWorkflows.contains(task.id) &&
+                !_recovery.held(task.id),
           )
           .firstOrNull;
       if (nextTask == null) return;
@@ -922,6 +949,7 @@ class TaskQueueService extends ChangeNotifier {
 
 class _TaskRun {
   Object? cancellationError;
+  Future<void>? cancellationMarker;
   final done = Completer<void>();
   bool cancelled = false;
   bool finishing = false;

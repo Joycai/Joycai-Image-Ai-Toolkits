@@ -4847,6 +4847,21 @@ class AppLocalizationsZh extends AppLocalizations {
   String get nativeMenuHelp => '帮助';
 
   @override
+  String get workflowRestartHold => '此工作流在上次退出时仍在等待。继续执行可能产生费用。';
+
+  @override
+  String get workflowConfirmResume => '确认继续';
+
+  @override
+  String get taskCancellationSaveFailed => '无法保存取消状态，请检查任务列表和可用存储空间。';
+
+  @override
+  String get workflowRecoveryBlocked => '取消状态尚未保存，请检查存储空间后重新取消。';
+
+  @override
+  String get workflowResumeFailed => '无法恢复工作流，请检查存储空间后重试。';
+
+  @override
   String get videoJobOriginMissing => '此视频任务未保存提交地址。任务编号已保留，但无法核实原服务。';
 
   @override
@@ -13144,6 +13159,21 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get nativeMenuHelp => '輔助說明';
+
+  @override
+  String get workflowRestartHold => '此工作流程在上次結束時仍在等候。繼續執行可能產生費用。';
+
+  @override
+  String get workflowConfirmResume => '確認繼續';
+
+  @override
+  String get taskCancellationSaveFailed => '無法儲存取消狀態，請檢查工作清單和可用儲存空間。';
+
+  @override
+  String get workflowRecoveryBlocked => '取消狀態尚未儲存，請檢查儲存空間後再次取消。';
+
+  @override
+  String get workflowResumeFailed => '無法恢復工作流程，請檢查儲存空間後重試。';
 
   @override
   String get videoJobOriginMissing => '此影片任務未儲存提交位址。任務編號已保留，但無法核實原服務。';

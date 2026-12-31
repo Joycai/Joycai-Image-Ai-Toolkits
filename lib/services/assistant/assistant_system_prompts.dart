@@ -1,16 +1,65 @@
-part of 'prompt_optimizer_agent.dart';
+import '../../models/assistant_mode.dart';
+import '../../models/prompt.dart';
+import 'assistant_messages.dart';
+import 'knowledge_base_service.dart';
+
+/// The system prompt for this turn's mode — built once per turn.
+String systemPromptFor({
+  required bool distillTurn,
+  required bool editMode,
+  required bool knowledgeMode,
+  required String? knowledgeEntryContent,
+  required String? systemPrompt,
+  required PresetOutputKind outputKind,
+  required int refCount,
+  required bool forceView,
+  bool allowAskUser = true,
+}) {
+  return distillTurn
+      // Distill outranks the edit prompt even in knowledgeEdit mode: the
+      // deliverable of this turn is distilled lessons, and the distillation
+      // guardrails (scope, provenance, contradictions) only live here.
+      // canWrite must be passed, not assumed — with writes disabled the
+      // model still runs the review but must present findings as text.
+      ? _buildKnowledgeDistillSystemPrompt(
+          knowledgeEntryContent!,
+          canWrite: editMode,
+          allowAskUser: allowAskUser,
+        )
+      : editMode
+      ? _buildKnowledgeEditSystemPrompt(
+          knowledgeEntryContent!,
+          refCount,
+          forceView,
+          allowAskUser: allowAskUser,
+        )
+      : knowledgeMode
+      ? _buildKnowledgeSystemPrompt(
+          knowledgeEntryContent!,
+          refCount,
+          forceView,
+          allowAskUser: allowAskUser,
+        )
+      : _buildSystemPrompt(
+          systemPrompt,
+          refCount,
+          forceView,
+          outputKind,
+          allowAskUser: allowAskUser,
+        );
+}
 
 /// Sent with the final round's request only — never written to history,
 /// where it would read as a standing ban on tools in every later turn
 /// (07 §3.5).
-const String _finalRoundNudge =
+const String finalRoundNudge =
     'You have reached the step limit for this turn, and no tools are '
     'available in this final round. Answer the user now in plain text: what '
     'you have done, what is still open, and what they could do next.';
 
 /// System prompt of the knowledge research sub-agent. A code asset, not
 /// user-configurable.
-const String _kbSubAgentSystemPrompt =
+const String kbSubAgentSystemPrompt =
     'You are a research sub-agent working over a knowledge base of markdown '
     'files. You cannot see the main conversation — the task brief in the '
     'next message is your only context.\n\n'
@@ -27,8 +76,8 @@ const String _kbSubAgentSystemPrompt =
     'fetches the rest only when it needs exact wording.';
 
 /// System prompt of the drafting sub-agent — a code asset, like
-/// [_kbSubAgentSystemPrompt].
-const String _draftSubAgentSystemPrompt =
+/// [kbSubAgentSystemPrompt].
+const String draftSubAgentSystemPrompt =
     'You are a drafting sub-agent. You receive ONE reference image and a '
     'brief; you cannot see the conversation the brief came from.\n\n'
     'Study the image, then answer in plain text:\n'
@@ -43,7 +92,7 @@ const String _draftSubAgentSystemPrompt =
 /// mode's system prompt: feedback can arrive in any of them, and a model
 /// that has never heard of the marker treats the JSON header as noise.
 const String _feedbackRoundNote =
-    '\nFeedback rounds: a user message starting with "${PromptOptimizerAgent.resultFeedbackMarker}" '
+    '\nFeedback rounds: a user message starting with "${AssistantMessages.resultFeedbackMarker}" '
     'reports what happened when the user generated with one of your '
     'submitted prompts. Its JSON header names the prompt version and the '
     'result image, and may carry "rating" ("satisfied" / "unsatisfied") '
@@ -79,7 +128,7 @@ String _buildSystemPrompt(
   bool allowAskUser = true,
 }) {
   final builtin = template == null || template.trim().isEmpty;
-  final base = builtin ? PromptOptimizerAgent.builtinPresetInstructions : template.trim();
+  final base = builtin ? AssistantMessages.builtinPresetInstructions : template.trim();
   // The built-in instructions are a prompt engineer's: whatever kind arrives
   // with an empty text — left over from a preset since cleared — they run
   // under the frame they were written for.
@@ -338,7 +387,7 @@ String _buildKnowledgeEditSystemPrompt(
 }
 
 /// System prompt for a distill turn: the user has asked (via
-/// [PromptOptimizerAgent.kbDistillMarker]) to fold this session's tuning lessons back into the
+/// [AssistantMessages.kbDistillMarker]) to fold this session's tuning lessons back into the
 /// knowledge base. Built-in like the other knowledge prompts.
 ///
 /// The guardrails here are the feature: distilled sessions are how a

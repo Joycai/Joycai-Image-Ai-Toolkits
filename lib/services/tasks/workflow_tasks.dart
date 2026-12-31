@@ -261,6 +261,9 @@ extension WorkflowQueue on TaskQueueService {
     }
     final run = task.workflowRun;
     if (run == null) return;
+    if (_recovery.cancellationPending(task.id)) {
+      throw StateError('Workflow cancellation awaiting storage recovery.');
+    }
     final nextRun = WorkflowRunReducer.approve(
       run,
       nodeId,
@@ -306,6 +309,7 @@ extension WorkflowQueue on TaskQueueService {
     WorkflowRunDocument run, {
     String? log,
     Object? error,
+    bool publish = true,
   }) async {
     final status = switch (run.status) {
       WorkflowRunStatus.pending => TaskStatus.pending,
@@ -333,11 +337,63 @@ extension WorkflowQueue on TaskQueueService {
       ..progress = next.progress;
     if (log != null) task.logs = next.logs;
     task.parameters[WorkflowRunDocument.taskKey] = next.parameters[WorkflowRunDocument.taskKey];
+    if (!publish) return;
     _emit(task.id, TaskEventType.workflowNodeUpdated, run.toJson());
     _emit(task.id, TaskEventType.progress, task.progress);
     if (changed || log != null) {
       _emit(task.id, TaskEventType.statusChanged, task.status);
       _notify();
+    }
+  }
+
+  /// Restored work cannot run on any scheduler tick until this explicit
+  /// user action commits a fresh attempt. Keep the original node checkpoints.
+  Future<void> confirmRestoredWorkflow(String taskId) => _serializeTaskAction(taskId, () async {
+    final task = _queuedTask(taskId);
+    if (task == null ||
+        task.type != TaskType.workflowRun ||
+        task.status != TaskStatus.pending ||
+        !_recovery.held(taskId) ||
+        _recovery.cancellationPending(taskId) ||
+        task.workflowRun?.status != WorkflowRunStatus.pending) {
+      return;
+    }
+    await _requeue(task, (_) {});
+  });
+
+  Future<void> _restoreCancelledWorkflow(TaskItem task) => _persistWorkflowRun(
+    task,
+    WorkflowRunReducer.terminate(
+      task.workflowRun!,
+      WorkflowRunStatus.cancelled,
+      now: DateTime.now(),
+    ),
+    log: 'Recovered workflow cancellation.',
+    publish: false,
+  );
+
+  Future<void> _requestWorkflowCancellation(TaskItem task) async {
+    _cancellingWorkflows.add(task.id);
+    try {
+      final active = _taskRuns[task.id];
+      if (active != null) {
+        if (!active.finishing) {
+          active.cancelled = true;
+          active.cancellationMarker = _recovery.record(task);
+        }
+        await active.done.future;
+        if (active.cancellationError case final error?) throw error;
+      }
+      if (!task.isTerminal) {
+        await (active?.cancellationMarker ?? _recovery.record(task));
+        await _cancelWorkflowTask(task);
+      }
+      if (task.status == TaskStatus.cancelled) {
+        await _recovery.clear(CancellationIntent.fromTask(task));
+        _recovery.release(task.id);
+      }
+    } finally {
+      _cancellingWorkflows.remove(task.id);
     }
   }
 
@@ -350,9 +406,8 @@ extension WorkflowQueue on TaskQueueService {
         log: 'Workflow cancelled by user.',
       );
     } catch (error) {
-      // Rollback restored a pending task. Quarantine it before releasing the
-      // scheduler lock so it cannot spend money on the next launch.
-      if (task.status == TaskStatus.pending) await _failWorkflowTask(task, run, error);
+      // Neither a scheduler tick nor approving a paused node may resume it.
+      await _failWorkflowTask(task, run, error);
       rethrow;
     }
   }
@@ -482,6 +537,7 @@ extension WorkflowQueue on TaskQueueService {
     } catch (error) {
       active.finishing = true;
       if (active.cancelled || error is LLMCancelled) {
+        await active.cancellationMarker;
         try {
           await _persistWorkflowRun(
             task,

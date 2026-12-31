@@ -11,29 +11,32 @@ which alternatives were tried and rejected (so they don't get "fixed" back in).
 
 ## Where it lives
 
-`PromptOptimizerAgent` is one library in ten files, joined with `part`. The
-class in `prompt_optimizer_agent.dart` holds every public entry point (the turn
-loop, the measures, the staging and ask-user APIs, the markers); the private
-machinery sits beside it as library-private top-level declarations, so the
-names below are written unqualified wherever they appear.
+The public entry point is `prompt_optimizer_agent.dart`. It retains the call
+signatures, constants and session types that the UI and queue consume. The
+actual turn runs in a fresh `AssistantTurnRunner` for every invocation. Lower
+level libraries never import this facade.
 
-| File | What is in it |
+| File | Responsibility |
 |---|---|
-| `prompt_optimizer_agent.dart` | the class: `runTurn` (the loop itself), `_request`, persistence, `occupiedChars` / `toolSchemaChars` / `measureContext`, `shouldCompact` / `compactionBoundary`, KB-edit staging, ask-user resolution |
-| `assistant_context_window.dart` | everything on this page that starts with `_`: the tuning constants, `_readCapNow`, the turn classifiers and `_boundaryOf`, liveness (`_liveReadPages` / `_staleFrom` / `_liveViewedPaths` / `_liveAttachmentIndices`), `_trimForSend` / `_elide`, `_maybeCompact` / `_serializeForSummary` |
-| `assistant_round.dart` | sends a round, records replies and pairs tool batches before a pause or cancellation |
-| `assistant_turn.dart` | what `runTurn` calls around the loop: `_systemPromptFor`, `_warnIfSystemPromptCrowds`, `_prepareTurn` (pairing repair, edit outcomes, persistence, compaction), `_drainKbEditOutcomes`, and `_dispatchToolCall` — one call of a batch, `null` when it staged an ask_user card |
-| `assistant_tool_calls.dart` | `_executeTool` and the delegate / note / write-knowledge executors |
-| `assistant_toolset.dart` | the tool schemas (`toolsetFor` and `delegateToolFor` stay on the class) |
-| `assistant_history_repair.dart` | tool-call pairing repair and dangling `ask_user` handling |
-| `assistant_system_prompts.dart` | the four mode prompts and the two sub-agent prompts |
-| `prompt_optimizer_session.dart` | `PromptOptimizerSession` |
-| `assistant_chat_entries.dart` | `OptimizerChatEntry` (with `KbEditScope`), the ask-user types |
+| `execution/assistant_turn_policy.dart` | Image and delegate eligibility, round budgets, and which tools the model may see on each request |
+| `execution/assistant_turn_runner.dart` | Per-turn state, delivery-time cancellation checks, reply classification and the loop over tool batches |
+| `execution/assistant_request.dart` | Shared request boundary for rounds and compaction, including the test override |
+| `assistant_turn.dart` | History repair, edit outcome reporting, persistence, and compaction before the first request |
+| `assistant_round.dart` | Sending a round, recording provider replies and pairing tool results before pause or cancellation |
+| `assistant_context_window.dart` | Occupancy, budget and compaction boundaries, read caps, liveness and reversible elision |
+| `context/assistant_context_compactor.dart` | Summary requests, carried prompt preservation and replacing compacted history |
+| `assistant_toolset.dart`, `assistant_tool_calls.dart` | Tool schemas and selection, enforcement of the exact offered set, image and knowledge operations |
+| `tools/assistant_delegate.dart` | Knowledge and drafting sub-agents, note storage and paging |
+| `assistant_system_prompts.dart` | Mode-specific prompts, distillation and delegate instructions |
+| `assistant_messages.dart`, `assistant_chat_entries.dart` | Message classification, feedback wire markers, reference attachments, and transcript types |
+| `prompt_optimizer_session.dart` | Session state and restoration. Its two parts, `assistant_history_repair.dart` and `assistant_session_actions.dart`, share private state for pairing and resolving staged questions and edits |
+| `persistence/assistant_session_persistence.dart` | Title, incremental history writes, retention and generated image storage and cleanup |
 
-Why `part` and not separate libraries: the coupling runs both ways through
-private members (the session calls `_isRealUserTurn`; the loop calls thirteen
-different `session._*`). Separate libraries would mean publishing ~30 members
-that are private on purpose.
+The facade exports the session and chat types without exporting the
+`AssistantSessionUpdates` extension used by executors. Edit authorization
+comes from `session.canWriteKnowledge` at turn start. A distillation prompt
+by itself grants no write capability. A cancelled turn always clears its
+running flag, even if setup throws before it reaches the first model request.
 
 The session repository and agent share `models/assistant_mode.dart`. The agent
 re-exports the enum for callers. User-role messages persist a local
@@ -51,9 +54,9 @@ Two layers and one gate. All three measure the same way, with
 
 | | When it runs | Lossy? | Code |
 |---|---|---|---|
-| **Layer 1 — elide** | Before every request | No — the outgoing copy only; the DB keeps the original | `_trimForSend` / `_elide` |
-| **Layer 2 — compact** | Once per turn, *outside* the tool loop | Yes — history is really replaced by an LLM summary | `_maybeCompact` |
-| **Gate — read cap** | Before every `read_knowledge_file` call | n/a — it bounds what enters | `_readCapNow` → `ContextBudget.readCapChars` |
+| **Layer 1 — elide** | Before every request | No — the outgoing copy only; the DB keeps the original | `trimForSend` / `elide` |
+| **Layer 2 — compact** | Once per turn, *outside* the tool loop | Yes — history is really replaced by an LLM summary | `maybeCompact` |
+| **Gate — read cap** | Before every `read_knowledge_file` call | n/a — it bounds what enters | `readCapNow` → `ContextBudget.readCapChars` |
 
 Layer 1 protects the last `_keepRecentTurns` **user** turns and stubs out bulky
 knowledge reads before them. Layer 2 folds the turns before that boundary into
@@ -83,7 +86,7 @@ the flag promises the model saw every one before `submit_prompt` — and the cap
 applies to older rounds only. Window and cap are one rule,
 `_liveAttachmentIndices`.
 
-Both boundaries come from `_boundaryOf`, and **`_elide` and `_liveViewedPaths`
+Both boundaries come from `_boundaryOf`, and **`elide` and `liveViewedPaths`
 must read the same one** — see invariant 4.
 
 Per turn, in order: build the system prompt once → warn if it is oversized →
@@ -155,7 +158,7 @@ read `1.8M` once a session calibrated to ~1.7 chars/token.
 
 Three things about it are load-bearing:
 
-1. **It measures `_trimForSend(history)`, not `history`.** Layer 1 is what the
+1. **It measures `trimForSend(history)`, not `history`.** Layer 1 is what the
    provider actually receives. A readout over the raw history keeps charging for
    every elided knowledge read the session ever did and never comes back down —
    the number would only ever grow, which is precisely the question the card is
@@ -224,13 +227,13 @@ nothing throws, the numbers just quietly stop meaning what they claim.
    is appended to history *before* its calls execute, so matching on calls finds
    the read currently being executed and reports every read as a cache hit.
    Results also make failed reads (no `content` key) correctly not count.
-   **The same rule now governs image re-views** (`_liveViewedPaths`): a
+   **The same rule now governs image re-views** (`liveViewedPaths`): a
    `view_image` request is only refused while the earlier attachment still sits
    inside the recent window — once layer 1 elides it (or compaction folds it),
    the model may view the image again. `viewedImagePaths` survives only as the
    UI's "has been looked at" badge and gates nothing the model asks for.
-   **`_elide` and `_liveViewedPaths` must use the same boundary**
-   (`_liveAttachmentIndices` — the attachment window and the image cap — never `_recentBoundary`) — they are two halves of one
+   **`elide` and `liveViewedPaths` must use the same boundary**
+   (`_liveAttachmentIndices` — the attachment window and the image cap — never `recentBoundary`) — they are two halves of one
    rule: one decides whether the attachment is still in the request, the other
    whether the model may ask for it again. Point them at different windows and
    the model is refused a re-view of a picture it can no longer see, which is
@@ -287,7 +290,7 @@ nothing throws, the numbers just quietly stop meaning what they claim.
     persisted, so later requests keep the same prefix, and it states facts
     rather than giving instructions, so it cannot harden into a standing
     directive (standard 08 §3.6, 11 §21). It is not a real user turn
-    (`_isRealUserTurn` excludes this origin): boundaries, titles and the distill
+    (`isRealUserTurn` excludes this origin): boundaries, titles and the distill
     escalation ignore it, and restore does not render it as a chat line. Edits
     applied with confirmation off are marked reported at once — their tool
     result already said what happened. Which edits were reported is tracked in
@@ -427,8 +430,8 @@ Pinned by `test/screens/workbench/assistant/assistant_kb_use_switch_test.dart`.
 
 ## Accepted limits
 
-- **No mid-loop compaction, structurally.** `_maybeCompact` runs outside the
-  tool loop, `_recentBoundary` counts only user messages (so the current turn's
+- **No mid-loop compaction, structurally.** `maybeCompact` runs outside the
+  tool loop, `recentBoundary` counts only user messages (so the current turn's
   tool results are always inside the protected window), and `compactionBoundary`
   never folds the last two turns anyway. **A single turn can pin the context at
   `window − reserve` until it ends.** The read cap and dropping
@@ -455,7 +458,7 @@ Pinned by `test/screens/workbench/assistant/assistant_kb_use_switch_test.dart`.
   symmetric version meant every request of a six-turn conversation re-uploaded
   every picture the session had ever looked at.
 - **A `Set` of read pages.** This was the pre-3.5 implementation and it
-  deadlocked: nothing invalidated the key when `_elide` or `_maybeCompact`
+  deadlocked: nothing invalidated the key when `elide` or `maybeCompact`
   removed the content it pointed at, so the model was told "already in the
   conversation — refer to the earlier result" about content that no longer
   existed, with no way to recover. Restarting the app fixed it (restore rebuilt
@@ -463,7 +466,7 @@ Pinned by `test/screens/workbench/assistant/assistant_kb_use_switch_test.dart`.
   liveness means there is nothing to invalidate. **The image-view path kept the
   old `Set` pattern until 2026-08** — `viewedImagePaths` gated re-views without
   anything invalidating it — and exhibited exactly this deadlock before moving
-  to the same derivation (`_liveViewedPaths`).
+  to the same derivation (`liveViewedPaths`).
 - **Continuing a cut tool call.** No family can resume a `tool_use` mid
   argument, and ④ 4.6+ removed assistant prefill; the directed retry of
   invariant 12 is the most the loop can do, and the cap is the user's to
@@ -485,7 +488,7 @@ Pinned by `test/screens/workbench/assistant/assistant_kb_use_switch_test.dart`.
   file ever counted again, and the read-before-write rail refused the file for
   the rest of the session. The marker is now the message object itself
   (standard 10 §3.2); a marker no longer in the history was folded away, so
-  every surviving read came after the write. `_maybeCompact` holds its
+  every surviving read came after the write. `maybeCompact` holds its
   boundary message across the summary `await` for the same reason.
 
 ## Cancellation (what the stop button actually stops)
@@ -555,6 +558,7 @@ Pure functions are pinned directly; prefer adding to these over end-to-end runs.
 
 | File | Covers |
 |---|---|
+| `test/services/assistant/execution/assistant_turn_policy_test.dart` | Round budgets, reference capabilities, write authorization, tool withdrawal and the hosted image cutoff |
 | `test/services/llm/context_budget_test.dart` | tri-state, ratio math, reserve scaling, `budgetChars < window` for every preset |
 | `test/services/assistant/optimizer_context_budget_test.dart` | `shouldCompact`, `occupiedChars`, per-call cap, exhaustion |
 | `test/services/assistant/optimizer_compaction_boundary_test.dart` | fold to the retention target, the two-turn floor, the summary-plus-one skip, no re-compaction the next turn, the `compaction` usage tag |
@@ -565,7 +569,7 @@ Pure functions are pinned directly; prefer adding to these over end-to-end runs.
 | `test/services/assistant/optimizer_history_repair_test.dart` | invariant 10: stubs, orphan/duplicate drops, empty ids, the trailing ask_user exemption, idempotence, restore |
 | `test/services/assistant/knowledge_base_paging_test.dart` | boundary snapping, determinism, degenerate input |
 | `test/services/assistant/knowledge_base_read_cap_test.dart` | whole-file vs paged, undersized windows |
-| `test/services/assistant/optimizer_image_liveness_test.dart` | image re-view liveness: fresh / elided / compacted; the two windows' different sizes; `_elide` and `_liveViewedPaths` agreeing at every distance |
+| `test/services/assistant/optimizer_image_liveness_test.dart` | image re-view liveness: fresh / elided / compacted; the two windows' different sizes; `elide` and `liveViewedPaths` agreeing at every distance |
 | `test/services/assistant/optimizer_image_cap_test.dart` | the newest-three cap across turns; re-view after the cap drops an image; force-view-all keeping the current turn; cap and liveness agreeing at every count |
 | `test/services/llm/llm_cancellation_test.dart` | `LLMCancelled` classification, and the sub-agent turning it into a cancelled result rather than a failure |
 | `test/services/llm/openai_chat_payload_test.dart` | reasoning echo-back, inline `<think>` split (sync + cross-chunk), in-body error envelopes |

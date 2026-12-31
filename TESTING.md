@@ -39,6 +39,15 @@ Tests use `flutter_test`. Database tests use real SQLite through
   `closeTestDatabase()` from [in_memory_database.dart](test/support/in_memory_database.dart).
   Inject the returned service through `database:` (states/services) or `db:`
   (repositories). It creates the current schema but does not seed shipped presets.
+- Repositories accept the six storage operations in
+  [RepositoryContext](lib/services/db/database_connection.dart). Both
+  `DatabaseService` and the default connection implement that contract.
+  Keep repository imports independent of the facade. Use
+  [database_connection_test.dart](test/services/db/database_connection_test.dart)
+  to check concurrent first access, the fake-clock hook and isolation from
+  a separately injected database. Startup runs credential migration, preset
+  sync, legacy cookie cleanup and image-layer indexing on the open handle
+  before exposing it to callers.
 - Keep database calls out of `testWidgets`' fake clock. The per-file
   [test configuration](test/flutter_test_config.dart) installs a rule that fails
   database access under that clock.

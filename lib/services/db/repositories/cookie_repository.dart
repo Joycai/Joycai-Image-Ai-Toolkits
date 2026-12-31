@@ -1,8 +1,7 @@
-import 'dart:convert';
-
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import '../database_service.dart';
+import '../database_connection.dart' show RepositoryContext;
+import '../task_cookie_storage.dart';
 
 /// How long the downloader remembers a site's cookies (S3).
 ///
@@ -35,9 +34,9 @@ enum CookieRetention {
 /// hosts, their cookie strings and when each was last used — under the
 /// retention the user chose.
 class CookieRepository {
-  CookieRepository({DatabaseService? db}) : _dbService = db ?? DatabaseService();
+  CookieRepository({RepositoryContext? db}) : _dbService = db ?? RepositoryContext();
 
-  final DatabaseService _dbService;
+  final RepositoryContext _dbService;
 
   static const String retentionKey = 'downloader_cookie_retention';
   static const CookieRetention defaultRetention = CookieRetention.month;
@@ -118,22 +117,5 @@ class CookieRepository {
     );
   }
 
-  /// [parameters] as a task row may store them: without the `cookies` a
-  /// download was queued with. The running task keeps its copy in memory;
-  /// a download restored after a restart asks [lookup] for its host instead.
-  ///
-  /// An *empty* value stays: it records that the user queued the download
-  /// without cookies, and a restored task must not fill them in from the
-  /// history.
-  static String withoutCookies(String parametersJson) {
-    try {
-      final decoded = jsonDecode(parametersJson);
-      if (decoded is! Map) return parametersJson;
-      final cookies = decoded['cookies'];
-      if (cookies == null || (cookies is String && cookies.isEmpty)) return parametersJson;
-      return jsonEncode(Map<String, dynamic>.from(decoded)..remove('cookies'));
-    } on FormatException {
-      return parametersJson;
-    }
-  }
+  static String withoutCookies(String parametersJson) => withoutTaskCookies(parametersJson);
 }

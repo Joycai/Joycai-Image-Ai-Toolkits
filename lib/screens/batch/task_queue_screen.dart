@@ -21,6 +21,7 @@ import '../../widgets/ui/app_dialog.dart';
 import '../../widgets/ui/app_icon_button.dart';
 import '../../widgets/ui/app_menu_anchor.dart';
 import '../../widgets/ui/app_segmented_control.dart';
+import '../../widgets/ui/app_snackbar.dart';
 import '../../widgets/ui/app_switch.dart';
 import '../../widgets/ui/scroll_edge_fade.dart';
 import 'task_queue_card.dart';
@@ -150,7 +151,7 @@ class _TaskQueueScreenState extends State<TaskQueueScreen> {
 
     final counts = _Counts(queue);
     final tasks = listState.arrange(queue);
-    final positions = _queuePositions(queue);
+    final positions = _queuePositions(appState.taskQueue);
 
     if (Responsive.isMobile(context)) {
       return _buildPhone(
@@ -176,11 +177,13 @@ class _TaskQueueScreenState extends State<TaskQueueScreen> {
 
   /// Each pending task's 1-based place in execution (FIFO) order, computed
   /// once per build rather than once per row.
-  static Map<String, int> _queuePositions(List<TaskItem> queue) {
+  static Map<String, int> _queuePositions(TaskQueueService queue) {
     final positions = <String, int>{};
     var next = 0;
-    for (final task in queue) {
-      if (task.status == TaskStatus.pending) positions[task.id] = ++next;
+    for (final task in queue.queue) {
+      if (task.status == TaskStatus.pending && !queue.workflowHeld(task.id)) {
+        positions[task.id] = ++next;
+      }
     }
     return positions;
   }
@@ -357,25 +360,23 @@ class _TaskQueueScreenState extends State<TaskQueueScreen> {
       for (final id in toRemove) {
         unawaited(queue.removeTask(id));
       }
-    } else if (action == 'cancel_pending') {
-      final toCancel = queue.queue
-          .where((t) => t.status == TaskStatus.pending && !t.isBatch)
-          .map((t) => t.id)
-          .toList();
-      for (final id in toCancel) {
-        unawaited(queue.cancelTask(id));
-      }
-    } else if (action == 'clear_all') {
-      // Waiting tasks are cancelled first and cleared with the finished ones.
-      // A running task is left alone: cancelling it mid-write would let its
-      // executor save the row back after the clear deleted it.
+    } else if (action == 'cancel_pending' || action == 'clear_all') {
       final waiting = queue.queue
           .where((t) => t.status == TaskStatus.pending && !t.isBatch)
           .map((t) => t.id)
           .toList();
-      for (final id in waiting) {
-        await queue.cancelTask(id);
+      final failed = await queue.cancelTasks(waiting);
+      if (failed.isNotEmpty) {
+        if (mounted) {
+          final names = queue.queue.where((t) => failed.contains(t.id)).map((t) => t.modelId);
+          AppSnackBar.error(
+            context,
+            '${AppLocalizations.of(context)!.taskCancellationSaveFailed} ${names.join(', ')}',
+          );
+        }
+        return;
       }
+      if (action == 'cancel_pending') return;
       final toRemove = queue.queue.where((t) => t.canRemove).map((t) => t.id).toList();
       for (final id in toRemove) {
         await queue.removeTask(id);
