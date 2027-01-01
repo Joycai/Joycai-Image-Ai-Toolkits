@@ -30,7 +30,7 @@ Chat Completions 和 Responses 同属 OpenAI 却分成两族，是因为它们�
 服务端存不存状态）比 Gemini 与 Anthropic 之间的差别还大。合并会让后面每一张
 对照表都要开例外。
 
-详见 [`landscape.md`](landscape.md)。
+详见 [`landscape.md`](landscape.md)。表中 ③ 指经典接口，Google 的另一套请求与回放格式见 [Interactions](gemini-interactions.md)。
 
 ## 三个正交的轴
 
@@ -47,7 +47,7 @@ Chat Completions 和 Responses 同属 OpenAI 却分成两族，是因为它们�
 ## 本目录不覆盖
 
 - **AWS Bedrock Converse** —— 它其实是第五种独立 body（见
-  [`landscape.md`](landscape.md) §7），但需要 SigV4 签名，本项目短期不会接。
+  [`landscape.md`](landscape.md) §7），使用 SigV4 签名。
   记录存在性即可，不展开。
 - **MCP** —— 工具与上下文的协议，与模型 API 正交，不在这一层。
 - **OpenAI Realtime / 各家语音通道** —— WebSocket/WebRTC，不是请求-响应模型。
@@ -70,6 +70,10 @@ Chat Completions 和 Responses 同属 OpenAI 却分成两族，是因为它们�
 | [`gemini-api.md`](gemini-api.md) | `/v1beta/models` 的模型清单与 `supportedGenerationMethods` 探测 | ✅ |
 | [`google-api-standard.md`](google-api-standard.md) | Gemini 图像 REST：响应 schema、Base64 取图、安全拦截行为 | ✅ |
 | [`gemini-interactions.md`](gemini-interactions.md) | Gemini Interactions API：`POST {base}/interactions`、snake_case body、step 回放（`store:false`）、类型化 SSE、`total_output_tokens` 不含思考、Vertex 仅项目端点（官方文档快照，2026-12；§8 列未实测条） | ✅ |
+| [`google-cloud-vertex.md`](google-cloud-vertex.md) | Vertex AI 端点、认证、区域和模型发现 | ✅ |
+| [`nano-banana-2.1.md`](nano-banana-2.1.md) | Nano Banana 2.1 图片参数与限制 | ✅ |
+| [`nano-banana-3.md`](nano-banana-3.md) | Nano Banana 3 透明背景、输出格式与放大 | ✅ |
+| [`gpt-image-series.md`](gpt-image-series.md) | GPT Image 2 / 2.5 / 2.6 生成、编辑、流式事件与 Batch | ✅ |
 | [`minimax.md`](minimax.md) | MiniMax 一家四条 wire：①/④ 兼容双面 + 私有同步图像面（主体参考，非编辑）+ 私有 v2 视频任务面（直链结果、取消/删除、7 天保留），错误信封三套并存，四面无公共路径前缀 | ✅ |
 | [`volcengine-ark.md`](volcengine-ark.md) | 火山方舟 Seedream 图片生成面：按量 / 套餐两个 base、档位与像素两种尺寸、流式逐张、5.0 pro 拆图层与透明编辑、`usage.input_images`；§7 套餐 key 实测（2026-09-18） | ✅ |
 
@@ -117,6 +121,8 @@ Chat Completions 和 Responses 同属 OpenAI 却分成两族，是因为它们�
 - [`../architecture/llm-three-layer.md`](../architecture/llm-three-layer.md) —
   本项目的分层模型（protocol / vendor / model）、dispatcher 路由表、
   以及禁止把上面这些事实硬编码进协议层的红线清单
+- [GPT Image](../architecture/gpt-image.md)、[Gemini 图片与 Vertex](../architecture/gemini-images.md)
+  和[其他媒体模型](../architecture/media-adapters.md)的参数、路由、验证与恢复边界
 - [`../architecture/assistant-context.md`](../architecture/assistant-context.md) —
   上下文窗口在本项目里怎么解释（`usage.md` 那条"只能靠探测"的落地）
 - [`../plans/README.md`](../plans/README.md) — 历轮接入方案的台账，含**还没用真实

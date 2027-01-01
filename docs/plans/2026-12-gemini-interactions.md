@@ -1,8 +1,12 @@
-# Gemini Interactions API 接入（进行中）
+# Gemini Interactions API 接入（已合并，部分线上验证待办）
 
-状态：P0 + P1 已合并（PR #437，`main@0d68095`）；P2 服务端会话已在
-`codex/gemini-interactions-sessions` 实现；NB3 设计稿已出；线上冒烟待办。
-审查报告：会话 artifact `interactions_api_report.md`（见 handoff）。
+P0 和 P1 已随 PR #437（`0d68095`）合并，P2 服务端会话已随 PR #439（`a160527`）合并。
+P3 已交付放大和独立抠图 / 拆分工作屏。进度表保留各阶段的测试范围，后续以
+[协议待实测项](../api/gemini-interactions.md#8-still-unverified-no-live-key)、
+[会话实现](../architecture/llm-three-layer.md)和 [NB3 设计记录](2026-12-nb3-operations-ui.md)为准。
+
+2026-12-11 [Vertex 后续复测](../api/google-cloud-vertex.md)已在 global 项目端点通过服务账号
+完成 Interactions 单图生成，顶层 `response_modalities` 返回 400。该测试未覆盖拆分工作屏或服务端会话。
 
 ## 用户决策（2026-12-10）
 1. Interactions 作为一个新的 wire，在模型的协议菜单里手动切换；默认仍走 `generateContent`，不做自动迁移。
@@ -30,10 +34,10 @@
 | P1 | vendors：`googleRest` / `officialGoogle` / `googleCloudVertex` 的 `chatMenu` 与 `imageMenu` 加入新 wire；`protocolBases` 推导 base（Vertex 只支持项目端点） | ✅ 完成（AI Studio 复用 `geminiImageBase`；Vertex `geminiInteractionsVertexBase` 全函数推导，Express 请求时拒） |
 | P1 | dispatcher：gemini 家族的 `generate` / `generateStream` / `streamSupportsTools` / 推理阶梯 / 描述符 / 生成 profile 都接上新 wire | ✅ 完成（`chatRequestUrl`/`chatConsumesReasoningEffort`/超时同步；图片面复用 `geminiImage` profile 与描述符） |
 | P1 | 标签和 l10n（四语）、Windows Store 安全文档行、`docs/api/gemini-interactions.md`、三层架构文档、`AGENTS.md` 项目地图 | ✅ 完成；复审补齐线路及协议的四语标签 |
-| P1 | 测试（payload 逐字断言、路由、`chat_menu_wires` 等）；三道门；Vertex 线上冒烟 | ✅ 三道门绿（format / analyze「No issues found!」/ 复审后 3943 通过、11 跳过）；**线上冒烟未做**，Express 不支持，项目端点鉴权待实测 |
-| 设计 | NB3 操作与服务端会话开关的 UI 设计稿（`docs/plans/` 下的 brief） | ✅ 设计稿已出：`docs/plans/2026-12-nb3-operations-ui.md`（仅设计，不实现；基线存 `2026-12-nb3-baseline/`；沿用 Seedream 任务控件与拆图层结果先例） |
-| P2 | 服务端会话：`server_session` 列（v55）+ RouteParams 停放 + 编辑器开关（仅 Interactions 面）+ 锚点续接 + 改写丢 id + 400/404 一次性全量重试 | ✅ 完成（分支 `codex/gemini-interactions-sessions`；不变量记入三层架构文档 §③′ 第 1/9 条，协议事实与未实测项记入 api 文档 §3/§8） |
-| P3 首片 | NB3 放大：`imageTask` 下拉（generate/upscale）、2K/4K/8K、无提示词、快照兼容、协议编码与 MCP schema | 实现于 `codex/nb3-upscale`；线上未实测 |
+| P1 | 测试（payload 逐字断言、路由、`chat_menu_wires` 等）；三道门；Vertex 线上冒烟 | ✅ 三道门绿（format / analyze「No issues found!」/ 复审后 3943 通过、11 跳过）；**本阶段线上冒烟未做**，Express 不支持，项目端点鉴权待实测 |
+| 设计 | NB3 操作与服务端会话开关的 UI 设计稿（`docs/plans/` 下的 brief） | ✅ 设计稿已出：`docs/plans/2026-12-nb3-operations-ui.md`（设计阶段基线存 `2026-12-nb3-baseline/`；沿用 Seedream 任务控件与拆图层结果先例） |
+| P2 | 服务端会话：`server_session` 列（v55）+ RouteParams 停放 + 编辑器开关（仅 Interactions 面）+ 锚点续接 + 改写丢 id + 400/404 一次性全量重试 | ✅ 已合并（PR #439；不变量记入三层架构文档 §③′ 第 1/9 条，协议事实与未实测项记入 api 文档 §3/§8） |
+| P3 首片 | NB3 放大：`imageTask` 下拉（generate/upscale）、2K/4K/8K、无提示词、快照兼容、协议编码与 MCP schema | 已合并（PR #438）；线上未实测 |
 | P3 余 | 抠图/分割、图层拆分 | 独立工作台已接入；Vertex global `generateContent` 合成图冒烟通过，Interactions 图像线路未实测，详见 [NB3 API](../api/nano-banana-3.md#cutout-segmentation-and-layer-workspace) |
 | P4 | 蒙版、SVG、感知/续编辑 | 不在本轮；掩膜来源决策仍待用户定 |
 
@@ -52,7 +56,7 @@
 - **受影响的存量测试已修正**：`chat_menu_wires`（加 geminiInteractions）、
   `wire_protocol_routing`（google 改双面 + 中继单面）、`route_resolution`（Express 跳过）、
   `google_cloud_channel_preset`（planned kinds 含 geminiInteractions）。
-- **未实测条**（缺 key，记于 api 文档 §8）：`Api-Revision` 必要性、Vertex 鉴权/model 拼写、
+- **截至 12 月 10 日未实测**（后续结果见页首）：`Api-Revision` 必要性、Vertex 鉴权/model 拼写、
   `response_modalities` 与单图 `response_format` 并存、AI Studio image.mimeType。
 
 ## P2 落地备注（2026-12-10，服务端会话）

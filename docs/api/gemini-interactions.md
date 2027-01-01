@@ -25,8 +25,7 @@ against a live endpoint.
   body. Single-region Vertex locations are not supported for Interactions;
   use `global`, `us`, or `eu`.
 - The official REST examples all send `Api-Revision: 2026-05-20`. Whether the
-  header is *required* (vs. selecting a revision) is **unverified**; the app
-  sends it on every request.
+  header is *required* (vs. selecting a revision) is **unverified**.
 - The Vertex project address is the classic `…/publishers/google` endpoint
   with the trailing `/publishers/google` stripped. An Express endpoint
   (`…/v1/publishers/google`, no `/projects/`) cannot be derived into one.
@@ -72,7 +71,8 @@ replay needs arrive whether or not summaries do. `max_output_tokens` caps
 - `mime_type`: `image/png` or `image/jpeg`.
 - The official examples send `response_format` **alone**; whether
   `response_modalities` may travel alongside a single image `response_format`
-  is **unverified**, so the app sends only `response_format`.
+  is **unverified** on AI Studio. [Vertex rejected the extra field](google-cloud-vertex.md)
+  in the December 2026 test.
 
 ## 3. Steps (the conversation unit)
 
@@ -118,8 +118,7 @@ and the one-shot 400/404 fallback are in
 item 9.
 
 **Unverified** (no live key): whether an interaction stored under one API
-key/project can be continued under another (the app assumes not — a rejected
-id falls back to a full replay); how long stored interactions live; whether a
+key/project can be continued under another; how long stored interactions live; whether a
 `requires_action` interaction (stopped to call tools) continues with
 `function_result` steps the same way a `completed` one does.
 
@@ -182,9 +181,11 @@ model pages say to use background execution or set HTTP client timeouts to
 ## 8. Still unverified (no live key)
 
 - `Api-Revision` header necessity (present in every official example).
-- Vertex auth: whether an Express-style API key works on a project endpoint,
-  or OAuth is required; the exact `model` field spelling on Vertex.
-- `response_modalities` alongside a single image `response_format`.
+- Whether a Vertex project endpoint accepts an Express-style API key.
+  The [December 11 Vertex test](google-cloud-vertex.md) succeeded with a
+  service account on the global project endpoint.
+- AI Studio behavior for `response_modalities` alongside a single image
+  `response_format`. Vertex rejected the top-level field in that test.
 - AI Studio `generationConfig.responseFormat.image.mimeType` (the
   `generateContent`-side image MIME control) — needs an AI Studio key.
 - Server-side sessions: id scope across keys/projects, stored-interaction

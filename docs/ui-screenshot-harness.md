@@ -13,61 +13,54 @@ flutter test test/screenshots --plain-name workbench
 ```
 
 ```bash
-flutter test --dart-define=STRICT_SCREENSHOTS=true test/screenshots/component_gallery_test.dart
+flutter test --dart-define=STRICT_SCREENSHOTS=true test/screenshots/app_screens_workflow_test.dart
+flutter test test/screenshots/component_gallery_test.dart
 ```
 
-```bash
-dart run tool/screenshot_diff.dart snapshot
-dart run tool/screenshot_diff.dart compare
-```
+## What gets rendered
 
-Output: `build/ui-screenshots/<screen>_<size>_<brightness>[_<suffix>].png`
-— 8 screens × 4 widths in light, a dark shot of each at desktop, then a long
-tail of state variants (staging, conflicts, folder ops, AI rename, every
-workbench tab, the model editor's four states). 123 files from the
-`app_screens_*_test.dart` files plus the 16 `gallery_*.png` theme sheets from
-`component_gallery_test.dart`, about a minute for the lot.
+[`shootMatrix()`](../test/screenshots/harness/suite.dart) renders each desktop
+destination at 390, 834, 1024 and 1440 px in light mode and at 1440 px in dark
+mode. The [screen list and sizes](../test/screenshots/harness/shoot.dart) cover
+the workbench, workflow canvas, file browser, tasks, downloader, prompts, models,
+usage and settings. Individual suites add variants such as the
+[workflow canvas](../test/screenshots/app_screens_workflow_test.dart) in dark
+mode at the other widths, batch editing and review.
 
-The shots are split into one file per area because `flutter test` runs files
-in parallel but a file's own tests in sequence. As a single file they took
-~150s on their own; split, the runner spreads them across cores. Each file
-seeds its own fixture environment (`waitForAppSettle` in `harness/suite.dart`
-and `databaseIdle()` in `harness/shoot.dart`), so a new shot goes into the file
-for its area, after that area's matrix.
+Look in `build/ui-screenshots/` for
+`<screen>_<size>_<brightness>[_<accent>][_<suffix>].png`. The
+[component gallery](../test/screenshots/component_gallery_test.dart) writes
+separate `gallery_*.png` and `markdown_*.png` sheets for each preset accent
+in both themes.
 
-**This is not a regression gate — CI layout invariants live in
-`test/app/layout_invariants_test.dart` and component pixel goldens live in
-`test/golden/`.** The comparator installed by `flutter_test_config.dart` always
-overwrites and always passes, so a UI change does not fail `flutter test` on
-pixel diffs. Every render-only file carries the `screenshots` tag (enforced
-assertion-free by `test/architecture/test_hygiene_scan_test.dart`), so the gate
-(`flutter test -x screenshots`, which CI runs) skips them; naming the directory
-still renders them. By default, layout exceptions are drained and printed rather
-than asserted so the PNG still gets written; pass
-`--dart-define=STRICT_SCREENSHOTS=true` to fail the test after writing the PNG
-whenever any exception is caught. Watch the run output for lines like:
+The screenshot comparator overwrites PNGs and accepts pixel differences. CI
+checks [layout invariants](../test/app/layout_invariants_test.dart) and
+[component goldens](../test/golden/) separately. The `screenshots` tag keeps
+render-only tests out of the normal gate. Naming the directory also runs
+assertion-based tests that live alongside them.
+
+**Check the console for layout errors.** By default, `shoot()` logs exceptions
+caught during pumping and writes the PNG. With
+`--dart-define=STRICT_SCREENSHOTS=true`, it fails after writing the PNG if it
+caught any exceptions. This flag applies to `shoot()`. The component gallery
+calls `matchesGoldenFile` directly.
 
 ```
 [prompts_tablet_light] exception during pump: A RenderFlex overflowed by 113 pixels on the right.
 ```
 
 Use `dart run tool/screenshot_diff.dart snapshot` before UI edits and
-`dart run tool/screenshot_diff.dart compare` afterward to generate
+`dart run tool/screenshot_diff.dart compare` after rerendering the same suite to generate
 `build/ui-screenshots-diff/index.html` with side-by-side baseline/current/diff
 views. Retire one-off `*_shots_test.dart` files once their checks are absorbed
 into `test/app/layout_invariants_test.dart` or widget contract tests.
 
-## Why this and not a Flutter web build
+## Fixture setup
 
-Web was the obvious idea and it does not pay off here. 70 files under `lib/`
-import `dart:io`, and the coupling is structural rather than incidental:
-`AppState` is a hard singleton behind `DatabaseService` → `sqflite_common_ffi`,
-and the models themselves are file-backed (an `AppImage` is a path, shown through a
-`FileImage`). Every top-level screen fails to compile transitively. Even after
-a port there is no SQLite and no local filesystem on web, so every screen would
-photograph as an empty state — and each new `dart:io` call site would break the
-web build again. This harness renders the same widget tree the desktop app does,
-against a real database with seeded data.
+Each screen suite renders the desktop widget tree with SQLite data and local
+image files. [`setUpScreenSuite()`](../test/screenshots/harness/suite.dart)
+gives each test file its own temporary directory and database so suites can run
+in parallel. Add a new shot to the suite for its area after the base matrix.
 
 ## File map
 
@@ -80,7 +73,7 @@ against a real database with seeded data.
 | `test/screenshots/harness/fixture_env.dart` | Temp directory tree, sqflite ffi, path_provider and plugin channel mocks |
 | `test/screenshots/harness/fixture_seed.dart` | Database rows and generated PNG fixtures |
 | `test/screenshots/harness/shoot.dart` | `shoot()`, the `AppScreen` enum and `kShotSizes` |
-| `test/screenshots/component_gallery_test.dart` | Every shared component on one page, rendered under all 8 preset accents × light/dark |
+| `test/screenshots/component_gallery_test.dart` | Component and Markdown sheets for every accent in both themes |
 
 ## Extending it
 
@@ -88,10 +81,8 @@ against a real database with seeded data.
 
 **A different accent** — `shoot(..., accent: AppConstants.presetThemes['Rose'])`.
 The accent name goes into the filename, so two accents never overwrite each
-other's PNG. For anything touching accent or status colour, reach for
-`component_gallery_test.dart` first: one page of every component under all 8
-seeds in both brightnesses is the only way to see whether a colour rule
-survives a seed change.
+other's PNG. For accent or status colour changes, review both gallery sheets
+under all preset accents in light and dark modes.
 
 **A variant** (a tab, an open dialog, a different view mode) — add a
 `testWidgets` with `suffix:` plus one of the hooks. `before` runs after the
@@ -99,6 +90,8 @@ singleton is configured but before the first pump, for state a screen reads on
 mount; `after` runs on the settled tree, for taps. `before` runs in real async
 (so it may write a file or a persisted setting, and must not call `runAsync`
 itself); `after` runs under the fake clock.
+
+Use the [stable tab IDs](../lib/core/workbench_tab.dart) when selecting a tool.
 
 ```dart
 testWidgets('workbench @ desktop, comparator tab', (WidgetTester tester) async {
@@ -108,7 +101,7 @@ testWidgets('workbench @ desktop, comparator tab', (WidgetTester tester) async {
     screen: AppScreen.workbench,
     size: kShotSizes.last,
     suffix: 'comparator',
-    before: (_) async => AppState().setWorkbenchTab(2),
+    before: (_) async => AppState().setWorkbenchTab(WorkbenchTab.comparator),
   );
 });
 ```
@@ -120,22 +113,17 @@ and the scan rebuilds the `AppImage` list the selection was made against. That
 kind of state belongs in `after`. The `_workbenchTabs` table in
 `app_screens_workbench_tabs_test.dart` carries a `seedOnSettled` flag for exactly this.
 
-**The workbench is six tools behind one nav entry**, and the main matrix only
-reaches tab 0. The rest live in the `_workbenchTabs` table at the bottom of
-`app_screens_workbench_tabs_test.dart` — all six tabs are covered now, several of them more
-than once where the arrangements are separate rendering paths rather than
-settings of one (the comparator has side-by-side, stacked, slider and empty;
-the assistant has idle, running, system-prompt and knowledge-edit). Add a new
-one there before redesigning it, not after.
+**Workbench tools.** The matrix starts on image generation.
+[`_workbenchTabs`](../test/screenshots/app_screens_workbench_tabs_test.dart)
+adds selection, comparison, mask, crop, assistant and video states. The
+[image processing workspace](../test/screenshots/image_processing_workspace_test.dart)
+has a separate fixture with simulated layer results.
 
-**A different locale** — `shoot(..., locale: const Locale('ja'))`. The parameter
-already exists; the matrix just fixes it at `zh` because CJK is the widest text
-and therefore the case most likely to overflow.
+**Locale.** `shoot()` defaults to `zh`. Pass `locale: const Locale('ja')` and a
+distinct suffix to preserve both renders.
 
-**More seed data** — the seeders in `fixture_seed.dart` are split per area
-(`_seedSettings`, `_seedCatalog`, `_seedPrompts`, `_seedTasks`, `_seedUsage`,
-`_writeImages`). They all talk to `DatabaseService()` directly and must never
-touch `AppState()`.
+**Seed data.** Extend [`seedFixtures()`](../test/screenshots/harness/fixture_seed.dart)
+and its area-specific seeders before creating `AppState()`.
 
 ## Constraints worth knowing before you change it
 
@@ -143,7 +131,8 @@ touch `AppState()`.
 walks up from the test file's own directory and takes the first hit. At `test/`
 it would apply to all the other test files, changing their text metrics — and
 several of them assert on layout and overflow. (`test/` has one of its own, which
-only installs the database rule below; this one shadows it, so it installs it too.)
+installs the database rule and a test consent store. The screenshot configuration
+shadows it and installs both as well.)
 
 **Setup order is load-bearing.** `installFixtureEnv` must run before the first
 `AppState()` call: `AppState` is a singleton whose `GalleryState` /
@@ -160,12 +149,19 @@ everything — every shot becomes the wizard.
 `_attemptNextExecution()`, which would fire real LLM requests for the seeded
 pending tasks.
 
-**A `processing` task cannot be seeded through the database.**
-`TaskQueueService`'s constructor calls `cleanupStuckTasks()`, which rewrites
-every `processing` row to `failed`. `markOneTaskRunning()` mutates one in memory
-after load instead, then calls `refreshQueue()` — which re-issues the list and
-notifies, and does not execute anything. To change *which* tasks are in the queue
-use `setQueueForTest`: the list `queue` hands out is unmodifiable.
+**Simulate a running task after startup.** During queue restoration,
+[`cleanupStuckTasks()`](../lib/services/db/repositories/task_repository.dart)
+moves interrupted Batch submissions to `awaitingRemote`. Video and asynchronous
+DashScope image tasks with saved operation IDs return to `pending`, as do
+interrupted image decomposition tasks. Workflow runs have their own
+[checkpoint recovery](architecture/workflow-recovery.md). Remaining
+`processing` rows become `failed`.
+
+For a running card, `markOneTaskRunning()` changes a pending task in memory
+after loading and calls `refreshQueue()` to notify listeners without executing
+work. To replace the unmodifiable queue, use `setQueueForTest()`. The
+[workflow recovery fixture](../test/screenshots/workflow_recovery_screens_test.dart)
+uses `restored: true` to show a pending workflow awaiting confirmation.
 
 **Async work needs `runAsync`.** The `compute()` isolates behind the gallery and
 browser scans make no progress inside the fake-async zone. The first scan
@@ -186,8 +182,8 @@ body, put the action that reaches the database *and the frame it asks for* —
 the pump is what mounts a panel that loads on mount — inside real async:
 `actInRealAsync` here, `inRealAsync` / `inRealAsyncUntil` /
 `pumpWidgetInRealAsync` / `useRealAsyncAppState` in
-`test/support/real_async.dart`. Wait on a state, or on `databaseIdle`, never on a
-number of pumps. A bare `tester.runAsync` swallows what its body throws — a
+`test/support/real_async.dart`. For assertions, use `inRealAsyncUntil` with an observable state.
+`databaseIdle` can return during a transaction. A bare `tester.runAsync` swallows what its body throws — a
 finder that matched nothing becomes a line of log and a wrong picture — so use
 those helpers, or `runAsyncRethrowing`; `mountApp` runs `before` through it.
 
@@ -203,12 +199,11 @@ also bounds each image at 10 real seconds and throws `WarmUpStalled` with the
 path, because an unbounded wait does not fail a test, it hangs the process until
 CI's job timeout. `test/app/mount_app_unfinished_image_load_test.dart` pins all of it.
 
-**Mobile size is not mobile platform.** `main.dart:248` reads
-`Platform.isAndroid || Platform.isIOS` to decide which nav destinations exist,
-and that is a `dart:io` check the harness cannot override on a macOS host. So
-the 390px shots show File Browser and Downloader in the nav even though a real
-phone hides them. The layout itself — `NavigationBar`, the drawer, the
-breakpoint behaviour — is faithful; only the destination set is not.
+**Mobile size and platform are independent.** On desktop, a 390 px window
+still offers File Browser and Downloader. To exercise Android/iOS destination
+filtering, set [`AppDestination.debugIsMobilePlatformOverride`](../lib/widgets/shell/app_destinations.dart)
+to `true` and reset it in `finally`, as shown in the
+[layout tests](../test/app/layout_invariants_test.dart).
 
 **Timestamps are anchored to the real clock.** `kSeedNow` is `DateTime.now()`,
 deliberately: the task list and usage screens render relative times, so a pinned

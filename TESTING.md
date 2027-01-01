@@ -70,7 +70,7 @@ The project uses a four-layer UI verification model:
 
 1. **Static source guards** (`test/architecture/`): `design_token_scan_test.dart` ratchets raw `Color(0x...)`, `Colors.<named>`, `fontSize`, and `BorderRadius.circular(...)` literals in `lib/screens/` and `lib/widgets/`, while `test_hygiene_scan_test.dart` forbids `expect()` calls inside `@Tags(['screenshots'])` files so assertions are never silently skipped by CI.
 2. **Component theme & overlay contracts**: `test/widgets/ui/design_system_theme_contract_test.dart` and `test/widgets/glass/glass_theme_contract_test.dart` assert neutral invariance, accent bindings across all 8 presets × light/dark, reduced-effects fallbacks, real `Tooltip`/`AppSnackBar`/`AppGlassMenu` overlays, and rendered WCAG AA contrast.
-3. **CI layout invariants** (`test/app/layout_invariants_test.dart`): mounts all 8 screens across 390 / 834 / 1024 / 1440 widths, light/dark, `zh`/`en`, all 6 workbench tabs, Windows compact density, and mobile-OS destination gating using real test fonts (`test/support/real_fonts.dart`), asserting zero exceptions, `<= 4` visible `BackdropFilter` layers, and non-clipped chrome controls.
+3. **[CI layout invariants](test/app/layout_invariants_test.dart)** check every destination in Chinese at 390, 834, 1024 and 1440 px in light mode and at 390 and 1440 px in dark mode. Separate cases cover selected screens in English, Windows compact density, mobile destination filtering and workbench tab IDs 0–5. The tests use real fonts and check for exceptions, clipped controls and more than four visible `BackdropFilter` layers.
 4. **Component goldens & interactive/screenshot review**:
    - **Component goldens** run with `flutter test -t golden test/golden`. Expect seven tests with no skips. The four controls sheets cover Blue and Orange in light and dark themes. The three glass sheets cover light, dark and reduced effects. The harness loads the checked-in Noto Sans SC and Cascadia Mono fonts and the SDK's Material icons. All sheets use the same [1.5% pixel tolerance](test/support/tolerant_golden_comparator.dart).
    - **Baseline selection** depends on the host running the test. The controls use `test/golden/goldens/macos/` on macOS because text and icon rasterization differed from the Linux render by 1.88–1.89%. Other hosts use the Linux controls in `test/golden/goldens/`. All hosts share the glass sheets in that directory.
@@ -80,23 +80,24 @@ The project uses a four-layer UI verification model:
 
 ```bash
 flutter test test/screenshots
-flutter test --dart-define=STRICT_SCREENSHOTS=true test/screenshots/component_gallery_test.dart
-dart run tool/screenshot_diff.dart snapshot
-dart run tool/screenshot_diff.dart compare
+flutter test --dart-define=STRICT_SCREENSHOTS=true test/screenshots/app_screens_workflow_test.dart
+flutter test test/screenshots/component_gallery_test.dart
 ```
 
-The screenshot harness renders seeded real screens at 390 / 834 / 1024 / 1440px
-in light and dark modes and writes PNGs to `build/ui-screenshots/`. The component
-gallery covers eight accent seeds in both themes. Passing `--dart-define=STRICT_SCREENSHOTS=true`
-still writes PNGs first and then fails the test if any pump exceptions occurred. Use
-`tool/screenshot_diff.dart` to snapshot before edits and generate a side-by-side HTML
-diff report (`build/ui-screenshots-diff/index.html`) afterward.
+The [screenshot harness](docs/ui-screenshot-harness.md) writes PNGs to
+`build/ui-screenshots/`. Review the console for layout exceptions. Tests using
+`shoot()` can opt into failure after capture with `STRICT_SCREENSHOTS=true`.
+The component gallery separately renders component and Markdown sheets for
+each accent in both themes.
 
-The `screenshots` tag excludes render-only harness tests from the normal gate.
-These overwrite PNGs and do not assert golden-image equality; layout exceptions
-are printed unless `STRICT_SCREENSHOTS=true` is set. Assertion-based tests alongside
-them, such as `rebuild_scope_test.dart`, remain in the normal gate. See the
-[screenshot harness guide](docs/ui-screenshot-harness.md).
+For a visual comparison, run `dart run tool/screenshot_diff.dart snapshot`
+after rendering the baseline. After editing, rerender the same tests, run
+`dart run tool/screenshot_diff.dart compare` and open
+`build/ui-screenshots-diff/index.html`.
+
+The `screenshots` tag excludes render-only tests from the normal gate.
+These overwrite PNGs without checking pixel equality. Assertion-based tests
+alongside them, such as `rebuild_scope_test.dart`, remain in the normal gate.
 
 ## Performance verification
 
@@ -122,5 +123,6 @@ Use `flutter build windows`, `flutter build linux`, `flutter build apk`, or
 `flutter build ipa` on an appropriate host. The
 [build workflow](.github/workflows/flutter-build.yml) records release dependencies
 and packaging for Windows, macOS, Linux, and Android. A headless widget render
-does not verify native integrations or paid provider behavior. Outstanding live
-API and native checks are tracked in the [plan ledger](docs/plans/README.md).
+does not verify native integrations or paid provider behavior. Consult the
+[validation records](docs/testing/README.md) for platform-specific evidence and
+the [plan ledger](docs/plans/README.md) for outstanding live API and native checks.

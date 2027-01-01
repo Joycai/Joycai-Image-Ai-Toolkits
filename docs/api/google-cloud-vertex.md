@@ -4,7 +4,7 @@ Protocol and deployment facts for accessing Gemini models through Google Cloud (
 
 ## 1. Deployment Modes & Endpoints
 
-All native Gemini calls append `/models/{MODEL_ID}:generateContent` or `/models/{MODEL_ID}:streamGenerateContent?alt=sse` to the base endpoint:
+Native Generate Content calls append `/models/{MODEL_ID}:generateContent` or `/models/{MODEL_ID}:streamGenerateContent?alt=sse` to the base endpoint:
 
 - **Express Mode (API Key, no Project ID / Region)**:
   - Base URL: `https://aiplatform.googleapis.com/v1beta1/publishers/google`
@@ -20,7 +20,13 @@ All native Gemini calls append `/models/{MODEL_ID}:generateContent` or `/models/
 
 - **API Key**: Sent in header `x-goog-api-key: <API_KEY>`. Do **not** send `Authorization: Bearer` with an API key, and avoid leaking keys in query strings (`?key=`).
 - **OAuth 2.0 Access Token (ADC / IAM)**: Short-lived `ya29.*` tokens (for example from `gcloud auth print-access-token`) are sent in `Authorization: Bearer <ACCESS_TOKEN>` without `x-goog-api-key`. Supported on Project + Location endpoints (Express Mode uses API keys).
-- **Service account JSON**: the channel's API key field may hold a complete service-account key document (the IAM-downloaded JSON, `type: "service_account"`, imported with the file button and stored compacted on one line in the existing `apiKey` column). Before each request the app signs a JWT with the private key and exchanges it at `oauth2.googleapis.com` (scope `https://www.googleapis.com/auth/cloud-platform`, through the channel's proxy), then sends the resulting `ya29.*` token as above. Tokens are cached in memory per `client_email|private_key_id` and renewed five minutes before expiry; they are never persisted. The first exchange also triggers the app's AI-consent prompt for `oauth2.googleapis.com`. A document is never sent as a credential header. Project endpoints only; Express Mode still needs an API key.
+- **Service account JSON**: On project endpoints, exchange a signed JWT at
+  `oauth2.googleapis.com` for an OAuth access token with the
+  `https://www.googleapis.com/auth/cloud-platform` scope. The service account
+  document itself must never be sent as a credential header.
+
+See [Vertex channel handling](../architecture/gemini-images.md#vertex-channels)
+for credential storage, token reuse, discovery and Veo output handling.
 
 ## 3. Schema Differences vs AI Studio (`generativelanguage.googleapis.com`)
 
@@ -32,17 +38,17 @@ All native Gemini calls append `/models/{MODEL_ID}:generateContent` or `/models/
   - `generationConfig.thinkingConfig` supports `includeThoughts`, `thinkingBudget`, and `thinkingLevel` (`MINIMAL`, `LOW`, `MEDIUM`, `HIGH`, `XHIGH`).
 - **Model listing**:
   - `GET /v1/publishers/google/models` and project-scoped publisher paths (`GET .../projects/{PROJECT_ID}/locations/{LOCATION}/publishers/google/models`) return `404`.
-  - Model Garden (`GET https://aiplatform.googleapis.com/v1beta1/publishers/google/models`) returns `{"publisherModels": [{"name": "publishers/google/models/..."}]}` rather than `{"models": [...]}`. Verified with a service-account token on 2026-12-11: `200`, 37 models, no `nextPageToken`. The app lists from this host path for every Vertex channel (generateContent and Interactions alike) and merges its built-in catalog behind the result.
+  - Model Garden (`GET https://aiplatform.googleapis.com/v1beta1/publishers/google/models`) returns `{"publisherModels": [{"name": "publishers/google/models/..."}]}` rather than `{"models": [...]}`. Verified with a service-account token on 2026-12-11: `200`, 37 models, no `nextPageToken`.
   - The list is the platform catalog, not the project's entitlement: `gemini-2.5-flash` is listed but `generateContent` on that project returned `404`.
 - **Interactions API**: `POST .../{v1,v1beta1}/projects/{P}/locations/global/interactions` accepts `gemini-4-hydrogen` (`200`, `completed`); `gemini-2.5-flash` and `gemini-3-flash-preview` return `400 not supported by the Interactions API`.
 - **Veo LRO polling**:
   - Submitting uses `POST .../models/{MODEL_ID}:predictLongRunning`.
-  - Polling on Google Cloud uses `POST .../models/{MODEL_ID}:fetchPredictOperation` with JSON body `{"operationName": "<operation_name>"}` (unlike AI Studio's `GET /{operationName}`). Inline base64 videos (`response.videos[].bytesBase64Encoded`) are decoded and saved automatically; Cloud Storage outputs (`gcsUri`, returned when a request sets `storageUri`) are not downloadable, so submit without `storageUri`.
+  - Polling on Google Cloud uses `POST .../models/{MODEL_ID}:fetchPredictOperation` with JSON body `{"operationName": "<operation_name>"}` (unlike AI Studio's `GET /{operationName}`). Inline results carry base64 video in `response.videos[].bytesBase64Encoded`. Requests that specify `storageUri` can return a Cloud Storage `gcsUri` instead.
 
 ## 4. Region Routing & Model Availability
 
 - Express Mode (`/v1beta1/publishers/google`) routes the API key to the project's default region (observed as `asia-southeast1`).
-- Models served only on the `global` location (such as `gemini-nano-banana-3`) return `404 NOT_FOUND` on Express Mode when the key resolves to a regional location. Use the **Project Endpoint** preset (`https://aiplatform.googleapis.com/v1beta1/projects/{PROJECT_ID}/locations/global/publishers/google`) with your numeric or string `PROJECT_ID` and `locations/global`.
+- Models served only on the `global` location (such as `gemini-nano-banana-3`) return `404 NOT_FOUND` on Express Mode when the key resolves to a regional location. Use the global project endpoint (`https://aiplatform.googleapis.com/v1beta1/projects/{PROJECT_ID}/locations/global/publishers/google`) with your numeric or string `PROJECT_ID` and `locations/global`.
 
 ## 5. Live Verification (2026-12-09)
 
@@ -70,6 +76,6 @@ All native Gemini calls append `/models/{MODEL_ID}:generateContent` or `/models/
 | Interactions | `response_format {type: image}` | 200, ~10 s, 1,120 image tokens |
 | Interactions | `response_format` + `aspect_ratio 16:9`, `image_size 2K`, `background transparent`, `mime_type image/png` | 200, ~21 s, 1,680 image tokens |
 | Interactions | `generation_config.thinking_level=high` | 200, ~12 s, 1,323 thought tokens |
-| Interactions | top-level `response_modalities` | 400 `Unknown parameter` (the app does not send it) |
+| Interactions | top-level `response_modalities` | 400 `Unknown parameter` |
 
 Not verified (HTTP 429 RESOURCE_EXHAUSTED, project quota, not a capability answer): generateContent 2K + 16:9, `512` / `1:8`, googleSearch grounding, `thinkingConfig`, JPEG `compressionQuality`, and 8K on either API.

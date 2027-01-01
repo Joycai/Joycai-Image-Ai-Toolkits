@@ -20,6 +20,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: 'Check documentation'
+        run: |
+          python3 -m unittest discover -s build_script -p test_check_docs.py
+          python3 build_script/check_docs.py
+
       - name: 'Verify Windows Store packaging guards'
         run: python3 -m unittest discover -s build_script -p test_windows_store.py
 

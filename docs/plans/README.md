@@ -1,5 +1,24 @@
 # 方案与审计台账
 
+按轮次查阅下方的实施与验证记录。已完成的计划将结论写入台账，确需保留的设计和验收依据放入 `archive/`。
+历史条目记录当时的实现状态，当前行为以[架构说明](../README.md#architecture-notes)为准。
+
+## 仍有待办的计划
+
+| 计划 | 实现进度与待办 |
+|---|---|
+| [桌面平台体验](2026-11-desktop-standards.md) | DESK-01～03 仍需原生验收，DESK-04～06 待实施。见[自绘控件审计](../custom-controls-accessibility-audit.md)、[Windows 无障碍](../windows-accessibility-validation.md)、[画廊](../gallery-keyboard-validation.md)和[浏览器](../browser-keyboard-validation.md)键盘验证。 |
+| [Microsoft Store 发布准备](2026-11-windows-store.md) | WIN-01～06 的真实发布身份、安装包验收和上架材料仍需核实。见[验收记录](../testing/README.md)。 |
+| [Wan 3.0 视频](2026-11-wan3-video-audit.md) | 已支持音视频参考与临时上传。仍需完善 file/link 输入，实测 WAN-09 首帧固定比例及真实区域账号上传、生成。 |
+| [Gemini Interactions](2026-12-gemini-interactions.md) | P0–P2 已合并，AI Studio、Vertex 和服务端会话仍有[待实测项](../api/gemini-interactions.md#8-still-unverified-no-live-key)。 |
+| [Nano Banana 3 操作设计](2026-12-nb3-operations-ui.md) | 放大、抠图、分割与图层拆分已实现。放大实测、蒙版来源和 SVG 设计仍需跟进。 |
+
+## 已归档的设计与验收记录
+
+- [工作流画布设计与原型](archive/2026-12-workflow-canvas-design.md)保留 Phase 1 和 1.5 的交付依据。Phase 2、3 仅为规划，当前行为见[工作流恢复](../architecture/workflow-recovery.md)。
+- [API、模型配置与任务调度验收](archive/2026-12-api-task-hardening.md)记录已完成的检查。
+- [提示词助手超时取证](2026-08-assistant-timeout.md)由[上下文管理说明](../architecture/assistant-context.md)和代码注释直接引用，保留原路径。
+
 ## 第六轮重构 · 工作流调度与图库菜单
 
 - **PR 1** 每次执行工作流时独立管理串行检查点和波次调度，分开处理节点准备与执行。[5 项并发测试](../../test/services/workflow/workflow_dag_executor_test.dart)覆盖 429 共享冷却、检查点写入失败时阻止后续付费调用、暂停审核时等待已启动节点完成，以及冷却中取消时保存成功和失败两种情况。
@@ -148,7 +167,7 @@ git show 59e392c:docs/plans/2026-09-large-file-split.md          # 大文件拆�
   CI Ubuntu 基线 P1 已通过），与本轮无关。
 - **仍欠**：真实 Google 端点的 UPSCALE 冒烟；蒙版与 SVG 仍仅设计；掩膜来源决策待用户。放大任务主控件已按
   推荐下拉实现，待原型评审确认。台账与设计稿状态见
-  `2026-12-gemini-interactions.md`、`2026-12-nb3-operations-ui.md`。
+  [Gemini Interactions](2026-12-gemini-interactions.md)、[NB3 设计记录](2026-12-nb3-operations-ui.md)。
 
 ## 2026-11-19 · Token Plan 独立素材上传配置
 
@@ -307,14 +326,10 @@ git show 59e392c:docs/plans/2026-09-large-file-split.md          # 大文件拆�
   详见 [验收记录](../macos-menu-validation.md) 和
   [桌面标准计划](2026-11-desktop-standards.md)。
 
-## 还在这个目录里的
+## 桌面标准 DESK-01 和 DESK-02 · 阶段记录
 
-| 文件 | 为什么留着 |
-|---|---|
-| [`2026-11-desktop-standards.md`](2026-11-desktop-standards.md) | Flutter 与 macOS/Windows 桌面体验修复；DESK-01 已恢复桥接、隔离菜单语义，完成分段、任务筛选/置顶、导航及[剩余自绘控件源码审计与修复](../custom-controls-accessibility-audit.md)；DESK-02 已实现工作台画廊、浏览器网格/列表及跨栏键盘焦点，3.47.8 Windows 原生验证发现的导航 tooltip 与浏览器滑块 AXTree 边界已修复，五页及主题切换复测通过；完整 Narrator/原生验收仍待完成；DESK-03 原生菜单已实现并继续验收，DESK-04～06 待实施。证据见 [Windows 无障碍记录](../windows-accessibility-validation.md)、[画廊键盘验证](../gallery-keyboard-validation.md)、[浏览器键盘验证](../browser-keyboard-validation.md)。 |
-| [`2026-11-windows-store.md`](2026-11-windows-store.md) | Microsoft Store 发布准备施工计划；按 WIN-01～WIN-06 推进，完成后归档结论并删除正文。 |
-| [`2026-11-wan3-video-audit.md`](2026-11-wan3-video-audit.md) | `wan3.0-video` / `wan3.0-video-prime` 已完成 Phase 1、Phase 2 的 WAN-08 和 Phase 3 的音视频参考与临时上传。仍需完善 file/link 输入，实测 WAN-09 首帧固定比例及真实区域账号上传、生成。 |
-| [`2026-08-assistant-timeout.md`](2026-08-assistant-timeout.md) | 不是施工说明书，是**一次真实故障的取证记录**（`api_logs/` 里七条日志的耗时还原）。`architecture/assistant-context.md` 直接引它作为「为什么要早elide」的证据。 |
+- DESK-01 已恢复桥接、隔离菜单语义，完成分段、任务筛选与置顶、导航及[剩余自绘控件审计与修复](../custom-controls-accessibility-audit.md)。
+- DESK-02 已实现工作台画廊、浏览器网格与列表及跨栏键盘焦点。Flutter 3.47.8 Windows 原生验证发现的导航 tooltip 与浏览器滑块 AXTree 边界已修复，五页及主题切换复测通过。完整 Narrator 和原生验收仍待完成。
 
 ## 2026-11-07 · Microsoft Store 发布准备（实现中）
 
@@ -418,7 +433,7 @@ WIN-01 构建工具已提交；WIN-02 已开始实现。未安装测试包或提
   移除。移出临时工作区只影响对应图片，不再连带清理其他目录的参考图。
 - GPT Image 2.6 Flare / Sunburst 增加独立静态图配置、四语种复杂度控件，以及
   JSON / multipart 编码、排队快照兼容。契约和文档未明确项见
-  [GPT Image API 说明](../api/gpt-image-series.md#GPT-Image-2.6-raster-parameters-2026-11-05)。
+  [GPT Image 实现说明](../architecture/gpt-image.md#gpt-image-26-raster-parameters-2026-11-05)。
 - 验证：格式检查 927 文件无变更；静态分析无问题；全量测试 3522 通过、10 跳过。
   2.6 工作台 8 个宽度/明暗场景和参数面板 48 个场景渲染通过，无打印溢出；
   已抽查四语言、390/834/1024/1440 参数卡及窄/宽工作台实图。
@@ -775,7 +790,7 @@ MAS-05 已收紧 Gemini 安全设置并补充内容反馈；MAS-06 已实现 Key
 任务筛选；一项本地任务对应一项远端 Batch，未知提交结果只对账、不重新购买。
 采用 task 行 JSON checkpoint（schema v51），使任务状态与恢复信息原子持久化；
 明确价格快照和唯一 usage identity 防止重启重复计费。Nano Banana Batch 留待下一轮。
-长期协议、恢复/备份边界与费用约定见 [GPT Image API 说明](../api/gpt-image-series.md)。
+长期协议、恢复/备份边界与费用约定见 [GPT Image 实现说明](../architecture/gpt-image.md)。
 施工提案已退役；UI 继续使用既有控件、暖石灰与语义色，四语言同步。
 
 验证：format 通过、analyze 为 No issues found；非截图测试 3332 通过、9 skip。
@@ -789,7 +804,7 @@ MAS-05 已收紧 Gemini 安全设置并补充内容反馈；MAS-06 已实现 Key
 - GPT Image stream/standard waits retain the original pending request after the
   threshold and warn instead of discarding a paid late image. Explicit cancellation
   still aborts; unrelated model routes keep their existing deadline rules.
-- Durable contracts: [API note](../api/gpt-image-series.md),
+- Durable contracts: [GPT Image implementation](../architecture/gpt-image.md),
   [LLM architecture](../architecture/llm-three-layer.md),
   [UI workflow](../architecture/ui-design-workflow.md). Tests cover late saved
   results/usage/cancellation and settings persistence in all four locales.
@@ -806,7 +821,7 @@ GPT Image 2、2.5 Flare / Sunburst（含 dated snapshot）的 Images 路由在�
 仅 completed 事件落盘并计量最终 usage，成功 / 失败 / 取消都清理预览。
 缺少 completed 的流失败；已有预览后不重发。中转返回 JSON 时消费同一响应，
 不重新提交；拒绝流式的中转需用户关闭现有流式开关。首包与后续间隔使用图片生成时限。
-协议、超时与交互约定见 [API 支持矩阵](../api/gpt-image-series.md) 和
+协议、超时与交互约定见 [GPT Image 实现说明](../architecture/gpt-image.md) 和
 [UI 工作流](../architecture/ui-design-workflow.md)。
 
 新增本地 HTTP 测试覆盖六个 ID 的生成 / 单图与多图编辑、逐次预览、最终 usage、
@@ -844,9 +859,8 @@ format / analyze（No issues found）通过，非截图测试 3217 通过、9 sk
 按 OpenAI 官方文档复核 GPT Image 2、2.5 Flare / Sunburst 及各自 dated snapshot。
 已有模型识别、尺寸约束、质量档位与 16 张参考图上限正确，无生产代码改动。
 新增 12 个回归测试覆盖六个官方 ID 的 schema、生成 JSON、单图 / 多图 multipart
-编辑及回包图像、用量、实际规格。支持矩阵与未接参数见
-[API 说明](../api/gpt-image-series.md)：透明背景、输出格式 / 压缩、mask、原生渐进
-预览、Responses 图像工具等仍未接；不能将基础生成 / 编辑支持理解为全 API 覆盖。
+编辑及回包图像、用量、实际规格。当时尚未接入透明背景、输出格式 / 压缩、mask、原生渐进
+预览和 Responses 图像工具。后续支持进度见 [GPT Image 实现说明](../architecture/gpt-image.md)。
 format / analyze（No issues found）通过，非截图测试 3210 通过、9 skip。
 无 UI 改动，无付费上游请求，第三方中转行为未经实测。
 

@@ -5,7 +5,7 @@
 > 一家供应商、一把 key、一个 host（`dashscope.aliyuncs.com`），六条 wire：
 > 3 种 chat + 图片同步/异步 + 视频异步。本文只写协议事实（本目录的规矩）；
 > 本项目怎么路由这六条 wire，见
-> [`../architecture/llm-three-layer.md`](../architecture/llm-three-layer.md)。
+> [三层架构](../architecture/llm-three-layer.md)与[媒体适配说明](../architecture/media-adapters.md#dashscope)。
 >
 > **来源与可信度**：整理自 `platform.qianwenai.com` 的 API reference
 > （2026-08 抓取）。该站曾被证实是二手镜像（它给 wan2.7 画的顶层 `messages`
@@ -97,7 +97,7 @@
   `max_tokens > budget_tokens` → `ThinkingDialect.anthropicBudget`。
 - usage：标准四桶（input/output/cache_creation/cache_read）——
   ④ 协议的三桶求和规则原样适用。
-- 平台扩展：`output_config`（`effort` + JSON Schema 结构化输出），本仓暂不消费。
+- 平台扩展：`output_config`（`effort` + JSON Schema 结构化输出）。
 - **模型是子集**：Qwen max/plus/flash 各代、turbo、coder（qwen3-coder-next/
   plus/flash）、VL（qwen3-vl-plus/flash、qwen-vl-max/plus）+ 三方 20+
   （deepseek-v4-pro、kimi-k2.7-code、glm-5.2、MiniMax-M2.5 等）。
@@ -118,7 +118,7 @@
   input/output_image_count/type`；wan 系 `image_count + token 数 + size`），
   原始值保留在 `dashscope_usage`；输出宽高映射为 `output_size`，供规格计费使用。
 
-### 4.1 逐模型参数档（Layer 3 建表依据）
+### 4.1 逐模型参数档
 
 | 模型 | 输入图 | 文本上限 | `n` | `size` | 特有 |
 | --- | --- | --- | --- | --- | --- |
@@ -133,8 +133,8 @@
 - **`size` 的推荐值**（文生图指南「设置输出图像分辨率」，2026-09-19 抓取）：
   `1K`=1024²、`2K`=2048²、`4K`=4096²（关键词无参考图时出方图，有参考图时跟随最后一张）。各比例的推荐像素：
   16:9 → 1696×960 / 2688×1536 / 4096×2304；4:3 → 1472×1104 / 2368×1728 /
-  4096×3072（竖版对调）。全部落在 16 的倍数上。本项目的尺寸选择器以此为 wan 的
-  预设；规则数值在 `lib/services/llm/image_size_rules.dart`。2026-10-11 文档明确：Pro 的 4K 仅限文生图；编辑及组图上限 2048²。
+  4096×3072（竖版对调）。这些推荐值是 16 的倍数，自定义尺寸无此要求。
+  2026-10-11 文档明确：Pro 的 4K 仅限文生图，编辑及组图上限 2048²。
 - 图片传入：公网 URL 或 `data:{mime};base64,{data}`。qwen 系收
   JPG/JPEG/PNG/BMP/TIFF/WEBP/GIF（GIF 取首帧）；wan 系收 JPEG/JPG/PNG/BMP/WEBP。
 - qwen 多图编辑时输出宽高比由**最后一张**输入图决定。
@@ -143,7 +143,6 @@
   `enable_thinking`（默认 true，仅 prompt_extend 开着才生效）——
   wan2.7 的参数表**没有** `negative_prompt`，发了会 400 或被静默忽略 ⚠。
 - 2026-10-11 文档：wan2.7 普通模式 `n` 默认 1，组图模式默认 12。
-  本项目仍明确发送 `n: 1`，固定每任务一图。
 
 ## 5. I2 — 图片·异步任务
 
@@ -168,7 +167,7 @@
   指代素材）+ `input.media[]`，media 项 =
   `{type: first_frame|last_frame|reference_image|reference_video|reference_audio|file|link, url}`
   （图片支持 URL/Base64；音视频使用 HTTP(S) 或临时 OSS URL，不发送 Base64）。
-  `prompt` 与 `media` 至少一个。仓库已接入前三种图片角色及音视频参考；file/link 尚待独立设计。
+  `prompt` 与 `media` 至少一个。
 - `parameters`：`resolution`（`480P|720P|1080P`，默认 1080P）、`ratio`
   （`adaptive|21:9|16:9|4:3|1:1|3:4|9:16`）、`duration`（2–30s，默认 5，`-1` 智能）、
   `audio`（默认 **true**，生成音频；**false 不影响价格**）、`prompt_extend`、
@@ -180,26 +179,20 @@
   单段 1–15 秒、视频合计 ≤15 秒、≤100 MB、边长 240–4096 px、比例 1:8–8:1、
   ≥16 fps；音频 WAV/MP3：单段 1–15 秒、音频合计 ≤15 秒、≤15 MB。
   输入视频总时长 + 固定输出时长 ≤30 秒；智能时长 -1 交由服务端决定。
-- 音视频使用[百炼临时文件上传](https://help.aliyun.com/zh/model-studio/get-temporary-file-url/)：
+- 音视频可使用[百炼临时文件上传](https://help.aliyun.com/zh/model-studio/get-temporary-file-url/)：
   同区域 `GET /api/v1/uploads?action=getPolicy&model=...`（Bearer API key），
   按 policy 对 `upload_host` 发 multipart POST（签名字段在前，file 最后；不携带 API key），
   返回 `oss://{upload_dir}/{filename}`。视频提交带 `X-DashScope-OssResourceResolve: enable`。
   官方临时存储免费、有效 48 小时，且绑定模型/账号，仅北京、新加坡支持。
-  MaaS 北京/新加坡保留配置的工作空间或套餐域名，其他官方区域本地拒绝；
-  不跨区域或跨套餐回退。Token Plan 的 `token-plan.cn-beijing.maas.aliyuncs.com`
-  本身不提供官方临时上传通道。渠道编辑器启用 Token Plan 后，需配置独立上传地址
-  （默认 `https://dashscope.aliyuncs.com/api/v1`）与普通百炼 API Key；上传 Key
-  仅用于 files 列举/上传/查询，生成/轮询继续使用套餐地址和套餐 Key。配置存于渠道 routes JSON
-  的 `mediaUpload`，不新增数据库迁移，不进入任务参数或请求日志。缺少配置时在上传前拒绝。
+  Token Plan 的 `token-plan.cn-beijing.maas.aliyuncs.com` 本身不提供官方临时上传通道。
   官方临时上传契约要求两把 Key 属于同一阿里云主账号和地域，上传绑定同一模型。
-  **2026-11-19 用户授权实测：该配置不能视为已跑通的套餐上传方案。** 指定本地 MP4
+  **2026-11-19 用户授权实测，普通 Key 临时上传 + 套餐 Key 生成失败。** 指定本地 MP4
   用普通 Key 获取 policy、OSS 上传均 HTTP 200；携带 OSS 解析头使用套餐 Key 提交
   `wan3.0-video` 编辑返回 HTTP 400 `BadRequest.ResourceNotExist`（底层素材 404），
   request_id `a4d63cfa-7499-4b72-882f-d30eeaddc790`，未返回 task_id。
   套餐域名 getPolicy 为 404；套餐 Key 调普通域名 getPolicy 为 401 InvalidApiKey；
   临时素材直接 HTTPS 读取为 403。此样本未核实两 Key 主账号归属，不能据此断言
   所有同账号组合均不支持；也不能将独立上传配置宣称为成功解决方案。
-  后续需验证可读取的 HTTPS 素材 URL，或经用户选择改用普通 API 生成；不得静默切换计费渠道。
   **同日后续端到端成功样本（用户授权；普通上传 Key + Token Plan 生成 Key）：**
   使用普通 Key 对 `https://dashscope.aliyuncs.com/api/v1/files` 发 multipart POST，
   字段 `files` 为指定 MP4、`purpose=file-extract`，HTTP 200 返回 file_id；
@@ -217,39 +210,18 @@
   `DELETE /api/v1/files/{file_id}` 删除；异步任务完成前不得删除输入文件。
   本样本签名 URL 有效期约 24 小时，不代表文件本身保存期。普通 Key 的 files 路径已验证，
   不代表套餐 Key 可调用 files，也不证明所有账号/地域组合均可用。
-  应用已将启用 Token Plan 的渠道切换至上述 files 流程；普通渠道仍用临时 OSS 上传。
-  上传前分页列举（100 条/页，上限 100 页），按文件大小和 MD5 匹配；MD5 同时接受官方示例
-  的十六进制及本账号实际返回的 Base64。匹配后按 file_id 重新查询并复核内容，刷新下载 URL；
-  已删除/内容变化的候选跳过，未命中才上传。查询失败不会盲目上传；上传响应和新文件内容也须校验。
-  按端点/凭据摘要在进程内串行查询与上传，避免同一作用域并发重复上传；不缓存或持久化签名 URL。
-  只读 GET 遇 429 至多重试两次，遵守不超过 30 秒的 Retry-After（更长则报错），等待可取消；
-  POST 不在上传助手内自动重试。不同进程/设备同时上传不提供原子去重保证。
-  保留远端文件供后续任务复用，不在提交成功时自动删除，避免破坏在途异步任务；渠道四语说明告知此保留行为。
-  files 官方只支持北京，套餐渠道配置官方新加坡上传域名时在文件准备前拒绝；自定义网关需自行提供 files 契约。
-  仅 media 中实际有 oss:// 地址时才添加 OSS 解析头，files 下载 URL 不添加该头。
-  App 实现另以硬性禁止 POST 的只读真实测试连续两次复用此视频成功，含一次 GET 429 后恢复，未新增生成任务。
-  套餐 Key 不得发送到按量付费上传域名。参见
+  files 官方仅支持北京。套餐 Key 不得发送到按量付费上传域名。参见
   [Token Plan 接入说明](https://help.aliyun.com/zh/model-studio/use-chat-client-or-development-tool/)。
-  自定义网关沿用其原生 API base，需要自行支持该接口。
-- 仓库在任何上传前验证全部素材并保存私有临时副本；有音视频时同批图片也上传，
-  纯图片保持 inline 路径。上传沿用 consent/proxy/cancellation，上传完成不代表付费提交；
-  仅最终 synthesis 发送触发 body-sent 回调。临时 URL/policy 不落盘，重试重新获取，
-  已接单任务恢复仅轮询，提交后清理本地临时副本。
 - 业务空间专属入口：`https://{WorkspaceId}.{region}.maas.aliyuncs.com/api/v1`；
-  原有 `dashscope.aliyuncs.com` 入口仍兼容。原生路径推导保留 host。
+  原有 `dashscope.aliyuncs.com` 入口仍兼容。
 - 回执与轮询同 I2（同一个 `GET /tasks/{task_id}`、同一套状态枚举）。
 - **成功结果是顶层扁平字段 `output.video_url`**（不是 choices 结构），
   另带 `orig_prompt`。失败时 `output.code`/`output.message`。
 - usage：`video_count`(=1) / `duration` / `input_video_duration` /
   `output_video_duration` / `fps` / `SR` / `ratio`，**无 token**。
-  `duration` 可为输入+输出之和；输出结算优先使用 `output_video_duration`，
-  仅旧回包缺该字段时回退 `duration`。输入单独透传，`SR` 归一为输出规格，避免重复计费。
-- 编辑/延长仍使用同一异步接口。应用内部 `videoTask=edit|extend` 不作为 wire 字段发送；
-  独立源视频占 `reference_video` 首位（视频1），也计入视频数量/时长预算，并走临时上传。
-  编辑/延长要求非空提示词，默认 `duration=-1`、`ratio=adaptive`；比例允许编辑并提示风险。
-  延长固定时长表示最终输出总时长，方向 `backward|forward|bidirectional` 通过提示词表达。
-  纯函数 `composeDashScopeIntentPrompt` 在缺少中英文意图词时幂等附加前缀，
-  UI 透明预览并可一键插入；不改写用户原文/历史，显式意图优先，附加后仍校验 20,000 码点。
+  `duration` 可为输入与输出之和。
+- 编辑和延长使用同一异步接口。源视频放在第一个 `reference_video`，占用视频数量和时长预算。
+  延长时固定时长表示最终输出总时长，延长方向通过提示词表达。
 - 轮询间隔与 task_id 有效期该页未写 ⚠ —— 类推图片的 5–10s / 24h。
 - **失败任务装在 HTTP 200 里**（`task_status: FAILED` + `output.code`），
   通用的错误信封检查抢不到它 —— 轮询方要自己实现状态机。图片异步同理。
@@ -270,15 +242,14 @@
 
 > **wan2.6 缺席说明**：用户侧预期有 wan2.6 图片模型，但抓取的同步/异步两页
 > 的 model 枚举都只列 `wan2.7-image(-pro)`。wan2.6 或在未抓取的独立页面、
-> 或已下线 ⚠ —— 实现前确认；分类规则按前缀写（`wan2.6-image` / `wan2.7-image`
-> 精确到 `-image`，不吞未来的 `-t2v`），到了就能接住。
+> 或已下线 ⚠，需单独确认。
 
 ## 8. 对接注意事项（文档明示的坑，实现 checklist）
 
 1. C1 用 `max_completion_tokens`，不发 `max_tokens`（已废弃）。
 2. C2 流式漏 `X-DashScope-SSE: enable` → 静默拿不到 SSE；
    `incremental_output` 决定增量还是累积，解析器先读它。
-3. C3 base 不带尾部 `/v1`；本仓自拼完整路径时是 `/apps/anthropic/v1/messages`。
+3. C3 base 不带尾部 `/v1`，完整路径是 `/apps/anthropic/v1/messages`。
 4. I1 与 I2 路径不同（`multimodal-generation` vs `image-generation`），
    不是「同路径 + header 切换」。
 5. `qwen-image-edit` 基础版：`n` 固定 1、无 `size` —— 与同家族其他成员
@@ -293,13 +264,7 @@
    qwen-image-3.0-pro / wan2.7-image-pro 省略尺寸时曾得到 2K 输出。
    2026-11-03 对照[当前千问图像编辑文档](https://platform.qianwenai.com/docs/api-reference/image-generation/qwen-image-editing)：
    Qwen 2.1 / 3.0 省略尺寸时由模型推荐；2.0 编辑默认随输入，多图以最后一张为准。
-   本仓现代 Qwen 的 `not_set` 现在省略 `size`，UI 显示「自动」，不预估固定计费档。
-   用户可显式选 1K / 2K 或具体像素；尺寸原样归一为 `宽*高`，不再强制 16 倍数，
-   因而可提交官方推荐的 `1080*1920`。保留面积与比例校验。
-   旧版 edit-plus/max、未知别名的计算默认和 Wan 的 `"1K"` 默认不变；基础版
-   `qwen-image-edit` 仍不发送 `size`。所有型号仍显式发送 `n: 1`。
-   Qwen 的 1K / 2K 控件计算具体像素，不向接口发送 `"1K"` 关键词。
-
+   明确尺寸可传 `1080*1920` 等具体像素。
 9. C2 的 `result_format` 默认是 `"text"`：不显式发 `"message"` 就只回一个
    裸字符串、没有 `choices`、没有 tool_calls、没有 finish_reason ——
    读 choices 的解析器会把它当"模型什么都没说"，不会报错。
@@ -307,20 +272,7 @@
     `multimodal-generation`），不靠请求内容。把图片发给文本端点不报错，
     图片被丢掉，模型当作没看见图来回答。
 
-## 9. 本仓实现状态（2026-08-26）
-
-六条 wire 全部实现：C1 `openai_chat_protocol` · C2 `dashscope_chat_protocol`
-· C3 `anthropic_chat_protocol`（base 由 vendor 推导）· I1
-`dashscope_images_protocol` · I2 `dashscope_images_async_protocol` · V1
-`dashscope_video_protocol`。两个 vendor id 分别以兼容面（`dashscope-api`）
-和原生面（`dashscope-native`）打头，chat 三面在两个通道上都能按模型点单。
-路由与分层见
-[`../architecture/llm-three-layer.md`](../architecture/llm-three-layer.md)。
-
-C1 与 C2 的流式面现在都声明工具（`streamingDeclaresTools`），共用
-`StreamingToolCallAccumulator`：带工具的请求不再静默降级成非流式，超时守卫因此
-按 chunk 重置而不必覆盖整轮生成。C2 那条尤其要注意 §8.2 的增量/累积二义 ——
-累积帧盲目追加会拼出 `view_imageview_image`，累积器按前缀判据合并。
+## 9. 实测范围
 
 **实测**（2026-08-29，用户账号）：视频任务面的**创建 → 轮询 → 取结果**
 跑通。异步任务的其余分支（失败态、取消）未走到。
@@ -329,76 +281,16 @@ C1 与 C2 的流式面现在都声明工具（`streamingDeclaresTools`），共�
 究竟按哪种方言到达）。
 
 
-## 10. Wan Pro / Qwen 3.0 audit — 2026-10-18 (v4.31.0)
+## 10. Wan Pro / Qwen 3.0 参考资料（2026-10-18）
 
 Official references:
 - [Wan 2.7 generation/editing](https://www.alibabacloud.com/help/en/model-studio/wan-image-generation-and-editing-api-reference)
 - [Qwen Image generation/editing](https://www.alibabacloud.com/help/en/model-studio/qwen-image-generation-and-editing-api-reference)
 
-Both requested IDs already resolve to the native DashScope image surface on
-Alibaba compatible and native channels. Qwen uses synchronous generation;
-Wan also offers asynchronous submit/poll. Workspace-specific regional hosts
-are supported by the existing path-based base conversion; use the endpoint
-and key supplied for your workspace. No new vendor or database migration.
+Qwen 支持同步生图，Wan 还支持异步提交和轮询。Qwen 3.0 另有 OpenAI 兼容的
+`/images/generations`，以 JSON 传参考图，与 multipart 编辑接口不同。
 
-Changes in this release:
-- Qwen 3.0 and 3.0 Pro get their own profile: prompt rewriting, direct/agent
-  enhancement, thinking and watermark. Agent mode is rejected for editing;
-  enhancement mode/thinking are omitted when rewriting is off. Older Qwen
-  generations retain their previous controls.
-- Wan Pro retains 4K text-to-image; reference-image edits reject 4K and
-  explicit sizes above 2048² before HTTP submission (sync and async). Wan's
-  thinking flag is sent only for text-to-image. Watermark is configurable.
-  The undocumented Wan prompt-rewrite control is removed; an old queued
-  unset value remains compatible, while an explicit on/off value requires
-  correcting the request rather than silently dropping it.
-- Qwen output_width/output_height now take precedence over requested size
-  in billing metadata. Raw provider usage remains namespaced.
-- Defaults remain one output per task and the app's existing 1K size policy.
-  Missing new controls in queued snapshots are accepted only at defaults.
-
-Coverage limits: this app uses the native endpoint, even though Qwen 3.0 now
-also documents OpenAI-compatible `/images/generations` (JSON references,
-not multipart edits). That optional wire is not added here. Seed and Qwen
-negative prompts are not exposed. Multi-output/image sets, Wan palettes and
-bounding-box editing require additional task/editor contracts and remain
-unimplemented. Reference byte/dimension limits are documented above; this
-change does not add full image preprocessing validation. Verification uses
-local tests and renders, not paid upstream calls.
-
-### 2026-11-19 · Wan 3.0 video Phase 1 复核
-
-按 `2026-11-wan3-video-audit` 的规范核查结论对齐 §6：互斥与尾帧依赖、
-10 张参考图、图像字节硬校验、21:9、水印及 MaaS host 识别均纳入本地回归。
-水印默认 `not_set` 省略字段，显式 on/off 发送布尔值；关闭音频不降低价格。
-本轮仅做本地测试及渲染，未调用付费上游。智能时长 -1、seed、prompt 策略、
-固定首帧比例行为及音视频/file/link 素材仍属于 Phase 2/3，未宣称已支持；
-尤其音视频 Base64 与请求体限制尚待实测。
-
-
-### 2026-11-19 · Wan 3.0 video Phase 2 复核
-
-依据：[官方 API 参考](https://help.aliyun.com/zh/model-studio/wan3-video-generation-api-reference)。
-新增本地 20,000 Unicode 码点上限（超长拒绝而非上游截断），首帧/参考图存在时
-允许空提示词；素材合法性仍独立校验。时长控件支持 -1 智能时长并保留默认 5 秒。
-seed 留空省略，显式 -1 或 0–2147483647 以整数下发；相同 seed 不保证结果完全一致。
-历史排队快照允许缺少默认 seed，不放行显式值篡改。仅本地验证，无付费上游调用。
-WAN-09 未做真实首帧+固定 ratio 实测，继续保留 adaptive 默认与可编辑比例，
-不启用 frameRatioAdaptive 强制锁定。Phase 3 音视频/file/link 输入仍未接入。
-
-
-### 2026-11-19 · Wan 3.0 video Phase 3 音视频复核
-
-依据[官方视频规范](https://help.aliyun.com/zh/model-studio/wan3-video-generation-api-reference)
-与[临时上传规范](https://help.aliyun.com/zh/model-studio/get-temporary-file-url/)接入音视频参考。
-文档只为音视频规定 URL，因此没有尝试 Base64 或真实付费探针。
-本地模拟覆盖上传、取消、错误、凭证隔离、素材限额及旧任务兼容；不代表真实区域账号联调通过。
-文件容器探测复用本地 MP4/MOV（H.264/H.265）及 WAV/MP3 解析器，无法可靠读取元数据时拒绝。
-仍欠 WAN-09 的真实首帧比例验证、区域账号的上传联调及独立 file/link 工作台设计。
-
-### 2026-11-19 · 跨模型视频编辑/延长复核
-
-- 本地 Mock 验证 sourceVideo 首位、上传/图片计数隔离、三方向前缀、历史快照兼容与
-  输入 5s + 输出 7.5s 的独立结算。没有发起真实付费请求。
-- 仍需另行授权实测：延长结果是否拼接原片及短时长边界、英文方向路由、智能时长
-  usage 字段、非 adaptive 比例（WAN-09）、MOV PCM/ALAC 音轨。file/link 仍为独立后续迭代。
+2026-11-19 Wan 3.0 视频参数、素材和上传限制见 §6，依据
+[官方视频规范](https://help.aliyun.com/zh/model-studio/wan3-video-generation-api-reference)
+与[临时上传规范](https://help.aliyun.com/zh/model-studio/get-temporary-file-url/)。
+相同 seed 不保证生成结果完全一致。

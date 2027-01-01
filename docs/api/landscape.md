@@ -126,7 +126,7 @@ POST /v1beta/models/{model}:streamGenerateContent?alt=sse
 }
 ```
 
-### 4.1 ③ 族有两套 surface（截至 2026-08）
+### 4.1 ③ 族有两套 surface
 
 Google 上线了 **Interactions API**，与经典 `generateContent` 并存：
 
@@ -135,9 +135,9 @@ Google 上线了 **Interactions API**，与经典 `generateContent` 并存：
 | 端点 | `/v1beta/models/{m}:generateContent` | `POST /v1beta/interactions` |
 | 输入 | `contents[]`（Content + Part） | `input` |
 | 输出 | `candidates[0].content.parts[]` | `steps[].content[]` |
-| 多轮 | 客户端回传完整历史 | `previous_interaction_id`，**服务端存状态** |
-| 结构化输出 | `generationConfig.responseMimeType/Schema` | 顶层 `response_format[]` |
-| 流式 | `:streamGenerateContent` | 同端点 + `stream=true` |
+| 多轮 | 客户端回传完整历史 | `store: false` 全量回放，或 `store: true` 配合 `previous_interaction_id` |
+| 结构化输出 | `generationConfig.responseMimeType/Schema` | 顶层 `response_format` 对象或数组 |
+| 流式 | `:streamGenerateContent` | 同端点 + `?alt=sse` 和请求体 `"stream": true` |
 | 思考 | 见下 | `generation_config.thinking_level` / `thinking_summaries` |
 
 官方定位：*"The Interactions API is now generally available. We recommend using
@@ -145,10 +145,8 @@ this API for access to all the latest features and models."* 但同时明确
 **经典 surface 不弃用**：*"While `generateContent` remains fully supported, we
 recommend the Interactions API for all new development."*
 
-**这与 ② Responses 对 ① Chat Completions 的关系高度同构**：同一厂商的第二套
-接口、结构不兼容、有服务端状态、官方推荐新项目使用、旧的继续支持。按
-[`README.md`](README.md) 的分类法，它够格算独立的一族 —— 但本目录暂不拆分，
-因为本项目尚未接入，且拆分会让每张对照表多一列空格。**接入时再拆。**
+对照表沿用 ③ 表示经典 `generateContent`。[Interactions 专篇](gemini-interactions.md)
+单独说明另一套请求结构、流式事件、无状态回放和服务端会话。
 
 #### 一个实践后果：Gemini 3+ 的思考文档只讲 Interactions
 

@@ -1,25 +1,17 @@
 # Documentation
 
-Four kinds of document live here, and the difference between them is the whole
-filing system:
-
-| Directory | What it is | Rots when |
-|---|---|---|
-| [`architecture/`](architecture/) | How a subsystem works **today** — invariants, accepted limits, rejected alternatives. Maintained alongside the code. | The code changes and the note doesn't. Read it before changing that subsystem. |
-| [`api/`](api/) | **Protocol facts** about other people's APIs. "What the industry looks like", never "what this project chose". No `lib/` paths, on purpose. | A vendor changes their wire format. |
-| [`ai-agent-playbook/`](ai-agent-playbook/) | A reusable spec for building a multi-provider AI layer and an agent runtime, distilled from another project. Written to be dropped into a new repo as a standard. | Rarely — it is about mechanisms, not versions. |
-| [`plans/`](plans/) | One-shot construction specs. Deleted once executed; what survives goes into the ledger. | Immediately after landing — that is why they get retired. |
-
-Anything that is a dated snapshot of the code (an audit with `file:line`
-references, a phase-completion note, a conformance table) does not get a home
-here. It goes stale within one refactor and is more misleading than absent —
-request a fresh code review or security review instead.
-
----
-
 Start with the [English README](../README.md) or [中文 README](../README_CN.md)
-for features and setup, and [TESTING.md](../TESTING.md) for verification commands
+for features and setup. See [TESTING.md](../TESTING.md) for verification commands
 and database/widget test helpers.
+
+| Directory | Contents | Maintenance |
+|---|---|---|
+| [Architecture](architecture/) | Current application behavior, invariants and trade-offs | Update alongside implementation changes. |
+| [API reference](api/README.md) | Vendor protocols and compatibility | Recheck against upstream specifications when the wire format changes. |
+| [AI agent playbook](ai-agent-playbook/README.md) | Reusable provider and agent guidance | Sync from the source skills described below. |
+| [Plans and ledger](plans/README.md) | Work in progress, outstanding verification and historical decisions | Record outcomes in the ledger and retire completed plans. |
+| [Testing and validation](testing/README.md) | Platform acceptance, accessibility and release evidence | Check the build and environment before applying a result to a later version. |
+| [Release notes](release_notes/) | Selected historical releases | Use [GitHub Releases](https://github.com/Joycai/Joycai-Image-Ai-Toolkits/releases) for the published release history. |
 
 ## Architecture notes
 
@@ -29,8 +21,17 @@ Required reading before touching the subsystem each one covers.
   protocol / vendor / model layering under `lib/services/llm/`, the single
   dispatcher routing table, the greppable hard-coding red-flag list, and the
   old→new path map for reading pre-refactor documents.
+* **[Media adapters](architecture/media-adapters.md)** — MiniMax, DashScope
+  and Ark routing, validation and transport decisions.
+* **[Gemini images](architecture/gemini-images.md)** — Nano Banana model
+  profiles and Vertex integration.
+* **[GPT Image](architecture/gpt-image.md)** — application support, streaming
+  previews, Batch submission and recovery.
+* **[Workflow cancellation and recovery](architecture/workflow-recovery.md)** —
+  cancellation markers, persisted checkpoints and confirmation before resuming
+  queued workflows after restart.
 * **[Local MCP media generation](architecture/mcp-image-server.md)** — desktop connection,
-  agent tools, reference/edit generation, replay protection and result persistence.
+  image and video tools, reference inputs, replay protection and result persistence.
 * **[Windows Store build](architecture/windows-store-build.md)** — isolated MSIX
   preparation, Partner Center identity inputs, package guards and provenance.
   [Storage/security validation](testing/windows-store-storage-security.md) records
@@ -49,6 +50,7 @@ Required reading before touching the subsystem each one covers.
   [MAS-04 signed native acceptance](testing/mas04-native-acceptance.md) records isolated consent, restart and MCP checks and their limits.
   [Content safety (MAS-05)](architecture/content-safety.md) records Gemini thresholds, warning-gated editing and reporting limits.
   [Credential protection (MAS-06 / WIN-03)](architecture/credential-protection.md) defines Keychain/DPAPI encryption, migration, failure recovery and signing requirements.
+  [MAS-06 verification](testing/mas06-credential-protection.md) records the credential tests and their limits.
 * **[Media usage and cost accounting](architecture/media-accounting.md)** — shared
   ordinary/Batch arithmetic, modality prices, submitted video pricing snapshots,
   incomplete evidence, atomic settlement and durable recovery.
@@ -74,19 +76,20 @@ Required reading before touching the subsystem each one covers.
 
 ## API reference
 
-[`api/README.md`](api/README.md) is the index: four protocol families, the
-three orthogonal axes (family / deployment / compatibility layer), and a file
-per topic — [tools](api/tools.md), [streaming](api/streaming.md),
-[reasoning](api/reasoning.md), [usage](api/usage.md),
-[structured output](api/structured.md), [Responses](api/responses.md) — plus
-one per vendor whose wire is its own ([Qianwen/DashScope](api/qianwen-bailian.md),
-[MiniMax](api/minimax.md), [Volcengine Ark / Seedream](api/volcengine-ark.md),
-[Veo](api/veo.md), [Gemini](api/gemini-api.md),
-[Google Cloud (Vertex AI)](api/google-cloud-vertex.md),
-[Gemini images](api/google-api-standard.md),
-[Nano Banana 2.1](api/nano-banana-2.1.md),
-[Nano Banana 3](api/nano-banana-3.md),
-[GPT Image 2 / 2.5](api/gpt-image-series.md)).
+The [API index](api/README.md) covers four protocol families and the
+[protocol landscape](api/landscape.md) across deployments and compatibility layers.
+
+* **Shared topics** — [tools](api/tools.md), [streaming](api/streaming.md),
+  [reasoning](api/reasoning.md), [usage](api/usage.md) and
+  [structured output](api/structured.md).
+* **OpenAI** — [Responses](api/responses.md) and
+  [GPT Image 2 / 2.5 / 2.6](api/gpt-image-series.md).
+* **Google** — [Gemini](api/gemini-api.md), [Interactions](api/gemini-interactions.md),
+  [Vertex AI](api/google-cloud-vertex.md), [Gemini images](api/google-api-standard.md),
+  [Nano Banana 2.1](api/nano-banana-2.1.md), [Nano Banana 3](api/nano-banana-3.md)
+  and [Veo](api/veo.md).
+* **Other providers** — [Qianwen/DashScope](api/qianwen-bailian.md),
+  [MiniMax](api/minimax.md) and [Volcengine Ark / Seedream](api/volcengine-ark.md).
 
 ## AI agent playbook
 
@@ -115,7 +118,8 @@ come back with the next sync.
 conclusions now live, and **what is still owed**, grouped by round: the
 checks that need a real API key (each with its pass/fail criterion), the
 deliberate departures from each design brief, and what the security round
-chose not to encrypt and why.
+chose not to encrypt and why. The [animation ledger](../plans/README.md)
+tracks animation decisions and outstanding checks separately.
 
 ## Codex project setup
 
@@ -132,6 +136,19 @@ The external playbook source skills listed above are needed only for a requested
 re-sync; the checked-in playbook remains readable without installing them.
 
 ## Tooling
+
+Run `python3 build_script/check_docs.py` from the repository root after staging
+new documents. CI checks tracked Markdown inline links and heading fragments,
+index coverage, release and SDK metadata, and the task names in both READMEs.
+It also checks explicit Dart paths in root guides, architecture notes, this
+index and the screenshot guide. Historical records may refer to retired files.
+The check runs offline. Verify vendor claims and external links separately.
+
+* **[Testing and validation index](testing/README.md)** — platform acceptance,
+  [custom controls](custom-controls-accessibility-audit.md),
+  [gallery keyboard navigation](gallery-keyboard-validation.md),
+  [browser keyboard navigation](browser-keyboard-validation.md) and
+  [macOS menus](macos-menu-validation.md).
 
 * **[Windows accessibility validation](windows-accessibility-validation.md)** —
   production-runner probe, semantics regression evidence and outstanding native
@@ -169,6 +186,7 @@ re-sync; the checked-in playbook remains readable without installing them.
 
 ## Release notes
 
-[`release_notes/`](release_notes/) contains historical notes for v1.1.0–v2.3.0
-and a v4.30.0 note. See the full release history on
-[GitHub Releases](https://github.com/Joycai/Joycai-Image-Ai-Toolkits/releases).
+[GitHub Releases](https://github.com/Joycai/Joycai-Image-Ai-Toolkits/releases)
+is the canonical history of published releases. The [local archive](release_notes/)
+contains selected notes from v1.1.0 through v2.3.0 and
+[v4.30.0](release_notes/RELEASE_NOTES_v4.30.0.md).

@@ -4,7 +4,7 @@
 > 2 种 chat（①/④ 兼容面）+ 1 个私有图像面（同步）+ 1 个私有视频任务面
 > （v2，含管理端点）。
 > 本文只写协议事实（本目录的规矩）；本项目怎么路由，见
-> [`../architecture/llm-three-layer.md`](../architecture/llm-three-layer.md)。
+> [三层架构](../architecture/llm-three-layer.md)与[媒体适配说明](../architecture/media-adapters.md#minimax)。
 > ①/④ 两面的兼容层砍削样本已收录于 [`landscape.md`](landscape.md) §7
 > （第二、四样本），本文不重复；两条 chat 面只补最新差异，图像面（§3）与视频面
 > （§4）写全貌。
@@ -145,12 +145,11 @@
 | `MiniMax-H3-Max` | `480P` / `768P` | 5–15 |
 
 `model`、`content`、`resolution`、`duration` 必填。所有场景必须有一个**非空**
-text 项，最多 7000 Unicode 字符。客户端默认 768P / 5 秒；明确给出的无效值拒绝，
-不能把 480P 悄悄改成 768P。
+text 项，最多 7000 Unicode 字符。
 
 `ratio`：`adaptive` / `21:9` / `16:9` / `4:3` / `1:1` / `3:4` / `9:16`。
-纯文本必须指定固定比例（客户端默认 16:9）；首尾帧模式恒为 adaptive；参考模式
-可选自适应，**Lite 参考模式必须固定比例**（客户端默认 16:9）。API 的 content
+纯文本必须指定固定比例，首尾帧模式恒为 adaptive。参考模式可选自适应，
+**Lite 参考模式必须固定比例**。API 的 content
 组合说明与指南均允许单独尾帧；同页 role 字段仍写“成对”，存在文档内部不一致，
 此处按明确列举的输入组合支持单独尾帧，尚未付费实测。
 
@@ -168,12 +167,11 @@ text 项，最多 7000 Unicode 字符。客户端默认 768P / 5 秒；明确给
 0.4–2.5。视频/音频每段 2–15 秒，分别累计 ≤15 秒；视频帧率 23.976–60。
 图片 JPG/JPEG/PNG/WEBP/HEIC/HEIF；视频 MP4/MOV、H.264/H.265（内嵌音频 AAC/MP3）；
 音频 WAV/MP3。请求体最终 JSON ≤64 MB，Base64 膨胀也计入；官方支持公网 URL、
-`mm_file://` 与 data URI。本项目工作台使用本地文件，发送前检查文件规格及最终
-UTF-8 JSON 大小，超限拒绝，不自动上传到外部存储或丢弃素材。
+`mm_file://` 与 data URI。
 
 Max 可选 `extra.prompt_expansion_mode`：`disabled` / `balanced` / `quality`，
 默认 `balanced`，不是 `balance`。其他可选项：`callback_url`（3 秒 challenge 回显）、
-`aigc_watermark`（默认 false）；当前工作台不提供这两个选项。
+`aigc_watermark`（默认 false）。
 
 成功响应：`{"task_id":"424010985738629"}`。
 
@@ -199,7 +197,7 @@ task: {
 - **结果是直链** `task.content.url` —— v1 时代「file_id → files/retrieve
   换 URL」的二段式已废除。链接有时效（未给具体时长），及时下载转存。
 - **任务记录仅保留 7 天**（单查与列表都受限）。
-- 指南示例建议 10 秒轮询；项目沿用有截止时间的共享退避循环（7–20 秒）。
+- 指南示例建议 10 秒轮询。
 
 ### 4.3 列表：`GET /v2/query/video_generation`
 
@@ -245,12 +243,7 @@ thinking 默认值、错误信封和参数细节。
 与 `/v2/video_generation` 上，那两条 wire 在 OpenAI/Anthropic 的模型对象里
 没有对应词汇。
 
-结论：**任何"拉取模型列表"的流程都必须补齐这些媒体 id**。不带的话，接了
-图像面和视频面的客户端在 UI 上仍然是一家纯 chat 供应商——按钮能按、请求
-成功、列表返回、就是没有那两条 wire 的模型，而且不会有任何报错说明原因。
-
-`/v2` 上没有 `models`：把渠道地址填成视频文档里的 `…/v2`，模型列表和 chat
-一起 404，图像和视频却正常——因为那两条自己推导 base。
+`/v2` 上没有 `models`，也不提供 chat 接口。
 
 ## 6. 对接注意事项（实现 checklist）
 
@@ -280,29 +273,7 @@ thinking 默认值、错误信封和参数细节。
 12. 模型列表端点只枚举 chat（§5.1）——图像和视频的模型必须由客户端自带
     目录补进去，否则用户只能背 id 手输。
 
-## 7. 本项目的接法
-
-| wire | 实现 | 备注 |
-| --- | --- | --- |
-| C1 | 通用 ① 协议 + `Vendors.minimax` | 无专属代码 |
-| C2 | 通用 ④ 协议 + `Vendors.minimaxAnthropic` | `ThinkingDialect.adaptive` |
-| I1 | `MiniMaxImagesProtocol` | `WireProtocol.minimaxImages` |
-| V1 | `MiniMaxVideoProtocol` | `WireProtocol.minimaxVideo` |
-| 列表（§5.1） | 通用 ①/④ 发现协议 + `VendorProfile.unlistedModels` | 实测面 + 自带目录合并 |
-
-两个 vendor id **都**声明 I1 和 V1：chat 走哪一面是渠道的选择，图像和视频
-端点是哪个则不是。base 推导在 `minimax_payload.dart`（`minimaxOpenAIBase` /
-`minimaxAnthropicBase` / `minimaxV2Base`，幂等、只看路径），四条 wire 全部
-经过它——包括 chat 面自己（`protocolBases`），所以渠道存哪一面都能打全。
-
-§5.1 的六个媒体模型由 `VendorProfile.unlistedModels` 声明，`mergeUnlistedModels`
-追加在实测列表**之后**并按 id 去重（大小写不敏感——转发站可能给小写）。
-追加而非替换：Midjourney 那种"根本没有列表端点"的才用内置目录整体顶替。
-
-取消（§4.4）接在 `CancellableJobProtocol` 上，是全项目唯一实现：先查状态、
-**只对 `queued` 发 DELETE**。`succeeded`/`failed` 上的 DELETE 是「删记录」，
-对一个刚跑完的任务发出去就是把用户付过钱的视频删了——而任务完全可能在最后
-一次轮询和这次调用之间跑完。
+## 7. 云端视频实测与限制
 
 **实测**（2026-08-29，用户账号，`api.minimaxi.com`）：V1 视频面的
 **创建 → 轮询 → 取结果**整条链路跑通（`MiniMax-H3`，**首帧 + 尾帧**模式）。
@@ -318,28 +289,17 @@ thinking 默认值、错误信封和参数细节。
    `content[]` 里放两个媒体项。
 3. 媒体项旁边那个**必须存在**的 text 项（纯图生视频也要给）。
 4. `ratio: adaptive` 在带媒体时不被替换的那条分支。
-5. `resolution: 2K` 被接受并正常出片。它实际出多少像素没记录，
-   但这不是个缺口：本项目的选项直接用 MiniMax 自己的档位拼写，
-   UI 不承诺尺寸，所以像素数不是承重的事实。
-6. `/v2` base 从渠道存的地址推导正确；`resolution` / `duration` 两个必填项
-   的客户端缺省值（§6.3）被上游接受；轮询响应到本项目 Veo 形状信封的映射；
-   结果直链可下载。
+5. `resolution: 2K` 被接受，结果直链可下载。未记录输出的实际像素数。
 
-这条 wire 从此不再是纸面接法。
+**这次未覆盖**：
 
-**仍未实测**：
-
-- **纯文生视频的 `ratio` 替换**（`adaptive` → `16:9`，§4.1）。上面跑的是带
-  媒体的分支，走的正好是它的反面。
-- **首尾帧与参考素材并存时的互斥裁剪**（`partitionMiniMaxVideoMedia`，
-  本项目让帧胜出）。这次只给了帧，没有同时给参考素材。
+- 纯文生视频的固定比例、首尾帧与参考素材混用。
 - `reference_image` 这个 role 本身。
 - **§4.4 的取消（DELETE）**。要在 `queued` 窗口内点中才走得到，且只对 `queued`
   有效（§6.6）。
-- `768P` 档（本项目对不认识的值的回退值）。上面确认的是 `2K`。
-- `mm_file://` 引用形式（本项目目前只发公网 URL 与 data URI）。
-- **I1 图像面整条**，包括 `subject_reference` 能否给多于 1 张（文档只说
-  `type: character`，没给数量上限，本项目按 1 张接）。
+- `768P` 档和 `mm_file://` 引用。
+- I1 图像面，包括 `subject_reference` 能否给多于 1 张（文档只说
+  `type: character`，没给数量上限）。
 
 ## 8. V2 — 本地自托管视频面（SGLang H3-Base API）
 
@@ -352,7 +312,7 @@ MiniMax H3 的开源权重（H3-Base，只放出 FL2VA 与 Ref2VA 两个 checkpo
 API。**与 §4 的云端 V1 面不是同一条 wire**：路径形状是 Sora 式的
 `/v1/videos`，但请求体和状态词表都是它自己的。LM Studio / Ollama 这类文本
 LLM 运行时跑不了它——官方本地路线只有 SGLang 和 ComfyUI（后者是 workflow
-不是 REST，本项目不接）。
+不是 REST）。
 
 许可注意：开源权重的社区许可证**排除美国/欧盟/英国/韩国**的本地部署。
 
@@ -389,7 +349,7 @@ cookbook 的 t2va 样例（逐字）：
 ```
 
 - `model` 是 **HuggingFace 仓库路径**（`MiniMaxAI/MiniMax-H3`），不是云端的
-  `MiniMax-H3`——正好让 Layer 3 靠 id 区分两种部署。
+  `MiniMax-H3`。
 - `task`：`t2va` / `fl2va`（首尾帧）/ `ref2va`（参考素材，V2V 也走它，
   没有独立的 v2v 值）。
 - `conditions[]` 项：`{type, uri, role, frame_index?}`。首尾帧
@@ -411,49 +371,5 @@ cookbook 的 t2va 样例（逐字）：
 没给全，poll 按"非终态即继续"处理）。注意 `completed` ≠ §4 的
 `succeeded`：认错词表的轮询器不报错，永远显示"处理中"。
 
-### 8.4 本项目的接法
-
-| 部件 | 实现 |
-| --- | --- |
-| 协议 | `MiniMaxH3BaseVideoProtocol` + `minimax_h3_base_payload.dart`（`WireProtocol.minimaxH3BaseVideo`） |
-| vendor | `Vendors.minimaxH3Base`（family ①、`keyOptional`、`videoProtocol` 声明、`unlistedModels` 自带目录） |
-| Layer 3 | `minimaxai/minimax-h3` 前缀 → `openaiVideo` family；能力表 `_minimaxH3Base`（无 resolution 档、4–15 s） |
-| 预设 | 本地组 `minimax-h3-base`，默认 `http://127.0.0.1:30010/v1` |
-
-三条实现注记：
-
-1. **帧/参考互斥裁剪与云端同规则**（帧胜出、丢弃参考并 WARN）：放出的
-   checkpoint 每进程只服务一个 task 变体，混合形态 cookbook 没有文档化的
-   请求形状。
-2. 附件转 `file://` 用 `Uri.file`（Windows 盘符路径 → `file:///D:/…`）；
-   只有 bytes 的附件（工作台压缩路径）先落到系统临时目录再引用。远端服务器
-   会以自己的 file-not-found 报错——这是诚实的失败，不发明未文档化的
-   base64 拼写。
-3. `checkOperation` 的 `video_` 前缀规则可能把 H3 任务 id 抢进 ① 的
-   `/v1/videos` 轮询器——两者打的是同一个 GET，所以 ① 轮询器的成功词表
-   加了 `completed`（OpenAI 官方 Sora 本来也说这个词）。
-
-**仍未实测（整条 wire）**，其中最值得第一时间核对的：任务 id 的真实形状
-（是否 `video_` 前缀）、进行中状态的拼写、`GET /v1/models` 在 H3-Base
-serve 变体上是否存在（不存在时"拉取模型"报错，自带目录只在列表成功时
-合并——用户仍可手输 id）、`seed` 缺省时是否被接受（本项目不发）。
-
-
-### 2026-10-27 H3 实现补充
-
-四个云端型号各自有注册的能力 profile；dispatcher 在解析原生视频面时保留
-它们的差异，别名可选对应 profile。两种 MiniMax chat 接入面的发现目录均补齐
-四个云端视频 id，不把它们加入 SGLang 本地目录。
-
-视频/音频引用以 `GenerationMediaRole.referenceVideo/referenceAudio` 持久化，
-兼容读取 `referenceVideoPaths/referenceAudioPaths`，执行时不经过图片压缩。
-实际发出的图片数单独计数，音视频不计成参考图。帧/参考冲突直接拒绝，旧的
-“帧优先、丢弃参考图”逻辑不再适用于云端协议。
-
-本地检查器解析 MP4/MOV sample tables、WAV 和 MP3 帧，不依赖 ffmpeg 安装。
-HEIC/HEIF 通过 Flutter 引擎读取主图尺寸，不能解码的主机明确拒绝而非猜测。
-文件格式、大小、尺寸、比例、时长、帧率、数量及最终请求体均在 POST 前检查；
-这是元数据与格式检查，并不代替服务端完整解码、内容审核。远程 URL/mm_file
-选择器、Context-IR、regeneration 不在本轮工作台范围内。
-
-测试使用本地 HTTP 服务捕获提交及合成真实 MP4/WAV/MP3 文件；没有调用付费 API。
+**未实测**。仍需核对任务 ID 是否带 `video_` 前缀、进行中状态的拼写、
+H3-Base 服务是否提供 `GET /v1/models`，以及能否省略 `seed`。
