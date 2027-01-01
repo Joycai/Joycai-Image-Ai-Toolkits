@@ -20,7 +20,7 @@
 - HTML 原型只使用内置素材。Flutter 实现走模型逐项编辑，使用图片内容验证透明度与画布比例。
   Vertex global `generateContent` 合成图冒烟通过；其他线路和真实素材的对齐质量未验证，见 [NB3 API](../api/nano-banana-3.md#cutout-segmentation-and-layer-workspace)。
 
-下文 §2–§8 保留初稿范围；抠图、分割和拆图层的入口和交互以上方独立工作屏为准。
+下文 §2–§8 保留初稿范围及后续实现说明；抠图、分割和拆图层的入口和交互以上方独立工作屏为准。
 
 依据 `joycai-ui-design` skill 与 `docs/architecture/ui-design-workflow.md`。视觉权威是仓库维护的
 design-tokens 规范与真实 Flutter 渲染（`docs/plans/2026-12-nb3-baseline/`），**无**历史 Claude Design
@@ -32,7 +32,7 @@ design-tokens 规范与真实 Flutter 渲染（`docs/plans/2026-12-nb3-baseline/
 
 ## 0. 基线与先例
 
-基线渲染（已保存在 `docs/plans/2026-12-nb3-baseline/`，本轮未改 UI，故仍代表现状）：
+基线渲染（已保存在 `docs/plans/2026-12-nb3-baseline/`，供回顾设计时的界面）：
 
 - `generation_1440_light_zh.png` / `generation_1440_dark_zh.png` — 图像参数面板画廊。
   **关键先例**：`doubao-seedream-5-0-pro` 卡已有「任务」分段控件（生成 / 拆图层 / 透明编辑），
@@ -109,11 +109,11 @@ NB3 图像卡顶部加「任务」选择，六个值：`生成`（默认，现�
 - 触控目标 ≥ 现有标准；窄宽单列堆叠、主提交保持可达（沿用 workbench 滚动列/drawer/sheet）。
 - 四语（en/zh/zh_Hant/ja）：任务名、提示、caption、结果按钮、错误文案；检查长标签（ja/zh_Hant）不溢出。
 
-## 5. 服务端会话开关（P2 预览，仅设计）
+## 5. 服务端会话开关（P2 已合并）
 
-Interactions 线路的模型编辑器「行为与扩展」卡加「服务端会话」`AppSwitch`，默认**关**，仅
-`geminiInteractions`/`geminiInteractionsImage` 线路可见。hint 说明：开启后历史由服务端保存
-（`store:true` + `previous_interaction_id`），关闭则应用自存历史（现状 `store:false`）。属 P2，本轮不实现。
+[Gemini Interactions P2](2026-12-gemini-interactions.md) 已随 PR #439 合并。开关默认关闭。
+聊天线路在「行为与扩展」卡内显示开关，图片线路固定为 Interactions 时单独成卡。
+开启后的续接与历史回放规则见[三层架构](../architecture/llm-three-layer.md)。
 
 ## 6. 验收标准（实现轮用）
 

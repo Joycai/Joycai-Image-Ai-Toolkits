@@ -1,9 +1,12 @@
 # 节点式生成工作流（Workflow Canvas）设计方案
 
+> 本稿归档于 Phase 1 和 1.5 交付后（PR #452）。第 7 节的 Phase 2、3 是后续设想。
+> 当前取消与重启行为见[工作流恢复说明](../../architecture/workflow-recovery.md)。
+
 - **状态**：Phase 1 与 Phase 1.5 已完成（新增 `ImageProcessNode`、`ImageMuxNode`、批处理变量列表、`cosplaySynthesisAndProcess` 模板与 UI 细节优化；通过 `dart format` / `flutter analyze` / `flutter test -x screenshots` 及 390/834/1024/1440 浅深色、暂停审核态、图像处理与批处理面板截图复核）
 - **分支**：`codex/workflow-canvas-design`（基于 `main@9752da9`）
-- **交互原型**：[workflow-canvas-prototype.html](prototypes/workflow-canvas-prototype.html)（单文件离线可运行，支持节点拖拽、连线、模板切换、流式提示词审核暂停、分支并行/失败重试、缓存复用、明暗/多主题色/减少视觉效果与响应式三档预览）
-- **视觉依据**：本方案与原型严格依据仓库维护的 [design-tokens.md](../architecture/design-tokens.md)、`lib/core/app_theme.dart`、`lib/core/constants.dart`、`lib/core/app_semantic_colors.dart`、`lib/core/design_tokens.dart` 与 `lib/widgets/glass/app_glass.dart` 重建；历史 Claude Design 原帧不可用，未宣称与其逐帧对照。
+- **交互原型**：[workflow-canvas-prototype.html](../prototypes/workflow-canvas-prototype.html)（单文件离线可运行，支持节点拖拽、连线、模板切换、流式提示词审核暂停、分支并行/失败重试、缓存复用、明暗/多主题色/减少视觉效果与响应式三档预览）
+- **视觉依据**：本方案与原型严格依据仓库维护的 [design-tokens.md](../../architecture/design-tokens.md)、`lib/core/app_theme.dart`、`lib/core/constants.dart`、`lib/core/app_semantic_colors.dart`、`lib/core/design_tokens.dart` 与 `lib/widgets/glass/app_glass.dart` 重建；历史 Claude Design 原帧不可用，未宣称与其逐帧对照。
 
 ---
 

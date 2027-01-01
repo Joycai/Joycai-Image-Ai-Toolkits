@@ -195,7 +195,7 @@ locales use the shared label/option mapper, with no model branches in the UI.
 The same typed choice survives drafts and queued snapshots and is encoded on
 JSON generation and multipart edits. The former `openaiImage2` fallback snapshot
 is compatible only with unchanged existing values and default new complexity.
-See `docs/api/gpt-image-series.md` for source evidence, compatibility assumptions
+See [GPT Image integration](gpt-image.md) for source evidence, compatibility assumptions
 and the separate GIF/SVG/Batch limitations.
 
 ### Wan 3.0 video contract (2026-11-19)

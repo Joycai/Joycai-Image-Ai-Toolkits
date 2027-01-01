@@ -3,7 +3,7 @@
 > 一家供应商、一把 key、一个 host（`ark.cn-beijing.volces.com`），本文只写
 > **图片生成面**（Seedream 4.0 / 4.5 / 5.0 lite / 5.0 pro）的协议事实。
 > 本项目怎么路由，见
-> [`../architecture/llm-three-layer.md`](../architecture/llm-three-layer.md)。
+> [三层架构](../architecture/llm-three-layer.md)与[媒体适配说明](../architecture/media-adapters.md#seedream)。
 >
 > **来源**：火山方舟控制台文档，2026-09-18 抓取（页面标注最近更新
 > 2026-09-09）：《图片生成教程》`docs/ark/seedream-4-0-5-0`、
@@ -12,7 +12,7 @@
 
 ## 0. 总览
 
-### Seedream 5.0 Pro support audit — 2026-10-18
+### Seedream 5.0 Pro endpoints — 2026-10-18
 
 Rechecked against the official [Volcengine image API](https://docs.volcengine.com/docs/ark/image-generation-api?lang=en),
 [BytePlus image API](https://docs.byteplus.com/en/docs/modelark/image-generation-api?redirect=1)
@@ -24,33 +24,10 @@ Seedream is the image family; Seedance is the video family.
 | Volcengine | `doubao-seedream-5-0-pro-260628` | `https://ark.cn-beijing.volces.com/api/v3` |
 | BytePlus | `dola-seedream-5-0-pro-260628` | `https://ark.ap-southeast.bytepluses.com/api/v3` |
 
-Both use bearer authentication and `POST /images/generations`. In the app,
-use the existing Ark channel with the appropriate base URL and platform key;
-manually add the BytePlus ID (the existing fallback catalogue is Volcengine-specific).
-Opaque endpoint IDs can select the existing `seedream50Pro` generation profile.
-`Seedream5.0pro` is supported as a relay alias, **not an official API ID**;
-the configured ID is sent unchanged and must exist on that provider.
-
-| Capability | Audit result |
-| --- | --- |
-| Generation / reference editing | Already supported; 10-reference ceiling |
-| Resolution | 1K / 1.5K / 2K, default 2K; eight mapped ratios |
-| Output / optimization | JPEG or PNG; standard or fast; explicit watermark |
-| Layer decomposition | One source, optional prompt, automatic size available; base plus up to 16 layers |
-| Transparent editing | One alpha-bearing source; PNG output enforced |
-| Interactive editing | Prompt coordinates / markings in references; no dedicated coordinate editor |
-| Group generation / streaming / web search | Not offered for Pro |
-
-The compact alias previously fell through to Lite, exposing 4K, groups and search
-while hiding Pro operations. Layer-3 tier matching now selects the Pro profile.
-Regression coverage checks official IDs and compact aliases, request routing,
-pixel mapping and output controls. Existing payload/transport tests cover layers,
-reference editing, returned layer placement and usage. No new paid API calls were
-made during this audit; §7 records older live observations separately.
-
-The UI offers tiers and mapped ratios, not arbitrary `WxH` input. Current docs
-also describe **5.0 Flash**; this Pro audit does not add Flash support. Per-layer
-pixel-based billing remains the follow-up recorded in the plan ledger.
+Both use bearer authentication and `POST /images/generations`.
+`Seedream5.0pro` is a relay alias, not an official API ID. The references also
+describe 5.0 Flash, outside the scope of this Pro review. No paid calls were
+made during this review. See §7 for earlier live observations.
 
 | 项 | 值 |
 | --- | --- |
@@ -150,18 +127,16 @@ body 是它的超集：`model` / `prompt` / `size` / `response_format` 同名同
 - **组图里单张失败不影响其余**：失败的那一项只有 `error{code, message}`。审核
   不通过会继续画下一张；内部错误（500）则停止后续。
 - 顶层 `error{code, message}`：整个请求一张都没画出来时返回。
-- `usage.generated_images` 是**成功**张数，**计费按它**（按张，不按 token；应用发布为
-  `billed_image_count`，压过下载到手的张数）；
+- `usage.generated_images` 是**成功**张数，按成功张数计费。
   `output_tokens` = Σ(宽×高)/256，仅供参考；`input_images`（5.0 pro，见下）；
   `tool_usage.web_search` = 实际搜索次数（0 = 没搜）。
 - **输入图也计费（5.0 pro）**：控制台定价页（2026-09-21）写「输入图（首张免费）0.02 元/张 · 输出图
   0.3 元/张（输出图 ≤261 万像素）」，超过 261 万像素是 **0.6 元/张**（2026-09-23 用户查证）。换成
-  档位就是 **1K 与 1.5K 同价 0.3、2K 0.6**：1.5K 各比例最大 241 万，2K 最小 421 万，分界线落在两档之间，
-  所以按规格计费组写两行即可（`2K` 0.6 + 不写尺寸 0.3）；5.0 lite 是 0.22 元/张、不收输入费。`usage.input_images` 是
+  档位就是 **1K 与 1.5K 同价 0.3、2K 0.6**：1.5K 各比例最大 241 万，2K 最小 421 万。
+  5.0 lite 是 0.22 元/张、不收输入费。`usage.input_images` 是
   **原始张数，免费的首张也算在内**——2026-09-21 实测：pro 带两张参考图 →
   `{"input_images": 2, "generated_images": 1, "output_tokens": 4096}`；lite 同样的请求不回报这个字段。
-  应用把它发布为 `metadata['input_image_count']`（优先于本地数出的张数），免费张数由计费组扣
-  （`fee_groups.input_free_units`）。5.0 pro 不收 `sequential_image_generation`（400 `InvalidParameter`）。
+  5.0 pro 不收 `sequential_image_generation`（400 `InvalidParameter`）。
 - 错误码见方舟《错误码》页；内容审核类为 `InputTextSensitiveContentDetected` /
   `InputImageSensitiveContentDetected` / `OutputImageSensitiveContentDetected`。
 
@@ -187,18 +162,9 @@ data: [DONE]
 - 单张失败的事件文档叫 `image_generation.partial_failed`（未能触发，未实测）。
 - 参数校验失败**不走 SSE**：直接 `400 application/json` 的普通错误信封，与非流式相同。
 
-- **响应头**（经 App 真实路径抓到）：`200`、`Content-Type: text/event-stream`、`transfer-encoding: chunked`、
+- **响应头**（2026-09-18 实测）：`200`、`Content-Type: text/event-stream`、`transfer-encoding: chunked`、
   `cache-control: no-cache`。**头本身要等第一张画完才回来**（`x-envoy-upstream-service-time: 27362`）——
-  所以首块的空闲等待就是第一张图的生成时间，这正是 App 首块也按单图期限计、不用聊天 120 s 守卫的理由。
-
-**App 内实测**（2026-09-18，套餐、5.0 lite、`2K`、组图上限 2、两张不同主题的提示词，经任务队列 →
-`LLMService.requestStream` → `generateImageStream` → 执行器）：第一张 **27.9 s** 落盘，第二张 **48.4 s**，
-任务 48.5 s 完成；两张都是 2848×1600 jpeg（只发档位时模型自选了 16:9）。第一张在第二张还没画完时就
-出现在结果里——边到边存成立。
-
-**本应用的用法**（2026-09-18 起）：只在方舟自家渠道、只对声明了流式的版本（5.0 lite ·
-4.5 · 4.0）发 `stream: true`，每收到一张就下载并落盘；中转和 5.0 pro 照旧同步。细节见
-`../architecture/llm-three-layer.md`「火山方舟 · Seedream」。
+  首块等待时间包含第一张图的生成时间。
 
 ## 6. 5.0 pro 专属
 
@@ -216,11 +182,6 @@ data: [DONE]
   `data[]` 里 `z_index`：底图 0，图层从 1 递增；图层另带 `name`、`description`、
   `bounding_box.absolute`（底图像素坐标 `[l,t,r,b]`）与 `.normalized`（0–1000）。
 - 任一图层失败＝整个请求失败，不支持部分成功。
-
-  **本应用的用法**（2026-09-18 起）：底图与各层按叠放次序落盘，每个文件的 `z_index` / `name` /
-  `description` / `bounding_box.absolute` 存进 `image_layers`；图层画布按框把各层放回底图坐标，
-  可导出合成图。分辨率选「自动」（`not_set`）时不发 `size`，即上游默认的 `auto`；选了档位就按档位
-  重采样（并按输出像素计价，见 §4）。细节见 `../architecture/llm-three-layer.md`「火山方舟 · Seedream」。
 
 **透明背景**（`background: "transparent"`）：只用于图生图，且**只能 1 张带
 透明通道的参考图**；输出默认 png，同时写 `output_format: jpeg` 报错；传入 jpeg
@@ -277,8 +238,7 @@ data: [DONE]
   | `thinking: enabled` + `reasoning_effort: "none"` | 0（effort 说了算） |
   | `enable_thinking: false`（百炼的写法） | 照想——**未知字段静默忽略，不报错** |
 
-  所以方舟不需要声明任何 `ThinkingDialect`：App 的 ① 默认写法（关 = `"none"`）实测关得掉。
-  经 `LLMDispatcher.generate` 真发一遍：默认 66、关 0、低 68、最高 145 个 reasoning token。
-- 回包的 `message` 里除 `reasoning_content` 外还有 `encrypted_content`（加密的推理），App 不读也不回传。
+  通过兼容接口复测，默认 66、关 0、低 68、最高 145 个 reasoning token。
+- 回包的 `message` 里除 `reasoning_content` 外还有 `encrypted_content`（加密的推理）。
 - **Seedance 不在套餐里**：`/contents/generations/tasks` 对 `doubao-seedance-1-0-pro-250528`、
   `-1.0-pro`、`-2.0`、`-1-0-lite-t2v-250428` 全回 `404 UnsupportedModel`。

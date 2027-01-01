@@ -907,8 +907,10 @@ Express 端点（无 `/projects/`）无法推导。Dispatcher 在发请求前校
    `_rejectedContinuation`）；流中途失败不重试。工具结果的名字从锚点轮的
    toolCalls 解析（callNames 扫全历史，不只增量）。
 
-未实测（缺 key，记在 api 文档 §8）：`Api-Revision` 必要性、Vertex 鉴权与 model
-拼写、`response_modalities` 与单图 `response_format` 并存、AI Studio
+[Vertex 项目端点复测](../api/google-cloud-vertex.md)已验证服务账号出图，顶层
+`response_modalities` 返回 400。单图只发 `response_format`。
+[待实测项](../api/gemini-interactions.md#8-still-unverified-no-live-key)包括
+`Api-Revision` 必要性、Vertex 项目端点的 API key 支持、AI Studio 的字段组合与
 `generationConfig.responseFormat.image.mimeType`、服务端会话的 id 作用域/过期与
 `requires_action` 轮的续接。测试：
 `test/services/llm/gemini_interactions_payload_test.dart`（逐字 payload）、
@@ -1160,7 +1162,7 @@ resolve current credentials without silently migrating a paid job to another hos
 Queue polling is independent of immediate-image concurrency and excludes Batch
 waits from model ETA estimates. Persist submission intent before POST; reconcile
 an ambiguous POST instead of resubmitting. Details and recovery/settlement
-invariants: [GPT Image Batch](../api/gpt-image-series.md#asynchronous-batch-images-2026-10-26).
+invariants: [GPT Image Batch](gpt-image.md#asynchronous-batch-images-2026-10-26).
 
 ## Unified media accounting (2026-10-27)
 

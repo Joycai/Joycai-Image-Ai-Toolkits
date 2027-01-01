@@ -140,7 +140,7 @@ tried and rejected.
 | `services/assistant/` (esp. `assistant_context_window.dart`), `context_budget.dart`, `knowledge_base_service.dart` | [docs/architecture/assistant-context.md](docs/architecture/assistant-context.md) — elide/compact layers, `context_window` tri-state, knowledge paging |
 | `design_tokens.dart`, `app_semantic_colors.dart`, `app_theme.dart`, any accent/status colour in `widgets/` | [docs/architecture/design-tokens.md](docs/architecture/design-tokens.md) — one spec blue → 8 seeds, `onAccentTint`, alpha ladder, colours that must *not* follow the seed |
 | `core/app_shortcuts.dart`, `widgets/ui/focus_pane.dart`, any `onKeyEvent` in a screen | [docs/architecture/keyboard-shortcuts.md](docs/architecture/keyboard-shortcuts.md) — the three tiers, why selection keys belong to a focus region, and the handful of things that fail silently |
-| proposing a new round of work | [docs/plans/README.md](docs/plans/README.md) (executed rounds, **what is still owed**) and [plans/README.md](plans/README.md) (animation plans, and effects ruled deliberate — do not "fix" those). Plan files are deleted once executed: an empty directory does not mean the work is open |
+| proposing a new round of work | [docs/plans/README.md](docs/plans/README.md) (executed rounds, **what is still owed**) and [plans/README.md](plans/README.md) (animation plans, and effects ruled deliberate — do not "fix" those). Check the ledger before reopening work. Completed plans are usually deleted, with selected evidence retained in `docs/plans/archive/` |
 
 [docs/README.md](docs/README.md) indexes the rest: protocol facts (`docs/api/`), the
 AI-agent playbook, and the tooling (screenshot harness, render probe, GPU bench).

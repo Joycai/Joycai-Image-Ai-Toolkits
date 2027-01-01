@@ -1,6 +1,6 @@
 # ② OpenAI Responses — protocol facts
 
-> Wire facts for `protocols/openai_responses_protocol.dart`. How the app uses
+> Wire facts for the Responses API. How the app uses
 > them (and which ones fail silently) is in
 > [`../architecture/llm-three-layer.md`](../architecture/llm-three-layer.md),
 > section 「② OpenAI Responses 的不变量」. Overview of the four families:
@@ -22,26 +22,11 @@ Sources, all read 2026-09-14:
 
 ## Assistant image generation
 
-The Prompt Assistant offers OpenAI's hosted `image_generation` tool on
-`https://api.openai.com` when the selected Responses main model has documented
-tool support. The assistant enables it in a follow-up request after identifying
-a request for an actual image. OpenAI chooses its default GPT Image model.
-The hosted tool can be offered alongside assistant function tools, and only the function tools
-are dispatched to the local tool loop. The user asks for an actual image in
-the existing chat. Text prompt drafting keeps its existing interaction.
-
-Completed `image_generation_call.result` values become inline PNG images.
-SSE may report the same image in an output item and the terminal response.
-The adapter delivers the final result once per output index. The assistant
-stores images with the session. Full history replay sends only text context
-about an image-only turn, keeping the local files and bytes out of the request.
-A stored Responses turn can continue with its `previous_response_id`. When an
-edit has no source in the input or the continued conversation, the assistant
-asks for the source image. The usage row retains the main model's token subtotal
-and marks the hosted image charge as incomplete.
-If local image storage is unavailable, the chat flags the image as unsaved.
-Session deletion commits with a durable cleanup record, so locked images can
-be removed later without losing files on a failed database deletion.
+The hosted `image_generation` tool returns a completed image in
+`image_generation_call.result`. SSE can carry the same result in an output
+item and the final response. Stored turns can use `previous_response_id`.
+See [Prompt Assistant integration](../architecture/gpt-image.md#assistant-image-generation)
+for tool selection, deduplication, session storage and billing.
 
 [OpenAI image generation tool](https://developers.openai.com/api/docs/guides/tools-image-generation)
 and [streaming events](https://developers.openai.com/api/reference/resources/responses/streaming-events).
@@ -79,7 +64,7 @@ Measured ([Std]):
 - Leaving `instructions` out makes a New API relay inject its Codex system
   prompt (4.4K–9K input tokens). Send it every time, `""` included.
 - Leaving `strict` out makes the official host promote the tool to strict.
-  Send `strict: false` for the app's non-strict schemas.
+  Send `strict: false` for non-strict schemas.
 - xAI returns no `encrypted_content` without
   `include: ["reasoning.encrypted_content"]`. A replay without it still
   answers correctly; only reasoning continuity is lost.
@@ -109,8 +94,7 @@ quoted from each event class:
 | `error` | `code`, `message`, `param` |
 
 A message item's content part may be `{type: "refusal", refusal}` — "A
-refusal from the model." ([SDK] `ResponseOutputRefusal`). The app publishes it
-as `finish_reason: content_filter`, never as reply text.
+refusal from the model." ([SDK] `ResponseOutputRefusal`).
 
 Terminal response ([SDK] `Response`):
 `incomplete_details.reason` is one of `max_output_tokens`, `max_messages`,

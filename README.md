@@ -23,8 +23,14 @@ Joycai Image AI Toolkits is a powerful, cross-platform desktop & mobile applicat
 *   **Unified Gallery**: Seamlessly switch between source images and processed results.
 *   **Control Panel**: Fine-tune your AI requests with model selection, aspect ratio, and resolution settings.
 *   **Prompt Assistant**: Refine prompts through conversations with reference images, a persistent knowledge base, saved sessions, and sub-agents. Apply the resulting prompt to the workbench.
-*   **Asynchronous GPT Image Batch**: Submit supported GPT Image models through the official OpenAI native Images route. Remote jobs resume polling after restart and offer refresh and cancellation actions. This mode produces one image per task without partial previews; see [Batch behavior and recovery](docs/api/gpt-image-series.md#asynchronous-batch-images-2026-10-26).
+*   **Asynchronous GPT Image Batch**: Submit supported GPT Image models through the official OpenAI native Images route. Remote jobs resume polling after restart and offer refresh and cancellation actions. This mode produces one image per task without partial previews; see [Batch behavior and recovery](docs/architecture/gpt-image.md#asynchronous-batch-images-2026-10-26).
 *   **GPT Image Streaming**: Show partial previews where supported and save final results as they arrive. A configurable soft timeout keeps waiting for late results without submitting another generation.
+
+### 🧩 Workflow Canvas
+
+*   **Build a workflow** from a template or a blank canvas. Connect text and image inputs, pause to review an AI-generated prompt, then compare results from multiple image models.
+*   **Run a batch** by varying input images or text across rows. Each row uses the values submitted with the batch.
+*   **Resume after restart** by confirming pending workflows on their task cards before they can make paid requests. Workflows paused for review still require review. See [workflow recovery](docs/architecture/workflow-recovery.md).
 
 ### 🎬 Video Generation
 
@@ -35,22 +41,22 @@ Joycai Image AI Toolkits is a powerful, cross-platform desktop & mobile applicat
 ### 🎨 Advanced Editing & Acquisition
 
 *   **Smart Image Downloader**: Extract and download images from URLs or bulk lists with cookie support for authenticated/protected sites.
-*   **Image Editing**: Crop and resize images, draw masks, and use supported models for transparent editing or Seedream layer decomposition. Inspect layers and export a composited PNG.
+*   **Image Editing**: Crop and resize images, draw masks, and use supported models for transparent editing. [Image decomposition tasks](docs/architecture/image-decomposition.md) cover cutout, segmentation, layer separation and character parts. Inspect layers and export a composited PNG.
 *   **Image Comparator**: Compare raw and processed images side-by-side or with a sliding swap view.
 *   **AI File Renamer**: Batch-rename files using an AI model with custom instructions via the File Browser.
 
 ### 🔌 Ecosystem & Onboarding
 
 *   **Setup Wizard**: A guided onboarding experience to configure channels and discover models on first launch.
-*   **Local MCP Image Server**: On desktop, external agents can discover configured image models, inspect parameter schemas, submit text/reference-image generation, poll tasks, and read results. Enable the authenticated loopback server in Settings → Connectivity; see [connection and tool details](docs/architecture/mcp-image-server.md).
+*   **Local MCP Server**: On desktop, enable the authenticated loopback server in Settings → Connectivity. External agents can discover image and video models, inspect parameters, submit generation requests, poll tasks and read results. See the [connection guide and tools](docs/architecture/mcp-image-server.md).
 *   **Model Auto-Discovery**: Fetch model lists where supported, use provider presets, or add model IDs manually.
 
 ### 📋 Task Queue & Prompt Management
 
-*   **Persistent Task Queue**: Five task types — `imageProcess`, `promptRefine`, `imageDownload`, `aiRename`, `videoGenerate` — with configurable concurrency and retry support.
+*   **Persistent Task Queue**: Configure concurrency and retries for supported tasks. The queue tracks seven task types — `imageProcess`, `imageDownload`, `promptRefine`, `aiRename`, `videoGenerate`, `imageDecomposition` and `workflowRun`.
 *   **Real-time Streaming**: Live log and result streaming from background tasks via `Stream<TaskEvent>`.
 *   **Desktop Processing Count**: The macOS Dock and Windows taskbar show actively processing tasks. Remote Batch waiting does not contribute.
-*   **Model-Based ETA**: Automatic task duration estimation per model, updated after every 10 completions.
+*   **Model-Based ETA**: Estimate task duration from previous successful runs for each model.
 *   **Multi-Tag Prompts**: Organise your prompt library with a flexible multi-tag system.
 *   **Markdown Support**: Full Markdown editing for both user and system prompts.
 
@@ -67,14 +73,14 @@ Joycai Image AI Toolkits is a powerful, cross-platform desktop & mobile applicat
 *   **Global Proxy Support**: Full support for authenticated HTTP proxies with a quick-toggle switch.
 *   **Localization**: Full support for English (`en`), Simplified Chinese (`zh`), Traditional Chinese (`zh_Hant`), and Japanese (`ja`).
 *   **Theming**: Warm-stone surfaces, glass controls, eight accent seeds, and dark/light/system modes across phone, tablet, and desktop layouts.
-*   **Data Portability**: Export/import configuration, prompt libraries, and optional usage records as JSON. API keys, cookies, proxy passwords, and local MCP grants are redacted. Task history and generated media are not included.
+*   **JSON Backups**: Export and restore settings and saved workflows. You can include prompt libraries, directories and usage records. Exports redact stored API keys, cookies, proxy passwords and local MCP credentials and grants. Task history, workflow runs and generated media stay out of the backup.
 
 ## 🛠️ Technical Stack
 
 *   **Framework**: [Flutter](https://flutter.dev) (Material 3), version 3.50.3
 *   **Dart SDK**: `^3.14.3`
 *   **App Version**: 4.34.0
-*   **State Management**: [Provider](https://pub.dev/packages/provider) — `AppState` coordinates dedicated gallery, file browser, staging, downloader, model, workbench, task, log, and MCP states
+*   **State Management**: [Provider](https://pub.dev/packages/provider) — `AppState` coordinates dedicated gallery, file browser, staging, downloader, model, workbench, workflow, task, log, and MCP states
 *   **Database**: [SQLite](https://pub.dev/packages/sqflite) (via `sqflite_common_ffi` for Desktop support)
 *   **Localization**: `flutter_localizations` with modular ARB source files in `lib/l10n/src/`
 *   **Networking**: `http` for REST API communication
